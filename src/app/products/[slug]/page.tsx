@@ -1,0 +1,168 @@
+import { notFound } from 'next/navigation'
+import { getProductBySlug } from '@/lib/queries/products'
+import { formatPrice } from '@/lib/format'
+import type { Metadata } from 'next'
+
+interface Props {
+  params: Promise<{ slug: string }>
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params
+  const product = await getProductBySlug(slug)
+  if (!product) return {}
+
+  return {
+    title: `${product.name} — ${formatPrice(product.price)}`,
+    description: product.description?.slice(0, 155) ?? undefined,
+    openGraph: {
+      images: product.images[0] ? [{ url: product.images[0] }] : [],
+    },
+  }
+}
+
+export default async function ProductPage({ params }: Props) {
+  const { slug } = await params
+  const product = await getProductBySlug(slug)
+
+  if (!product) notFound()
+
+  const avgRating =
+    product.reviews.length > 0
+      ? product.reviews.reduce((s, r) => s + r.rating, 0) / product.reviews.length
+      : null
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      <div className="grid gap-8 md:grid-cols-2">
+        <div className="aspect-square overflow-hidden rounded-lg bg-muted">
+          {product.images[0] ? (
+            <img
+              src={product.images[0]}
+              alt={product.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-muted-foreground">
+              Немає фото
+            </div>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm text-muted-foreground">
+            {product.brand.name}
+          </p>
+          <h1 className="mb-4 text-2xl font-bold">{product.name}</h1>
+
+          <div className="mb-4 flex items-center gap-3">
+            <span className="text-3xl font-bold">
+              {formatPrice(product.price, product.currency)}
+            </span>
+            {product.compare_at_price && (
+              <span className="text-lg text-muted-foreground line-through">
+                {formatPrice(product.compare_at_price, product.currency)}
+              </span>
+            )}
+          </div>
+
+          <p className={`mb-4 ${product.stock_qty > 0 ? 'text-green-600' : 'text-red-500'}`}>
+            {product.stock_qty > 0
+              ? `В наявності (${product.stock_qty} шт.)`
+              : 'Немає в наявності'}
+          </p>
+
+          {product.description && (
+            <div className="mb-6">
+              <h2 className="mb-2 font-semibold">Опис</h2>
+              <p className="text-muted-foreground">{product.description}</p>
+            </div>
+          )}
+
+          {product.attributes && Object.keys(product.attributes).length > 0 && (
+            <div className="mb-6">
+              <h2 className="mb-2 font-semibold">Характеристики</h2>
+              <dl className="space-y-1 text-sm">
+                {Object.entries(product.attributes).map(([key, value]) => (
+                  <div key={key} className="flex gap-2">
+                    <dt className="w-24 font-medium capitalize">{key}:</dt>
+                    <dd className="text-muted-foreground">{String(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span>Категорія:</span>
+            <a
+              href={`/categories/${product.category.slug}`}
+              className="text-primary hover:underline"
+            >
+              {product.category.name}
+            </a>
+          </div>
+
+          {avgRating && (
+            <div className="mt-4">
+              <span className="text-sm text-muted-foreground">
+                Середня оцінка: {avgRating.toFixed(1)} / 5 ({product.reviews.length} відгуків)
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {product.reviews.length > 0 && (
+        <section className="mt-12">
+          <h2 className="mb-4 text-xl font-semibold">Відгуки</h2>
+          <div className="space-y-4">
+            {product.reviews.map((review) => (
+              <div key={review.id} className="rounded-lg border p-4">
+                <div className="mb-1 flex items-center gap-2">
+                  <span className="font-medium">{review.user?.full_name ?? 'Анонім'}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+                  </span>
+                </div>
+                {review.comment && (
+                  <p className="text-sm text-muted-foreground">{review.comment}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org/',
+            '@type': 'Product',
+            name: product.name,
+            image: product.images,
+            description: product.description,
+            sku: product.sku,
+            brand: { '@type': 'Brand', name: product.brand.name },
+            offers: {
+              '@type': 'Offer',
+              price: product.price,
+              priceCurrency: product.currency,
+              availability: product.stock_qty > 0
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/OutOfStock',
+            },
+            ...(avgRating && {
+              aggregateRating: {
+                '@type': 'AggregateRating',
+                ratingValue: avgRating,
+                reviewCount: product.reviews.length,
+              },
+            }),
+          }),
+        }}
+      />
+    </div>
+  )
+}
