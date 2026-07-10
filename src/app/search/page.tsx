@@ -1,5 +1,6 @@
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
+import { SearchFilters } from '@/components/search-filters'
 import type { Metadata } from 'next'
 
 interface Props {
@@ -37,19 +38,6 @@ export default async function SearchPage({ searchParams }: Props) {
     getBrands(),
   ])
 
-  async function buildUrl(updates: Record<string, string>) {
-    const url = new URL('/search', 'http://localhost')
-    if (q) url.searchParams.set('q', q)
-    if (categorySlug) url.searchParams.set('category', categorySlug)
-    if (brandSlug) url.searchParams.set('brand', brandSlug)
-    if (petType) url.searchParams.set('pet_type', petType)
-    Object.entries(updates).forEach(([k, v]) => {
-      if (v) url.searchParams.set(k, v)
-      else url.searchParams.delete(k)
-    })
-    return url.searchParams.toString()
-  }
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <form className="mb-8">
@@ -70,48 +58,7 @@ export default async function SearchPage({ searchParams }: Props) {
         </div>
       </form>
 
-      <div className="mb-6 flex flex-wrap gap-2">
-        <select
-          onChange={(e) => {
-            if (e.target.value) window.location.href = `/search?${new URLSearchParams({ ...(q && { q }), pet_type: e.target.value }).toString()}`
-          }}
-          defaultValue={petType}
-          className="rounded-md border px-3 py-1.5 text-sm"
-        >
-          <option value="">Всі тварини</option>
-          <option value="cat">Коти</option>
-          <option value="dog">Собаки</option>
-          <option value="bird">Птахи</option>
-          <option value="small_pet">Гризуни</option>
-          <option value="aquatic">Риби</option>
-        </select>
-
-        <select
-          onChange={(e) => {
-            if (e.target.value) window.location.href = `/search?${new URLSearchParams({ ...(q && { q }), category: e.target.value }).toString()}`
-          }}
-          defaultValue={categorySlug}
-          className="rounded-md border px-3 py-1.5 text-sm"
-        >
-          <option value="">Всі категорії</option>
-          {categories.map((cat) => (
-            <option key={cat.id} value={cat.slug}>{cat.name}</option>
-          ))}
-        </select>
-
-        <select
-          onChange={(e) => {
-            if (e.target.value) window.location.href = `/search?${new URLSearchParams({ ...(q && { q }), brand: e.target.value }).toString()}`
-          }}
-          defaultValue={brandSlug}
-          className="rounded-md border px-3 py-1.5 text-sm"
-        >
-          <option value="">Всі бренди</option>
-          {brands.map((b) => (
-            <option key={b.id} value={b.slug}>{b.name}</option>
-          ))}
-        </select>
-      </div>
+      <SearchFilters categories={categories} brands={brands} />
 
       {q && (
         <p className="mb-4 text-muted-foreground">
