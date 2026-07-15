@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import settings
 from app.database import get_db
 from app.dependencies import get_current_profile, get_current_user
 from app.models.order import Order, OrderItem
@@ -13,6 +14,7 @@ from app.schemas.order import (
     OrderItemResponse,
     OrderResponse,
 )
+from app.services.email_service import send_order_confirmation
 from app.services.order_service import create_order
 
 router = APIRouter()
@@ -25,6 +27,8 @@ async def create_order_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     user_id = user.get("sub")
+    email = user.get("email", "")
+
     order_id = await create_order(
         db=db,
         user_id=user_id,
@@ -32,6 +36,28 @@ async def create_order_endpoint(
         shipping_address=body.shipping_address,
         payment_provider=body.payment_provider,
     )
+
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.id == order_id)
+    )
+    order = result.scalar_one()
+
+    if email:
+        await send_order_confirmation(
+            to=email,
+            order_id=order_id,
+            total=order.total,
+            currency=order.currency,
+            created_at=order.created_at.strftime("%d.%m.%Y %H:%M"),
+            items=[
+                {"name": item.product_name, "qty": item.qty, "price": item.unit_price}
+                for item in order.items
+            ],
+            order_url=f"{settings.site_url}/orders/{order_id}",
+        )
+
     return CreateOrderResponse(order_id=order_id)
 
 

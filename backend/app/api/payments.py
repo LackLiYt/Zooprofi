@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.order import Order
@@ -9,6 +10,7 @@ from app.schemas.payment import (
     CreatePaymentRequest,
     CreatePaymentResponse,
 )
+from app.services.email_service import send_payment_confirmation
 from app.services.payment_service import (
     wayforpay_create_payment,
     wayforpay_verify_webhook_signature,
@@ -84,6 +86,8 @@ async def payment_webhook(request: Request, db: AsyncSession = Depends(get_db)):
     if not order:
         return {"status": "ok"}
 
+    was_paid_before = order.payment_status == "paid"
+
     if transaction_status in ("Approved", "Settled"):
         order.payment_status = "paid"
         if order.status == "pending":
@@ -100,8 +104,25 @@ async def payment_webhook(request: Request, db: AsyncSession = Depends(get_db)):
 
     await db.flush()
 
+    if order.payment_status == "paid" and not was_paid_before:
+        email = _extract_email(order)
+        if email:
+            await send_payment_confirmation(
+                to=email,
+                order_id=order_id,
+                total=order.total,
+                currency=order.currency,
+                order_url=f"{settings.site_url}/orders/{order_id}",
+            )
+
     return {
         "status": "ok",
         "orderReference": order_id,
         "transactionStatus": transaction_status,
     }
+
+
+def _extract_email(order: Order) -> str | None:
+    if order.shipping_address and isinstance(order.shipping_address, dict):
+        return order.shipping_address.get("email")
+    return None

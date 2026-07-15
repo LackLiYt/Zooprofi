@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
 from app.dependencies import require_admin
+from app.models.order import Order
 from app.models.user import Profile
 from app.schemas.admin import AdminOrderResponse, AdminOrderStatusUpdate
 from app.services.admin_service import (
@@ -10,6 +13,7 @@ from app.services.admin_service import (
     get_admin_orders,
     update_admin_order_status,
 )
+from app.services.email_service import send_order_status_update
 
 router = APIRouter()
 
@@ -46,4 +50,23 @@ async def update_admin_order_status_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     await update_admin_order_status(db, admin.id, order_id, body.status)
+
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one()
+
+    email = _extract_email(order)
+    if email:
+        await send_order_status_update(
+            to=email,
+            order_id=order_id,
+            status=body.status,
+            order_url=f"{settings.site_url}/orders/{order_id}",
+        )
+
     return {"success": True}
+
+
+def _extract_email(order: Order) -> str | None:
+    if order.shipping_address and isinstance(order.shipping_address, dict):
+        return order.shipping_address.get("email")
+    return None

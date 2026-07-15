@@ -7,21 +7,27 @@ from app.api.admin.orders import router as admin_orders_router
 from app.api.admin.products import router as admin_products_router
 from app.api.admin.users import router as admin_users_router
 from app.api.brands import router as brands_router
+from app.api.cart import router as cart_router
 from app.api.categories import router as categories_router
 from app.api.health import router as health_router
 from app.api.orders import router as orders_router
 from app.api.payments import router as payments_router
 from app.api.products import router as products_router
 from app.api.reviews import router as reviews_router
+from app.api.users import router as users_router
 from app.api.sync.excel import router as sync_excel_router
 from app.config import settings
+from app.core.cache import close_redis
+from app.core.logging import setup_logging
+from app.core.monitoring import setup_monitoring
+from app.core.rate_limit import RateLimitMiddleware
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: verify DB connection
+    setup_logging()
     yield
-    # Shutdown: cleanup
+    await close_redis()
 
 
 app = FastAPI(
@@ -30,6 +36,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Middleware order: rate limiter first, then CORS
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.site_url],
@@ -37,6 +45,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Monitoring (Prometheus + Sentry)
+setup_monitoring(app)
 
 # Public
 app.include_router(health_router, prefix="/api", tags=["health"])
@@ -46,6 +57,8 @@ app.include_router(brands_router, prefix="/api", tags=["brands"])
 app.include_router(orders_router, prefix="/api", tags=["orders"])
 app.include_router(reviews_router, prefix="/api", tags=["reviews"])
 app.include_router(payments_router, prefix="/api", tags=["payments"])
+app.include_router(cart_router, prefix="/api", tags=["cart"])
+app.include_router(users_router, prefix="/api", tags=["users"])
 
 # Admin
 app.include_router(admin_products_router, prefix="/api/admin", tags=["admin-products"])

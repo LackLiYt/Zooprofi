@@ -46,10 +46,13 @@ next-env.d.ts
 backend/venv/
 backend/__pycache__/
 backend/**/__pycache__/
+backend/test.db
 *.pyc
+
 
 # Env files
 .env
+backend/.env
 backend/.env
 
 # Node
