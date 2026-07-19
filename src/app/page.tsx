@@ -1,5 +1,7 @@
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
+import { MapSection } from '@/components/map-section'
+import Image from 'next/image'
 import Link from 'next/link'
 
 const categories = [
@@ -51,22 +53,22 @@ export default async function HomePage() {
   return (
     <div>
       {/* Hero Banner */}
-      <section className="relative overflow-hidden bg-gradient-to-r from-brand/10 via-brand/5 to-blue-50">
-        <div className="mx-auto max-w-7xl px-4 py-12 md:py-20">
+      <section className="relative overflow-hidden" style={{ backgroundColor: '#99f0ff' }}>
+        <div className="mx-auto max-w-7xl px-4 py-10 md:py-16">
           <div className="grid items-center gap-8 md:grid-cols-2">
             <div className="relative z-10">
-              <span className="inline-block rounded-lg bg-discount-bg px-4 py-1 text-4xl font-extrabold text-white md:text-5xl">
+              <span className="inline-block rounded-lg bg-discount-bg px-4 py-1 text-4xl font-extrabold text-white md:text-6xl">
                 -15%
               </span>
               <h1 className="mt-4 text-3xl font-bold leading-tight text-gray-900 md:text-4xl lg:text-5xl">
                 Ласощі — маленька радість для великого друга!
               </h1>
-              <p className="mt-4 text-lg text-gray-600">
+              <p className="mt-4 text-base text-gray-600 md:text-lg">
                 Смаколики для вашого улюбленця зі знижкою до 15%
               </p>
               <Link
                 href="/search"
-                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
+                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-sm font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
               >
                 Переглянути акції
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -74,14 +76,14 @@ export default async function HomePage() {
             </div>
             <div className="relative flex items-center justify-center">
               <div className="grid grid-cols-3 gap-4">
-                <div className="rounded-2xl bg-white/80 p-4 shadow-lg">
-                  <div className="aspect-square w-full rounded-xl bg-gradient-to-br from-brand-light to-brand/20" />
+                <div className="rounded-2xl bg-white/80 p-4 shadow-lg rotate-[-8deg]">
+                  <div className="aspect-[3/4] w-full rounded-xl bg-gradient-to-br from-brand-light to-brand/20" />
                 </div>
-                <div className="mt-8 rounded-2xl bg-white/80 p-4 shadow-lg">
+                <div className="mt-8 rounded-2xl bg-white/80 p-4 shadow-lg rotate-[5deg]">
                   <div className="aspect-square w-full rounded-xl bg-gradient-to-br from-blue-200 to-blue-100" />
                 </div>
                 <div className="rounded-2xl bg-white/80 p-4 shadow-lg">
-                  <div className="aspect-[3/4] w-full rounded-xl bg-gradient-to-br from-green-200 to-green-100" />
+                  <div className="aspect-[4/5] w-full rounded-xl bg-gradient-to-br from-green-200 to-green-100" />
                 </div>
               </div>
               <button className="absolute left-0 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md text-gray-600 hover:text-brand transition-colors">
@@ -98,7 +100,7 @@ export default async function HomePage() {
       {/* Хіти продажів */}
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900">Хіти продажів</h2>
+          <h2 className="text-2xl font-bold text-gray-900 md:text-[28px]">Хіти продажів</h2>
           <div className="flex gap-2">
             <button className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-brand hover:text-brand transition-colors">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -115,27 +117,27 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* МИ РЕКЛАМА - Features */}
-      <section className="bg-gray-50 py-12">
+      {/* Features */}
+      <section className="bg-brand-light/40 py-12">
         <div className="mx-auto max-w-7xl px-4">
           <div className="grid gap-6 md:grid-cols-3">
-            <div className="rounded-xl bg-white p-6 shadow-sm">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10 text-brand">
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 17h14M5 17a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2M5 21h14"/><path d="M9 17V7l3 2 3-2v10"/></svg>
+            <div className="rounded-xl bg-white p-6 text-center shadow-sm">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
+                <Image src="/Delivery.svg" alt="Доставка" width={36} height={28} className="h-8 w-auto" />
               </div>
               <h3 className="text-lg font-semibold text-gray-900">Доставка по Україні</h3>
               <p className="mt-2 text-sm text-gray-500">Безкоштовна доставка від 1000 грн</p>
             </div>
-            <div className="rounded-xl bg-white p-6 shadow-sm">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10 text-brand">
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+            <div className="rounded-xl bg-white p-6 text-center shadow-sm">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
+                <Image src="/Consultations.svg" alt="Консультації" width={36} height={34} className="h-8 w-auto" />
               </div>
               <h3 className="text-lg font-semibold text-gray-900">Допоможемо та проконсультуємо</h3>
               <p className="mt-2 text-sm text-gray-500">Відповімо на всі питання та допоможемо з вибором</p>
             </div>
-            <div className="rounded-xl bg-white p-6 shadow-sm">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10 text-brand">
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            <div className="rounded-xl bg-white p-6 text-center shadow-sm">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
+                <Image src="/Satisfied Pets.svg" alt="Задоволені улюбленці" width={44} height={22} className="h-8 w-auto" />
               </div>
               <h3 className="text-lg font-semibold text-gray-900">Задоволені пухнастики</h3>
               <p className="mt-2 text-sm text-gray-500">Якісні та свіжі товари</p>
@@ -147,7 +149,7 @@ export default async function HomePage() {
       {/* Акції */}
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900">Акції</h2>
+          <h2 className="text-2xl font-bold text-gray-900 md:text-[28px]">Акції</h2>
           <Link href="/search" className="text-sm font-medium text-brand hover:text-brand-dark transition-colors">
             Всі акції →
           </Link>
@@ -160,7 +162,7 @@ export default async function HomePage() {
         <div className="mt-8 text-center">
           <Link
             href="/search"
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-6 py-2.5 text-sm font-medium text-gray-700 hover:border-brand hover:text-brand transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
           >
             Більше
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
@@ -171,7 +173,7 @@ export default async function HomePage() {
       {/* Популярні бренди */}
       <section className="bg-gray-50 py-12">
         <div className="mx-auto max-w-7xl px-4">
-          <h2 className="mb-8 text-2xl font-bold text-gray-900">Популярні бренди</h2>
+          <h2 className="mb-8 text-2xl font-bold text-gray-900 md:text-[28px]">Популярні бренди</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
             {brands.map((brand) => (
               <Link
@@ -189,7 +191,7 @@ export default async function HomePage() {
       {/* Відгуки */}
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900">Відгуки</h2>
+          <h2 className="text-2xl font-bold text-gray-900 md:text-[28px]">Відгуки</h2>
           <div className="flex gap-2">
             <button className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-brand hover:text-brand transition-colors">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -228,20 +230,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Карта */}
-      <section className="bg-gray-50 py-12">
-        <div className="mx-auto max-w-7xl px-4">
-          <h2 className="mb-6 text-2xl font-bold text-gray-900">Карта</h2>
-          <div className="overflow-hidden rounded-xl bg-gray-200 shadow-sm">
-            <div className="flex aspect-[3/1] items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200">
-              <div className="text-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mx-auto text-gray-400"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                <p className="mt-2 text-sm text-gray-500">м. Львів, вул. Прикладна, 1</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <MapSection />
     </div>
   )
 }

@@ -44,6 +44,7 @@
   --color-discount: var(--discount);
   --color-discount-bg: var(--discount-bg);
   --color-star: var(--star);
+  --color-text-on-brand: var(--text-on-brand);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -86,12 +87,13 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  --brand: oklch(0.6 0.2 40);
-  --brand-light: oklch(0.85 0.15 50);
-  --brand-dark: oklch(0.5 0.2 35);
-  --discount: oklch(0.95 0.05 40);
-  --discount-bg: oklch(0.55 0.25 30);
-  --star: oklch(0.75 0.18 75);
+  --brand: #F7A823;
+  --brand-light: #FCE4A2;
+  --brand-dark: #C47D0A;
+  --discount: #FFF3E0;
+  --discount-bg: #E65100;
+  --star: #F7A823;
+  --text-on-brand: #2F3640;
 }
 
 .dark {

@@ -18,7 +18,8 @@ export async function getActiveProducts(options?: {
       id, sku, name, slug, price, compare_at_price, currency,
       stock_qty, images, attributes, created_at,
       category:categories!inner(id, name, slug, pet_type),
-      brand:brands!inner(id, name, slug)
+      brand:brands!inner(id, name, slug),
+      avg_rating:reviews(rating.avg())
     `)
     .eq('is_active', true)
     .order('created_at', { ascending: false })
@@ -115,6 +116,7 @@ interface ProductRow {
   created_at: string
   category: { id: number; name: string; slug: string; pet_type: string | null }
   brand: { id: number; name: string; slug: string }
+  avg_rating: number | null
 }
 
 interface ProductDetailRow extends ProductRow {
