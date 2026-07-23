@@ -1,9 +1,37 @@
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { formatPrice } from '@/lib/format'
+import { Badge } from '@/components/ui/badge'
 
 interface Props {
   params: Promise<{ id: string }>
+}
+
+const statusLabels: Record<string, string> = {
+  pending: 'Очікує підтвердження',
+  confirmed: 'Підтверджено',
+  processing: 'В обробці',
+  shipped: 'Відправлено',
+  delivered: 'Доставлено',
+  cancelled: 'Скасовано',
+  refunded: 'Повернено',
+}
+
+const statusVariants: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
+  pending: 'secondary',
+  confirmed: 'outline',
+  processing: 'default',
+  shipped: 'default',
+  delivered: 'default',
+  cancelled: 'destructive',
+  refunded: 'outline',
+}
+
+const paymentLabels: Record<string, string> = {
+  pending: 'Очікує оплати',
+  paid: 'Оплачено',
+  failed: 'Помилка',
+  refunded: 'Повернено',
 }
 
 export default async function OrderPage({ params }: Props) {
@@ -28,23 +56,6 @@ export default async function OrderPage({ params }: Props) {
 
   const address = order.shipping_address as Record<string, string> | null
 
-  const statusLabels: Record<string, string> = {
-    pending: 'Очікує підтвердження',
-    confirmed: 'Підтверджено',
-    processing: 'В обробці',
-    shipped: 'Відправлено',
-    delivered: 'Доставлено',
-    cancelled: 'Скасовано',
-    refunded: 'Повернено',
-  }
-
-  const paymentLabels: Record<string, string> = {
-    pending: 'Очікує оплати',
-    paid: 'Оплачено',
-    failed: 'Помилка',
-    refunded: 'Повернено',
-  }
-
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="mb-2 text-2xl font-bold">Замовлення #{order.id.slice(0, 8)}</h1>
@@ -55,12 +66,16 @@ export default async function OrderPage({ params }: Props) {
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border p-4">
           <h2 className="mb-2 font-semibold">Статус</h2>
-          <p>{statusLabels[order.status] ?? order.status}</p>
+          <Badge variant={statusVariants[order.status] ?? 'outline'}>
+            {statusLabels[order.status] ?? order.status}
+          </Badge>
         </div>
         <div className="rounded-lg border p-4">
           <h2 className="mb-2 font-semibold">Оплата</h2>
-          <p>{paymentLabels[order.payment_status] ?? order.payment_status}</p>
-          <p className="text-sm text-muted-foreground">
+          <Badge variant={order.payment_status === 'paid' ? 'default' : 'secondary'}>
+            {paymentLabels[order.payment_status] ?? order.payment_status}
+          </Badge>
+          <p className="mt-1 text-sm text-muted-foreground">
             {order.payment_provider?.toUpperCase()}
           </p>
         </div>

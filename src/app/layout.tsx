@@ -1,19 +1,20 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { Menu, Search, ShoppingCart, User, Heart, Phone } from "lucide-react";
 import Image from "next/image";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin", "cyrillic"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin", "cyrillic"],
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 export const metadata: Metadata = {
@@ -51,7 +52,7 @@ export default function RootLayout({
   return (
     <html
       lang="uk"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${poppins.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Providers>
@@ -63,15 +64,15 @@ export default function RootLayout({
                 </button>
 
                 <Link href="/">
-                  <Image src="/Logo.svg" alt="Zooprofi" width={113} height={36} className="h-9 w-auto" priority />
+                  <Image src="/Logo.svg" alt="Zooprofi" width={320} height={100} className="h-16 w-auto max-sm:h-14" priority />
                 </Link>
 
                 <div className="hidden md:flex flex-1 max-w-md mx-6 lg:mx-12">
                   <div className="relative w-full">
-                    <input
-                      type="text"
-                      placeholder="Пошук товару..."
-                      className="w-full rounded-lg bg-white/40 px-4 py-2 text-sm text-text-on-brand outline-none placeholder:text-text-on-brand/50 focus:bg-white/60 transition-colors"
+                  <input
+                    type="text"
+                    placeholder="Пошук товару..."
+                    className="w-full rounded-lg bg-white/40 px-4 py-2 text-base text-text-on-brand outline-none placeholder:text-text-on-brand/50 focus:bg-white/60 transition-colors"
                     />
                     <button className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-on-brand/60 hover:text-text-on-brand transition-colors">
                       <Search size={16} />
@@ -143,11 +144,11 @@ export default function RootLayout({
             <div className="mx-auto max-w-7xl px-4 py-12">
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <Image src="/Logo.svg" alt="Zooprofi" width={170} height={54} className="h-10 w-auto" />
-                  <p className="mt-2 text-sm text-text-on-brand/70">
+                  <Image src="/Logo.svg" alt="Zooprofi" width={320} height={100} className="h-16 w-auto" />
+                  <p className="mt-2 text-base text-text-on-brand/70">
                     Товари для тварин з доставкою по Україні
                   </p>
-                  <p className="mt-4 text-sm font-medium text-text-on-brand">Наші соцмережі</p>
+                  <p className="mt-4 text-base font-medium text-text-on-brand">Наші соцмережі</p>
                   <div className="mt-2 flex gap-3">
                     <a href="#" className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/70 hover:bg-text-on-brand transition-colors">
                       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z"/></svg>
@@ -161,8 +162,8 @@ export default function RootLayout({
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-text-on-brand">Каталог</h3>
-                  <ul className="mt-4 space-y-2 text-sm">
+                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Каталог</h3>
+                  <ul className="mt-4 space-y-2 text-base">
                     {categories.map((cat) => (
                       <li key={cat.slug}>
                         <Link
@@ -176,8 +177,8 @@ export default function RootLayout({
                   </ul>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-text-on-brand">Інформація клієнтам</h3>
-                  <ul className="mt-4 space-y-2 text-sm">
+                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Інформація клієнтам</h3>
+                  <ul className="mt-4 space-y-2 text-base">
                     <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Акції</Link></li>
                     <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Бренди</Link></li>
                     <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Про нас</Link></li>
@@ -186,19 +187,19 @@ export default function RootLayout({
                   </ul>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-text-on-brand">Контактна інформація</h3>
+                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Контактна інформація</h3>
                   <div className="mt-4 space-y-3">
                     <a
                       href="tel:+380507202232"
-                      className="flex items-center gap-2 font-semibold text-lg text-text-on-brand"
+                      className="flex items-center gap-2 font-semibold text-xl text-text-on-brand"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                       +38 (050) 720 22 32
                     </a>
-                    <p className="text-xs text-text-on-brand/50">Відповідаємо з 9:00 до 20:00</p>
+                    <p className="text-sm text-text-on-brand/50">Відповідаємо з 9:00 до 20:00</p>
                     <div className="pt-2">
-                      <h4 className="text-sm font-semibold text-text-on-brand">Графік роботи магазинів</h4>
-                      <p className="mt-1 text-sm text-text-on-brand/60">
+                      <h4 className="text-base font-semibold text-text-on-brand">Графік роботи магазинів</h4>
+                      <p className="mt-1 text-base text-text-on-brand/60">
                         Пн-сб 09:00-20:00<br />
                         Нд 09:00-18:00
                       </p>
@@ -206,7 +207,7 @@ export default function RootLayout({
                   </div>
                 </div>
               </div>
-              <div className="mt-8 border-t border-text-on-brand/20 pt-6 text-center text-xs text-text-on-brand/50">
+              <div className="mt-8 border-t border-text-on-brand/20 pt-6 text-center text-sm text-text-on-brand/50">
                 &copy; {new Date().getFullYear()} Zooprofi. Усі права захищені.
               </div>
             </div>

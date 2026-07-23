@@ -42,7 +42,7 @@ export function ProductCard({ product }: ProductCardProps) {
         )}
 
         {hasDiscount && (
-          <span className="absolute right-2 top-2 rounded bg-brand px-2 py-0.5 text-xs font-semibold text-text-on-brand">
+          <span className="absolute right-2 top-2 rounded bg-brand px-2 py-0.5 text-sm font-semibold text-text-on-brand">
             -{Math.round((1 - product.price / product.compare_at_price!) * 100)}%
           </span>
         )}
@@ -68,14 +68,14 @@ export function ProductCard({ product }: ProductCardProps) {
         ))}
       </div>
 
-      <h3 className="mb-2 text-sm font-medium leading-snug line-clamp-2 text-gray-900">{product.name}</h3>
+      <h3 className="mb-2 text-base font-medium leading-snug line-clamp-2 text-gray-900">{product.name}</h3>
 
       <div className="flex items-center gap-2">
-        <span className="font-semibold text-gray-900">
+        <span className="text-lg font-bold text-gray-900">
           {formatPrice(product.price, product.currency)}
         </span>
         {hasDiscount && (
-          <span className="text-xs text-gray-400 line-through">
+          <span className="text-sm text-gray-400 line-through">
             {formatPrice(product.compare_at_price!, product.currency)}
           </span>
         )}

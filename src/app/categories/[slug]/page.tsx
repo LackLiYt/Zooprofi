@@ -31,16 +31,16 @@ export default async function CategoryPage({ params }: Props) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <div className="mb-6">
-        <Link href="/" className="text-sm text-muted-foreground hover:underline">
+        <Link href="/" className="text-base text-muted-foreground hover:underline">
           Головна
         </Link>
         <span className="mx-2 text-muted-foreground">/</span>
-        <span className="text-sm">{cat.name}</span>
+        <span className="text-base">{cat.name}</span>
       </div>
 
       <h1 className="mb-2 text-3xl font-bold">{cat.name}</h1>
       {cat.description && (
-        <p className="mb-8 text-muted-foreground">{cat.description}</p>
+        <p className="mb-8 text-base text-muted-foreground">{cat.description}</p>
       )}
 
       {products.length === 0 ? (

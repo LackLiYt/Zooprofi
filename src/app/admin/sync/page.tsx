@@ -1,4 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
+import { Badge } from '@/components/ui/badge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 export default async function AdminSyncPage() {
   const supabase = await createClient()
@@ -43,9 +52,9 @@ export default async function AdminSyncPage() {
                 <div className="text-right text-xs">
                   <p>Закінчується: {new Date(wh.expires_at).toLocaleString('uk-UA')}</p>
                   {wh.is_active ? (
-                    <span className="text-green-600">Активна</span>
+                    <Badge variant="default">Активна</Badge>
                   ) : (
-                    <span className="text-red-600">Неактивна</span>
+                    <Badge variant="destructive">Неактивна</Badge>
                   )}
                 </div>
               </div>
@@ -61,46 +70,44 @@ export default async function AdminSyncPage() {
             Журнал синхронізації порожній. Запустіть синхронізацію, щоб побачити записи.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted">
-                <tr>
-                  <th className="px-4 py-3 text-left">Час</th>
-                  <th className="px-4 py-3 text-left">SKU</th>
-                  <th className="px-4 py-3 text-left">Напрямок</th>
-                  <th className="px-4 py-3 text-left">Поля</th>
-                  <th className="px-4 py-3 text-center">Конфлікт</th>
-                  <th className="px-4 py-3 text-left">Деталі</th>
-                </tr>
-              </thead>
-              <tbody>
-                {syncLogs.map((log: any) => (
-                  <tr key={log.id} className="border-t">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                      {new Date(log.synced_at).toLocaleString('uk-UA')}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">{log.product_sku}</td>
-                    <td className="px-4 py-3 text-xs">
-                      {log.direction === 'excel_to_db' ? (
-                        <span className="rounded bg-green-100 px-2 py-0.5 text-green-700">Excel → DB</span>
-                      ) : (
-                        <span className="rounded bg-blue-100 px-2 py-0.5 text-blue-700">DB → Excel</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {log.changed_fields?.join(', ') ?? '—'}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      {log.conflict ? '⚠️' : '✅'}
-                    </td>
-                    <td className="max-w-xs truncate px-4 py-3 text-xs text-muted-foreground">
-                      {log.metadata ? JSON.stringify(log.metadata) : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Час</TableHead>
+                <TableHead>SKU</TableHead>
+                <TableHead>Напрямок</TableHead>
+                <TableHead>Поля</TableHead>
+                <TableHead className="text-center">Конфлікт</TableHead>
+                <TableHead>Деталі</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {syncLogs.map((log: any) => (
+                <TableRow key={log.id}>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                    {new Date(log.synced_at).toLocaleString('uk-UA')}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">{log.product_sku}</TableCell>
+                  <TableCell>
+                    {log.direction === 'excel_to_db' ? (
+                      <Badge variant="secondary">Excel → DB</Badge>
+                    ) : (
+                      <Badge variant="default">DB → Excel</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {log.changed_fields?.join(', ') ?? '—'}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {log.conflict ? '⚠️' : '✅'}
+                  </TableCell>
+                  <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
+                    {log.metadata ? JSON.stringify(log.metadata) : '—'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </div>
     </div>

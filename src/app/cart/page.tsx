@@ -3,6 +3,7 @@
 import { useCart } from '@/context/cart'
 import Link from 'next/link'
 import { formatPrice } from '@/lib/format'
+import { Button } from '@/components/ui/button'
 
 export default function CartPage() {
   const { state, removeItem, updateQty, totalPrice, totalItems } = useCart()
@@ -10,15 +11,12 @@ export default function CartPage() {
   if (state.items.length === 0) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="mb-4 text-2xl font-bold">Кошик порожній</h1>
-        <p className="mb-8 text-muted-foreground">
+        <h1 className="mb-4 text-3xl font-bold">Кошик порожній</h1>
+        <p className="mb-8 text-base text-muted-foreground">
           Додайте товари до кошика, щоб зробити замовлення.
         </p>
-        <Link
-          href="/search"
-          className="rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground"
-        >
-          До каталогу
+        <Link href="/search">
+          <Button>До каталогу</Button>
         </Link>
       </div>
     )
@@ -26,7 +24,7 @@ export default function CartPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="mb-8 text-2xl font-bold">Кошик ({totalItems} товарів)</h1>
+      <h1 className="mb-8 text-3xl font-bold">Кошик ({totalItems} товарів)</h1>
 
       <div className="mb-8 space-y-4">
         {state.items.map((item) => (
@@ -44,57 +42,58 @@ export default function CartPage() {
             <div className="flex-1">
               <Link
                 href={`/products/${item.slug}`}
-                className="font-medium hover:underline"
+                className="text-lg font-semibold hover:underline"
               >
                 {item.name}
               </Link>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground">
                 {formatPrice(item.price)}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
+              <Button
+                variant="outline"
+                size="icon-xs"
                 onClick={() => updateQty(item.productId, item.qty - 1)}
-                className="flex h-8 w-8 items-center justify-center rounded-md border text-sm"
                 disabled={item.qty <= 1}
               >
                 -
-              </button>
-              <span className="w-8 text-center text-sm">{item.qty}</span>
-              <button
+              </Button>
+              <span className="w-8 text-center text-base">{item.qty}</span>
+              <Button
+                variant="outline"
+                size="icon-xs"
                 onClick={() => updateQty(item.productId, item.qty + 1)}
-                className="flex h-8 w-8 items-center justify-center rounded-md border text-sm"
                 disabled={item.qty >= item.maxQty}
               >
                 +
-              </button>
+              </Button>
             </div>
 
             <p className="w-24 text-right font-medium">
               {formatPrice(item.price * item.qty)}
             </p>
 
-            <button
+            <Button
+              variant="link"
+              size="xs"
               onClick={() => removeItem(item.productId)}
-              className="text-sm text-red-500 hover:underline"
+              className="text-red-500"
             >
               Видалити
-            </button>
+            </Button>
           </div>
         ))}
       </div>
 
       <div className="rounded-lg border p-4">
-        <div className="mb-2 flex justify-between text-lg font-semibold">
+        <div className="mb-2 flex justify-between text-xl font-semibold">
           <span>Загалом:</span>
           <span>{formatPrice(totalPrice)}</span>
         </div>
-        <Link
-          href="/checkout"
-          className="mt-4 block w-full rounded-md bg-primary py-3 text-center text-sm font-medium text-primary-foreground"
-        >
-          Оформити замовлення
+        <Link href="/checkout">
+          <Button className="mt-4 w-full">Оформити замовлення</Button>
         </Link>
       </div>
     </div>

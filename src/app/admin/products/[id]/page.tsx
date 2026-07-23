@@ -2,6 +2,10 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { updateProduct, createProduct } from '@/lib/admin/actions'
 import { getCategories, getBrands } from '@/lib/queries/products'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import Link from 'next/link'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -61,51 +65,44 @@ export default async function AdminProductEditPage({ params }: Props) {
 
       <form action={handleSubmit} className="max-w-2xl space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="sku" className="block text-sm font-medium">SKU</label>
-            <input id="sku" name="sku" defaultValue={product?.sku} required
-              className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <label htmlFor="sku" className="text-sm font-medium">SKU</label>
+            <Input id="sku" name="sku" defaultValue={product?.sku} required />
           </div>
-          <div>
-            <label htmlFor="name" className="block text-sm font-medium">Назва</label>
-            <input id="name" name="name" defaultValue={product?.name} required
-              className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <label htmlFor="name" className="text-sm font-medium">Назва</label>
+            <Input id="name" name="name" defaultValue={product?.name} required />
           </div>
-          <div>
-            <label htmlFor="slug" className="block text-sm font-medium">Slug</label>
-            <input id="slug" name="slug" defaultValue={product?.slug} required
-              className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <label htmlFor="slug" className="text-sm font-medium">Slug</label>
+            <Input id="slug" name="slug" defaultValue={product?.slug} required />
           </div>
-          <div>
-            <label htmlFor="price" className="block text-sm font-medium">Ціна (грн)</label>
-            <input id="price" name="price" type="number" step="0.01" defaultValue={product?.price}
-              required className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <label htmlFor="price" className="text-sm font-medium">Ціна (грн)</label>
+            <Input id="price" name="price" type="number" step="0.01" defaultValue={product?.price} required />
           </div>
-          <div>
-            <label htmlFor="compare_at_price" className="block text-sm font-medium">Стара ціна</label>
-            <input id="compare_at_price" name="compare_at_price" type="number" step="0.01"
-              defaultValue={product?.compare_at_price ?? ''}
-              className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <label htmlFor="compare_at_price" className="text-sm font-medium">Стара ціна</label>
+            <Input id="compare_at_price" name="compare_at_price" type="number" step="0.01" defaultValue={product?.compare_at_price ?? ''} />
           </div>
-          <div>
-            <label htmlFor="stock_qty" className="block text-sm font-medium">Кількість</label>
-            <input id="stock_qty" name="stock_qty" type="number" defaultValue={product?.stock_qty}
-              required className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <label htmlFor="stock_qty" className="text-sm font-medium">Кількість</label>
+            <Input id="stock_qty" name="stock_qty" type="number" defaultValue={product?.stock_qty} required />
           </div>
-          <div>
-            <label htmlFor="category_id" className="block text-sm font-medium">Категорія</label>
+          <div className="space-y-2">
+            <label htmlFor="category_id" className="text-sm font-medium">Категорія</label>
             <select id="category_id" name="category_id" defaultValue={product?.category_id ?? ''}
-              className="mt-1 block w-full rounded-md border px-3 py-2 text-sm">
+              className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
               <option value="">—</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
           </div>
-          <div>
-            <label htmlFor="brand_id" className="block text-sm font-medium">Бренд</label>
+          <div className="space-y-2">
+            <label htmlFor="brand_id" className="text-sm font-medium">Бренд</label>
             <select id="brand_id" name="brand_id" defaultValue={product?.brand_id ?? ''}
-              className="mt-1 block w-full rounded-md border px-3 py-2 text-sm">
+              className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
               <option value="">—</option>
               {brands.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
@@ -114,36 +111,26 @@ export default async function AdminProductEditPage({ params }: Props) {
           </div>
         </div>
 
-        <div>
-          <label htmlFor="description" className="block text-sm font-medium">Опис</label>
-          <textarea id="description" name="description" rows={4}
-            defaultValue={product?.description ?? ''}
-            className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" />
+        <div className="space-y-2">
+          <label htmlFor="description" className="text-sm font-medium">Опис</label>
+          <Textarea id="description" name="description" rows={4} defaultValue={product?.description ?? ''} />
         </div>
 
-        <div>
-          <label htmlFor="attributes" className="block text-sm font-medium">
-            Атрибути (JSON)
-          </label>
-          <textarea id="attributes" name="attributes" rows={3}
-            defaultValue={product?.attributes ? JSON.stringify(product.attributes, null, 2) : ''}
-            className="mt-1 block w-full rounded-md border px-3 py-2 text-sm font-mono" />
+        <div className="space-y-2">
+          <label htmlFor="attributes" className="text-sm font-medium">Атрибути (JSON)</label>
+          <Textarea id="attributes" name="attributes" rows={3} className="font-mono" defaultValue={product?.attributes ? JSON.stringify(product.attributes, null, 2) : ''} />
         </div>
 
         <label className="flex items-center gap-2">
-          <input type="checkbox" name="is_active" defaultChecked={product?.is_active ?? true} />
+          <input type="checkbox" name="is_active" defaultChecked={product?.is_active ?? true} className="h-4 w-4" />
           <span className="text-sm font-medium">Активний</span>
         </label>
 
         <div className="flex gap-4">
-          <button type="submit"
-            className="rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground">
-            {isNew ? 'Створити' : 'Зберегти'}
-          </button>
-          <a href="/admin/products"
-            className="rounded-md border px-6 py-2 text-sm">
-            Скасувати
-          </a>
+          <Button type="submit">{isNew ? 'Створити' : 'Зберегти'}</Button>
+          <Link href="/admin/products">
+            <Button variant="outline">Скасувати</Button>
+          </Link>
         </div>
       </form>
     </div>

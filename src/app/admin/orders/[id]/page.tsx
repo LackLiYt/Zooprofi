@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { updateOrderStatus } from '@/lib/admin/actions'
 import { formatPrice } from '@/lib/format'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -31,7 +33,6 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     .eq('id', id)
     .single()
 
-  // Also fetch profile separately
   const { data: profile } = await supabase
     .from('profiles')
     .select('full_name, email, phone')
@@ -64,18 +65,13 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             <select
               name="status"
               defaultValue={order.status}
-              className="flex-1 rounded-md border px-3 py-2 text-sm"
+              className="flex-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {Object.entries(statusLabels).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
-            <button
-              type="submit"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-            >
-              Оновити
-            </button>
+            <Button type="submit" size="sm">Оновити</Button>
           </form>
 
           <div className="mt-4 space-y-2 text-sm">

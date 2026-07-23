@@ -1,6 +1,8 @@
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
 import { SearchFilters } from '@/components/search-filters'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import type { Metadata } from 'next'
 
 interface Props {
@@ -42,19 +44,14 @@ export default async function SearchPage({ searchParams }: Props) {
     <div className="mx-auto max-w-7xl px-4 py-8">
       <form className="mb-8">
         <div className="flex gap-2">
-          <input
+          <Input
             type="search"
             name="q"
             defaultValue={q}
             placeholder="Пошук товарів..."
-            className="flex-1 rounded-md border px-4 py-2 text-sm"
+            className="flex-1"
           />
-          <button
-            type="submit"
-            className="rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground"
-          >
-            Знайти
-          </button>
+          <Button type="submit">Знайти</Button>
         </div>
       </form>
 
@@ -81,16 +78,14 @@ export default async function SearchPage({ searchParams }: Props) {
               {page > 1 && (
                 <a
                   href={`/search?${new URLSearchParams({ ...(q && { q }), ...(categorySlug && { category: categorySlug }), page: String(page - 1) }).toString()}`}
-                  className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
                 >
-                  Назад
+                  <Button variant="outline">Назад</Button>
                 </a>
               )}
               <a
                 href={`/search?${new URLSearchParams({ ...(q && { q }), ...(categorySlug && { category: categorySlug }), page: String(page + 1) }).toString()}`}
-                className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
               >
-                Вперед
+                <Button variant="outline">Вперед</Button>
               </a>
             </div>
           )}

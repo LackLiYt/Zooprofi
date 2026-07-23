@@ -1,6 +1,7 @@
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
 import { MapSection } from '@/components/map-section'
+import { Button } from '@/components/ui/button'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -41,7 +42,7 @@ const brands = [
   { name: 'Kitekat', slug: 'kitekat' },
   { name: 'Acana', slug: 'acana' },
   { name: 'Orijen', slug: 'orijen' },
-  { name: 'Hill\'s', slug: 'hills' },
+  { name: "Hill's", slug: 'hills' },
   { name: 'Purina', slug: 'purina' },
 ]
 
@@ -52,23 +53,22 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* Hero Banner */}
       <section className="relative overflow-hidden" style={{ backgroundColor: '#99f0ff' }}>
         <div className="mx-auto max-w-7xl px-4 py-10 md:py-16">
           <div className="grid items-center gap-8 md:grid-cols-2">
             <div className="relative z-10">
-              <span className="inline-block rounded-lg bg-discount-bg px-4 py-1 text-4xl font-extrabold text-white md:text-6xl">
+              <span className="inline-block rounded-lg bg-discount-bg px-4 py-1 text-5xl font-extrabold text-white">
                 -15%
               </span>
-              <h1 className="mt-4 text-3xl font-bold leading-tight text-gray-900 md:text-4xl lg:text-5xl">
+              <h1 className="mt-4 text-4xl font-bold leading-tight text-gray-900 md:text-5xl">
                 Ласощі — маленька радість для великого друга!
               </h1>
-              <p className="mt-4 text-base text-gray-600 md:text-lg">
+              <p className="mt-4 text-lg text-gray-600">
                 Смаколики для вашого улюбленця зі знижкою до 15%
               </p>
               <Link
                 href="/search"
-                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-sm font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
+                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-base font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
               >
                 Переглянути акції
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -86,28 +86,27 @@ export default async function HomePage() {
                   <div className="aspect-[4/5] w-full rounded-xl bg-gradient-to-br from-green-200 to-green-100" />
                 </div>
               </div>
-              <button className="absolute left-0 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md text-gray-600 hover:text-brand transition-colors">
+              <Button variant="outline" size="icon" className="absolute left-0 top-1/2 -translate-y-1/2 bg-white shadow-md">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-              </button>
-              <button className="absolute right-0 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md text-gray-600 hover:text-brand transition-colors">
+              </Button>
+              <Button variant="outline" size="icon" className="absolute right-0 top-1/2 -translate-y-1/2 bg-white shadow-md">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Хіти продажів */}
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900 md:text-[28px]">Хіти продажів</h2>
+          <h2 className="text-3xl font-bold text-gray-900">Хіти продажів</h2>
           <div className="flex gap-2">
-            <button className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-brand hover:text-brand transition-colors">
+            <Button variant="outline" size="icon">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            </button>
-            <button className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-brand hover:text-brand transition-colors">
+            </Button>
+            <Button variant="outline" size="icon">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
+            </Button>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -117,7 +116,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Features */}
       <section className="bg-brand-light/40 py-12">
         <div className="mx-auto max-w-7xl px-4">
           <div className="grid gap-6 md:grid-cols-3">
@@ -125,32 +123,31 @@ export default async function HomePage() {
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
                 <Image src="/Delivery.svg" alt="Доставка" width={36} height={28} className="h-8 w-auto" />
               </div>
-              <h3 className="text-lg font-semibold text-gray-900">Доставка по Україні</h3>
-              <p className="mt-2 text-sm text-gray-500">Безкоштовна доставка від 1000 грн</p>
+              <h3 className="text-xl font-semibold text-gray-900">Доставка по Україні</h3>
+              <p className="mt-2 text-base text-gray-500">Безкоштовна доставка від 1000 грн</p>
             </div>
             <div className="rounded-xl bg-white p-6 text-center shadow-sm">
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
                 <Image src="/Consultations.svg" alt="Консультації" width={36} height={34} className="h-8 w-auto" />
               </div>
-              <h3 className="text-lg font-semibold text-gray-900">Допоможемо та проконсультуємо</h3>
-              <p className="mt-2 text-sm text-gray-500">Відповімо на всі питання та допоможемо з вибором</p>
+              <h3 className="text-xl font-semibold text-gray-900">Допоможемо та проконсультуємо</h3>
+              <p className="mt-2 text-base text-gray-500">Відповімо на всі питання та допоможемо з вибором</p>
             </div>
             <div className="rounded-xl bg-white p-6 text-center shadow-sm">
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
                 <Image src="/Satisfied Pets.svg" alt="Задоволені улюбленці" width={44} height={22} className="h-8 w-auto" />
               </div>
-              <h3 className="text-lg font-semibold text-gray-900">Задоволені пухнастики</h3>
-              <p className="mt-2 text-sm text-gray-500">Якісні та свіжі товари</p>
+              <h3 className="text-xl font-semibold text-gray-900">Задоволені пухнастики</h3>
+              <p className="mt-2 text-base text-gray-500">Якісні та свіжі товари</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Акції */}
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900 md:text-[28px]">Акції</h2>
-          <Link href="/search" className="text-sm font-medium text-brand hover:text-brand-dark transition-colors">
+          <h2 className="text-3xl font-bold text-gray-900">Акції</h2>
+          <Link href="/search" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
             Всі акції →
           </Link>
         </div>
@@ -162,7 +159,7 @@ export default async function HomePage() {
         <div className="mt-8 text-center">
           <Link
             href="/search"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-2.5 text-base font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
           >
             Більше
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
@@ -170,10 +167,9 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Популярні бренди */}
       <section className="bg-gray-50 py-12">
         <div className="mx-auto max-w-7xl px-4">
-          <h2 className="mb-8 text-2xl font-bold text-gray-900 md:text-[28px]">Популярні бренди</h2>
+          <h2 className="mb-8 text-3xl font-bold text-gray-900">Популярні бренди</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
             {brands.map((brand) => (
               <Link
@@ -181,24 +177,23 @@ export default async function HomePage() {
                 href={`/search?brand=${brand.slug}`}
                 className="flex items-center justify-center rounded-xl border border-gray-200 bg-white px-6 py-8 text-center transition-shadow hover:shadow-md hover:border-brand/30"
               >
-                <span className="text-lg font-semibold text-gray-700">{brand.name}</span>
+                <span className="text-xl font-semibold text-gray-700">{brand.name}</span>
               </Link>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Відгуки */}
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900 md:text-[28px]">Відгуки</h2>
+          <h2 className="text-3xl font-bold text-gray-900">Відгуки</h2>
           <div className="flex gap-2">
-            <button className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-brand hover:text-brand transition-colors">
+            <Button variant="outline" size="icon">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            </button>
-            <button className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-brand hover:text-brand transition-colors">
+            </Button>
+            <Button variant="outline" size="icon">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
+            </Button>
           </div>
         </div>
         <div className="grid gap-6 md:grid-cols-3">
@@ -210,8 +205,8 @@ export default async function HomePage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-gray-900 truncate">{review.name}</p>
-                    <span className="shrink-0 text-xs text-gray-400">{review.time}</span>
+                    <p className="text-base font-semibold text-gray-900 truncate">{review.name}</p>
+                    <span className="shrink-0 text-sm text-gray-400">{review.time}</span>
                   </div>
                   <div className="mt-1 flex items-center gap-0.5">
                     {Array.from({ length: 5 }).map((_, j) => (
@@ -222,7 +217,7 @@ export default async function HomePage() {
                   </div>
                 </div>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-gray-600">
+              <p className="mt-3 text-base leading-relaxed text-gray-600">
                 {review.text}
               </p>
             </div>

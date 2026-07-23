@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation'
 import { getProductBySlug } from '@/lib/queries/products'
 import { formatPrice } from '@/lib/format'
+import { Badge } from '@/components/ui/badge'
+import Link from 'next/link'
 import type { Metadata } from 'next'
 
 interface Props {
@@ -53,36 +55,38 @@ export default async function ProductPage({ params }: Props) {
           <p className="mb-1 text-sm text-muted-foreground">
             {product.brand.name}
           </p>
-          <h1 className="mb-4 text-2xl font-bold">{product.name}</h1>
+          <h1 className="mb-4 text-3xl font-bold">{product.name}</h1>
 
           <div className="mb-4 flex items-center gap-3">
-            <span className="text-3xl font-bold">
+            <span className="text-4xl font-bold">
               {formatPrice(product.price, product.currency)}
             </span>
             {product.compare_at_price && (
-              <span className="text-lg text-muted-foreground line-through">
+              <span className="text-xl text-muted-foreground line-through">
                 {formatPrice(product.compare_at_price, product.currency)}
               </span>
             )}
           </div>
 
-          <p className={`mb-4 ${product.stock_qty > 0 ? 'text-green-600' : 'text-red-500'}`}>
-            {product.stock_qty > 0
-              ? `В наявності (${product.stock_qty} шт.)`
-              : 'Немає в наявності'}
-          </p>
+          <div className="mb-4">
+            <Badge variant={product.stock_qty > 0 ? 'default' : 'destructive'}>
+              {product.stock_qty > 0
+                ? `В наявності (${product.stock_qty} шт.)`
+                : 'Немає в наявності'}
+            </Badge>
+          </div>
 
           {product.description && (
             <div className="mb-6">
               <h2 className="mb-2 font-semibold">Опис</h2>
-              <p className="text-muted-foreground">{product.description}</p>
+              <p className="text-base text-muted-foreground">{product.description}</p>
             </div>
           )}
 
           {product.attributes && Object.keys(product.attributes).length > 0 && (
             <div className="mb-6">
               <h2 className="mb-2 font-semibold">Характеристики</h2>
-              <dl className="space-y-1 text-sm">
+              <dl className="space-y-1 text-base">
                 {Object.entries(product.attributes).map(([key, value]) => (
                   <div key={key} className="flex gap-2">
                     <dt className="w-24 font-medium capitalize">{key}:</dt>
@@ -93,14 +97,14 @@ export default async function ProductPage({ params }: Props) {
             </div>
           )}
 
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 text-base text-muted-foreground">
             <span>Категорія:</span>
-            <a
+            <Link
               href={`/categories/${product.category.slug}`}
               className="text-primary hover:underline"
             >
               {product.category.name}
-            </a>
+            </Link>
           </div>
 
           {avgRating && (
@@ -115,7 +119,7 @@ export default async function ProductPage({ params }: Props) {
 
       {product.reviews.length > 0 && (
         <section className="mt-12">
-          <h2 className="mb-4 text-xl font-semibold">Відгуки</h2>
+          <h2 className="mb-4 text-2xl font-semibold">Відгуки</h2>
           <div className="space-y-4">
             {product.reviews.map((review) => (
               <div key={review.id} className="rounded-lg border p-4">
