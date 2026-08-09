@@ -11,8 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 
-function AuthForm() {
-  const [tab, setTab] = useState('login')
+function AuthForm({ initialTab }: { initialTab: string }) {
+  const [tab, setTab] = useState(initialTab)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
@@ -231,23 +231,22 @@ function AuthForm() {
             </svg>
             Продовжити з Google
           </Button>
-
-          <p className="mt-6 text-center text-xs text-muted-foreground">
-            Адміністратор?{' '}
-            <Link href="/zooprofiadmin" className="text-brand hover:text-brand-dark transition-colors font-medium">
-              Увійти в панель керування
-            </Link>
-          </p>
         </CardContent>
       </Card>
     </div>
   )
 }
 
+function AuthContent() {
+  const searchParams = useSearchParams()
+  const tab = searchParams.get('tab') === 'signup' ? 'signup' : 'login'
+  return <AuthForm initialTab={tab} />
+}
+
 export default function LoginPage() {
   return (
     <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Завантаження...</div>}>
-      <AuthForm />
+      <AuthContent />
     </Suspense>
   )
 }
