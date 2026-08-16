@@ -1,6 +1,7 @@
 import { getCurrentProfile } from '@/lib/queries/profile'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { LogoutButton } from '@/components/logout-button'
 import {
   LayoutDashboard,
   Package,
@@ -48,6 +49,9 @@ export default async function AdminLayout({
             </Link>
           ))}
         </nav>
+        <div className="border-t p-3">
+          <LogoutButton />
+        </div>
       </aside>
       <main className="flex-1 p-6">{children}</main>
     </div>

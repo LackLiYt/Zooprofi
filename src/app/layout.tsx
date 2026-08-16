@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
-import { Menu, Search, ShoppingCart, User, Heart, Phone } from "lucide-react";
+import { Menu, Search, ShoppingCart, Heart, Phone } from "lucide-react";
 import Image from "next/image";
+import UserNav from "@/components/user-nav";
 import "./globals.css";
 
 const inter = Inter({
@@ -105,13 +106,7 @@ export default function RootLayout({
                     <Heart size={20} />
                   </Link>
 
-                  <Link
-                    href="/login"
-                    className="p-1.5 hover:text-text-on-brand/70 transition-colors"
-                    aria-label="Профіль"
-                  >
-                    <User size={20} />
-                  </Link>
+                  <UserNav />
 
                   <Link
                     href="/cart"

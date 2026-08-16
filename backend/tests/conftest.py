@@ -1,6 +1,7 @@
 import asyncio
 from typing import AsyncGenerator
 
+import jwt
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -8,8 +9,14 @@ from sqlalchemy import text
 from sqlalchemy.dialects.sqlite.base import SQLiteTypeCompiler
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
+
+# Test auth config: disable rate limiting, set known JWT secret
+settings.rate_limit_enabled = False
+TEST_JWT_SECRET = "test-jwt-secret"
+settings.supabase_jwt_secret = TEST_JWT_SECRET
 
 # Register auth.users stub in metadata so FK references resolve
 from sqlalchemy import Column, String, Table
@@ -83,3 +90,67 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     async with test_session_factory() as session:
         yield session
+
+
+def make_token(user_id: str, email: str = "test@example.com") -> str:
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "role": "authenticated",
+        "aud": "authenticated",
+        "exp": 9999999999,
+    }
+    return jwt.encode(payload, TEST_JWT_SECRET, algorithm="HS256")
+
+
+@pytest_asyncio.fixture
+async def user(db_session: AsyncSession) -> dict:
+    """Creates a Profile for a test user and returns dict with id, token, email."""
+    from app.models.user import Profile
+
+    user_id = "11111111-1111-1111-1111-111111111111"
+    profile = Profile(id=user_id, full_name="Test User", phone="+380000000000", role="customer")
+    db_session.add(profile)
+    await db_session.commit()
+    return {"id": user_id, "email": "test@example.com", "token": make_token(user_id)}
+
+
+@pytest_asyncio.fixture
+async def auth_client(client: AsyncClient, user: dict) -> AsyncClient:
+    client.headers["Authorization"] = f"Bearer {user['token']}"
+    return client
+
+
+@pytest_asyncio.fixture
+async def sample_category(db_session: AsyncSession):
+    from app.models.product import Brand, Category
+
+    cat = Category(name="Dog Food", slug="dog-food", pet_type="dog", is_active=True)
+    brand = Brand(name="Brand A", slug="brand-a", is_active=True)
+    db_session.add_all([cat, brand])
+    await db_session.commit()
+    return {"category": cat, "brand": brand}
+
+
+@pytest_asyncio.fixture
+async def sample_product(db_session: AsyncSession, sample_category) -> dict:
+    from app.models.product import Product
+
+    cat = sample_category["category"]
+    brand = sample_category["brand"]
+    product = Product(
+        sku="SKU-001",
+        name="Premium Dog Food",
+        slug="premium-dog-food",
+        description="High quality dog food",
+        category_id=cat.id,
+        brand_id=brand.id,
+        price=499.99,
+        currency="UAH",
+        stock_qty=10,
+        is_active=True,
+        images=["https://example.com/img.jpg"],
+    )
+    db_session.add(product)
+    await db_session.commit()
+    return {"id": product.id, "sku": product.sku, "price": product.price, "stock_qty": product.stock_qty}

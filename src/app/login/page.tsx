@@ -12,18 +12,41 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 
 function AuthForm({ initialTab }: { initialTab: string }) {
+  const searchParams = useSearchParams()
   const [tab, setTab] = useState(initialTab)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(searchParams.get('error')
+    ? 'Не вдалося завершити дію. Спробуйте ще раз.'
+    : '')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState('')
+  const [forgot, setForgot] = useState(false)
   const router = useRouter()
-  const searchParams = useSearchParams()
   const redirect = searchParams.get('redirect') || '/'
   const supabase = createClient()
+
+  async function handleForgotPassword(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true)
+    setError('')
+    setSuccess('')
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/auth/callback?next=/auth/update-password`,
+    })
+
+    if (error) {
+      setError(error.message)
+      setLoading(false)
+      return
+    }
+
+    setSuccess('Інструкції для скидання пароля надіслано на вашу пошту.')
+    setLoading(false)
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
@@ -98,6 +121,46 @@ function AuthForm({ initialTab }: { initialTab: string }) {
         </CardHeader>
 
         <CardContent>
+          {forgot ? (
+            <form onSubmit={handleForgotPassword} className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Вкажіть ваш email — надішлемо посилання для скидання пароля.
+              </p>
+
+              <div className="space-y-2">
+                <Label htmlFor="forgot-email">Email</Label>
+                <Input
+                  id="forgot-email"
+                  type="email"
+                  placeholder="your@email.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              {error && (
+                <p className="text-sm text-red-500">{error}</p>
+              )}
+
+              {success && (
+                <p className="text-sm text-green-600">{success}</p>
+              )}
+
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? 'Надсилання...' : 'Надіслати'}
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => { setForgot(false); setError(''); setSuccess('') }}
+                className="w-full text-center text-sm text-muted-foreground hover:text-brand transition-colors"
+              >
+                Повернутися до входу
+              </button>
+            </form>
+          ) : (
+          <>
           <Tabs value={tab} onValueChange={(v) => { setTab(v); setError(''); setSuccess('') }}>
             <TabsList className="w-full mb-6">
               <TabsTrigger value="login" className="flex-1">Вхід</TabsTrigger>
@@ -121,9 +184,13 @@ function AuthForm({ initialTab }: { initialTab: string }) {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="login-password">Пароль</Label>
-                    <Link href="#" className="text-xs text-brand hover:text-brand-dark transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => { setForgot(true); setError(''); setSuccess('') }}
+                      className="text-xs text-brand hover:text-brand-dark transition-colors"
+                    >
                       Забули пароль?
-                    </Link>
+                    </button>
                   </div>
                   <Input
                     id="login-password"
@@ -148,7 +215,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
             <TabsContent value="signup">
               <form onSubmit={handleSignup} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="signup-name">Ім'я</Label>
+                  <Label htmlFor="signup-name">Ім&apos;я</Label>
                   <Input
                     id="signup-name"
                     type="text"
@@ -231,6 +298,8 @@ function AuthForm({ initialTab }: { initialTab: string }) {
             </svg>
             Продовжити з Google
           </Button>
+          </>
+          )}
         </CardContent>
       </Card>
     </div>
