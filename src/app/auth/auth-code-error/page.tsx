@@ -13,7 +13,7 @@ export default function AuthCodeErrorPage() {
           <p className="text-sm text-muted-foreground">
             Посилання застаріло або вже використане. Спробуйте увійти ще раз.
           </p>
-          <Button render={<Link href="/login" />} className="w-full">
+          <Button render={<Link href="/login" />} nativeButton={false} className="w-full">
             Перейти до входу
           </Button>
         </CardContent>

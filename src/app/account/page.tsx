@@ -1,57 +1,70 @@
-import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { getCurrentProfile } from '@/lib/queries/profile'
+import { getCurrentOrders } from '@/lib/queries/orders'
 import { createClient } from '@/lib/supabase/server'
-import { ProfileForm } from '@/components/profile-form'
-import { LogoutButton } from '@/components/logout-button'
+import { PersonalData } from '@/components/personal-data'
+import { Contacts } from '@/components/contacts'
+import { OrdersSummary } from '@/components/orders-summary'
+import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { userRoleLabels } from '@/lib/user-role-labels'
 
-export default async function AccountPage() {
+export default async function AccountOverviewPage() {
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user) {
-    redirect('/login?redirect=/account')
-  }
-
   const profile = await getCurrentProfile()
+  if (!user || !profile) return null
+
+  const orders = await getCurrentOrders(3)
+  const isStaff = profile.role === 'manager' || profile.role === 'admin'
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12">
-      <h1 className="text-2xl font-bold mb-6">Особистий кабінет</h1>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Огляд</h1>
+        {isStaff && (
+          <Badge variant="outline">{userRoleLabels[profile.role] ?? profile.role}</Badge>
+        )}
+      </div>
 
-      <ProfileForm profile={profile} />
-
-      <Card className="mb-4">
+      <Card>
         <CardHeader>
-          <CardTitle>Обліковий запис</CardTitle>
+          <CardTitle className="text-base">Персональні дані</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <p>
-            <span className="font-medium">Email:</span> {user.email}
-          </p>
-          <p>
-            <span className="font-medium">Роль:</span> {profile?.role || 'customer'}
-          </p>
+        <CardContent>
+          <PersonalData profile={profile} />
         </CardContent>
       </Card>
 
-      <Card className="mb-6">
+      <Card>
         <CardHeader>
-          <CardTitle>Сесія</CardTitle>
+          <CardTitle className="text-base">Контакти</CardTitle>
         </CardHeader>
-        <CardContent className="text-sm">
-          <p className="text-green-600 font-medium">
-            Ви авторизовані. Сесія дійсна.
-          </p>
-          <p className="mt-1 text-muted-foreground">
-            Додаткові дані кабінету (замовлення, адреси, історія) з&apos;являться тут згодом.
-          </p>
+        <CardContent>
+          <Contacts userId={profile.id} email={user.email ?? ''} phone={profile.phone} />
         </CardContent>
       </Card>
 
-      <LogoutButton />
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base">Останні замовлення</CardTitle>
+            <Button variant="link" size="sm" nativeButton={false} render={<Link href="/account/orders" />}>
+              Всі замовлення
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <OrdersSummary
+            orders={orders}
+            emptyText="Замовлень ще немає"
+          />
+        </CardContent>
+      </Card>
     </div>
   )
 }

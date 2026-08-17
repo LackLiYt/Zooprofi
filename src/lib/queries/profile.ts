@@ -7,7 +7,9 @@ export async function getCurrentProfile() {
 
   const { data } = await supabase
     .from('profiles')
-    .select('id, full_name, phone, role')
+    .select(
+      'id, full_name, first_name, last_name, middle_name, birth_date, phone, role'
+    )
     .eq('id', user.id)
     .single()
 

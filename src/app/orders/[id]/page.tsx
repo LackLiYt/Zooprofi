@@ -6,36 +6,10 @@ import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { statusLabels, statusVariants, paymentLabels } from '@/lib/order-labels'
 
 interface Props {
   params: Promise<{ id: string }>
-}
-
-const statusLabels: Record<string, string> = {
-  pending: 'Очікує підтвердження',
-  confirmed: 'Підтверджено',
-  processing: 'В обробці',
-  shipped: 'Відправлено',
-  delivered: 'Доставлено',
-  cancelled: 'Скасовано',
-  refunded: 'Повернено',
-}
-
-const statusVariants: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-  pending: 'secondary',
-  confirmed: 'outline',
-  processing: 'default',
-  shipped: 'default',
-  delivered: 'default',
-  cancelled: 'destructive',
-  refunded: 'outline',
-}
-
-const paymentLabels: Record<string, string> = {
-  pending: 'Очікує оплати',
-  paid: 'Оплачено',
-  failed: 'Помилка',
-  refunded: 'Повернено',
 }
 
 export default async function OrderPage({ params }: Props) {
