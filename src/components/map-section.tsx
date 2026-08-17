@@ -1,7 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { locations, type Location } from '@/data/locations'
+import dynamic from 'next/dynamic'
+import type { StoreLocation } from '@/lib/queries/locations'
+import {
+  googleMapsDirectionsUrl,
+  googleMapsPlaceUrl,
+  openStreetMapUrl,
+} from '@/lib/maps'
 import {
   IconMapPin,
   IconPhone,
@@ -9,6 +15,15 @@ import {
   IconStar,
   IconGoogle,
 } from '@/components/icons'
+
+const StoreMap = dynamic(() => import('@/components/store-map'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[450px] items-center justify-center bg-gray-100 text-sm text-gray-400">
+      Завантаження карти…
+    </div>
+  ),
+})
 
 function StarRating({ rating }: { rating: number }) {
   return (
@@ -29,7 +44,7 @@ function LocationCard({
   isActive,
   onSelect,
 }: {
-  loc: Location
+  loc: StoreLocation
   isActive: boolean
   onSelect: () => void
 }) {
@@ -53,6 +68,9 @@ function LocationCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="font-semibold text-gray-900">{loc.name}</h3>
+            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
+              {loc.city}
+            </span>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                 isOpen
@@ -76,16 +94,18 @@ function LocationCard({
             <span>{loc.addressShort}</span>
           </p>
 
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600">
-            <IconPhone size={14} className="shrink-0 text-brand" />
-            <a
-              href={`tel:${loc.phone.replace(/\s/g, '')}`}
-              className="hover:text-brand"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {loc.phone}
-            </a>
-          </p>
+          {loc.phone && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600">
+              <IconPhone size={14} className="shrink-0 text-brand" />
+              <a
+                href={`tel:${loc.phone.replace(/\s/g, '')}`}
+                className="hover:text-brand"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {loc.phone}
+              </a>
+            </p>
+          )}
 
           <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600">
             <IconClock size={14} className="shrink-0 text-brand" />
@@ -109,7 +129,7 @@ function LocationCard({
         </div>
 
         <a
-          href={`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`}
+          href={googleMapsPlaceUrl(loc.lat, loc.lng)}
           target="_blank"
           rel="noopener noreferrer"
           className="shrink-0 rounded-lg border border-gray-200 p-2 text-gray-400 hover:border-brand hover:text-brand transition-colors"
@@ -123,14 +143,31 @@ function LocationCard({
   )
 }
 
-export function MapSection() {
-  const [activeId, setActiveId] = useState<string>(locations[0].id)
-  const activeLoc = locations.find((l) => l.id === activeId) ?? locations[0]
+export function MapSection({ locations }: { locations: StoreLocation[] }) {
+  const [activeId, setActiveId] = useState<string>(locations[0]?.id ?? '')
+  const [city, setCity] = useState<string>('all')
 
-  const mapCenter = `${(locations.reduce((s, l) => s + l.lat, 0) / locations.length).toFixed(4)},${(locations.reduce((s, l) => s + l.lng, 0) / locations.length).toFixed(4)}`
-  const markers = locations
-    .map((l) => `marker=${l.lat},${l.lng}`)
-    .join('&')
+  const cities = ['all', ...Array.from(new Set(locations.map((l) => l.city)))]
+  const visible =
+    city === 'all' ? locations : locations.filter((l) => l.city === city)
+  const activeLoc =
+    locations.find((l) => l.id === activeId) ?? locations[0] ?? null
+
+  function handleSelect(id: string) {
+    const loc = locations.find((l) => l.id === id)
+    if (loc && city !== 'all' && loc.city !== city) {
+      setCity('all')
+    }
+    setActiveId(id)
+  }
+
+  function handleCityFilter(c: string) {
+    setCity(c)
+    const first = (c === 'all' ? locations : locations.filter((l) => l.city === c))[0]
+    if (first) setActiveId(first.id)
+  }
+
+  if (locations.length === 0) return null
 
   return (
     <section className="bg-gray-50 py-12">
@@ -138,52 +175,74 @@ export function MapSection() {
         <h2 className="mb-2 text-2xl font-bold text-gray-900 md:text-[28px]">
           Наші магазини
         </h2>
-        <p className="mb-8 text-gray-500">
-          4 магазини у Львові. Незабаром: Івано-Франківськ.
+        <p className="mb-6 text-gray-500">
+          {locations.length} магазин{locations.length === 1 ? '' : 'и'} у{' '}
+          {cities.length <= 2 ? locations[0].city : 'кількох містах'}
         </p>
 
+        {cities.length > 2 && (
+          <div className="mb-6 flex flex-wrap gap-2">
+            {cities.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => handleCityFilter(c)}
+                className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                  city === c
+                    ? 'bg-brand text-white'
+                    : 'border border-gray-200 bg-white text-gray-600 hover:border-brand/40'
+                }`}
+              >
+                {c === 'all' ? 'Всі міста' : c}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="grid gap-6 lg:grid-cols-5">
-          <div className="space-y-3 lg:col-span-2">
-            {locations.map((loc) => (
+          <div className="order-2 space-y-3 lg:order-1 lg:col-span-2">
+            {visible.map((loc) => (
               <LocationCard
                 key={loc.id}
                 loc={loc}
                 isActive={loc.id === activeId}
-                onSelect={() => setActiveId(loc.id)}
+                onSelect={() => handleSelect(loc.id)}
               />
             ))}
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-gray-200 shadow-sm lg:col-span-3">
-            <iframe
-              title="Zooprofi магазини на мапі"
-              width="100%"
-              height="450"
-              frameBorder="0"
-              scrolling="no"
-              src={`https://www.openstreetmap.org/export/embed?bbox=23.96,49.81,24.06,49.87&layer=mapnik&${markers}`}
-              className="block"
-              allowFullScreen
-            />
-            <div className="border-t border-gray-200 bg-white px-4 py-2 text-center text-xs text-gray-400">
-              <a
-                href={`https://www.openstreetmap.org/?mlat=${mapCenter}&mlon=${mapCenter.split(',')[1]}&zoom=13&layers=M`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-brand transition-colors"
-              >
-                Відкрити на OpenStreetMap
-              </a>
-              {' · '}
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${activeLoc.lat},${activeLoc.lng}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-brand transition-colors"
-              >
-                Прокласти маршрут → {activeLoc.addressShort}
-              </a>
-            </div>
+          <div className="order-1 overflow-hidden rounded-xl border border-gray-200 shadow-sm lg:order-2 lg:col-span-3">
+            <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
+            {activeLoc && (
+              <div className="flex flex-col items-center gap-1 border-t border-gray-200 bg-white px-4 py-2 text-center text-xs text-gray-400 sm:flex-row sm:justify-center sm:gap-3">
+                <a
+                  href={openStreetMapUrl(activeLoc.lat, activeLoc.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-brand transition-colors"
+                >
+                  Відкрити на OpenStreetMap
+                </a>
+                <span className="hidden text-gray-300 sm:inline">·</span>
+                <a
+                  href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-brand transition-colors"
+                >
+                  Відкрити в Google Maps
+                </a>
+                <span className="hidden text-gray-300 sm:inline">·</span>
+                <a
+                  href={googleMapsDirectionsUrl(activeLoc.lat, activeLoc.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-brand transition-colors"
+                >
+                  Прокласти маршрут → {activeLoc.addressShort}
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </div>

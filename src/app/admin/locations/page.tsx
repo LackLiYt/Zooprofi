@@ -1,0 +1,197 @@
+import {
+  getAdminLocations,
+  createLocation,
+  deleteLocation,
+} from '@/lib/admin/actions'
+import { googleMapsPlaceUrl } from '@/lib/maps'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+
+export default async function AdminLocationsPage() {
+  const locations = await getAdminLocations()
+
+  async function handleCreate(formData: FormData) {
+    'use server'
+    const get = (key: string) => String(formData.get(key) ?? '').trim()
+    const parseNum = (key: string) => {
+      const n = parseFloat(String(formData.get(key)))
+      return Number.isFinite(n) ? n : 0
+    }
+
+    await createLocation({
+      name: get('name'),
+      city: get('city'),
+      address: get('address'),
+      address_short: get('addressShort'),
+      phone: get('phone'),
+      lat: parseNum('lat'),
+      lng: parseNum('lng'),
+      hours_open: get('hoursOpen') || '09:00',
+      hours_close: get('hoursClose') || '18:00',
+      features: get('features')
+        .split(',')
+        .map((f) => f.trim())
+        .filter(Boolean),
+      sort_order: parseInt(get('sortOrder') || '0', 10) || 0,
+    })
+  }
+
+  async function handleDelete(formData: FormData) {
+    'use server'
+    await deleteLocation(String(formData.get('id')))
+  }
+
+  return (
+    <div>
+      <h1 className="mb-6 text-2xl font-bold">Магазини</h1>
+
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>Додати магазин</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={handleCreate} className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="loc-name">Назва</Label>
+              <Input id="loc-name" name="name" placeholder="Zooprofi" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-city">Місто</Label>
+              <Input id="loc-city" name="city" placeholder="Львів" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-phone">Телефон</Label>
+              <Input id="loc-phone" name="phone" placeholder="+38 (050) 720 22 32" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-address">Повна адреса</Label>
+              <Input id="loc-address" name="address" placeholder="вулиця …, місто" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-address-short">Коротка адреса</Label>
+              <Input id="loc-address-short" name="addressShort" placeholder="вул. …, 1" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-sort">Порядок</Label>
+              <Input id="loc-sort" name="sortOrder" type="number" defaultValue={0} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-lat">Широта (lat)</Label>
+              <Input
+                id="loc-lat"
+                name="lat"
+                type="number"
+                step="any"
+                placeholder="49.8383"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-lng">Довгота (lng)</Label>
+              <Input
+                id="loc-lng"
+                name="lng"
+                type="number"
+                step="any"
+                placeholder="24.0298"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-hours-open">Години (відкриття)</Label>
+              <Input id="loc-hours-open" name="hoursOpen" type="time" defaultValue="09:00" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-hours-close">Години (закриття)</Label>
+              <Input id="loc-hours-close" name="hoursClose" type="time" defaultValue="18:00" />
+            </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="loc-features">Переваги (через кому)</Label>
+              <Input
+                id="loc-features"
+                name="features"
+                placeholder="Покупки в магазині, Можна забрати в магазині"
+              />
+            </div>
+            <div className="flex items-end md:col-span-2 lg:col-span-3">
+              <Button type="submit">Додати магазин</Button>
+            </div>
+          </form>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Підказка: у Google Maps клікніть правою кнопкою по точці магазину — у спливаючому
+            вікні буде широта і довгота.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Назва</TableHead>
+            <TableHead>Місто</TableHead>
+            <TableHead>Адреса</TableHead>
+            <TableHead>Координати</TableHead>
+            <TableHead>Порядок</TableHead>
+            <TableHead>Google Maps</TableHead>
+            <TableHead>Дії</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {locations.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={7} className="text-center text-muted-foreground">
+                Магазинів поки немає
+              </TableCell>
+            </TableRow>
+          )}
+          {locations.map((l) => (
+            <TableRow key={l.id}>
+              <TableCell>
+                {l.name}
+                {!l.is_active && <Badge variant="secondary" className="ml-2">вимкнено</Badge>}
+              </TableCell>
+              <TableCell>{l.city}</TableCell>
+              <TableCell>{l.address_short}</TableCell>
+              <TableCell className="font-mono text-xs">{l.lat}, {l.lng}</TableCell>
+              <TableCell className="text-right">{l.sort_order}</TableCell>
+              <TableCell>
+                <a
+                  href={googleMapsPlaceUrl(l.lat, l.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  Відкрити
+                </a>
+              </TableCell>
+              <TableCell>
+                <form action={handleDelete}>
+                  <input type="hidden" name="id" value={l.id} />
+                  <Button
+                    type="submit"
+                    size="xs"
+                    variant="outline"
+                    className="text-red-600 hover:text-red-700"
+                  >
+                    Видалити
+                  </Button>
+                </form>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}

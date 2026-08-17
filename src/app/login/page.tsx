@@ -23,6 +23,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
     : '')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState('')
+  const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [forgot, setForgot] = useState(false)
   const router = useRouter()
   const redirect = searchParams.get('redirect') || '/'
@@ -79,10 +80,13 @@ function AuthForm({ initialTab }: { initialTab: string }) {
       return
     }
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName } },
+      options: {
+        data: { full_name: fullName },
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirect)}`,
+      },
     })
 
     if (error) {
@@ -91,7 +95,39 @@ function AuthForm({ initialTab }: { initialTab: string }) {
       return
     }
 
-    setSuccess('Реєстрація успішна! Перевірте вашу пошту для підтвердження.')
+    if (data.session) {
+      setSuccess('Реєстрація успішна! Вхід виконано.')
+      setNeedsConfirmation(false)
+      router.push(redirect)
+      router.refresh()
+      return
+    }
+
+    setNeedsConfirmation(true)
+    setSuccess('Реєстрація успішна! Надіслали лист для підтвердження на вашу пошту.')
+    setLoading(false)
+  }
+
+  async function handleResendConfirmation() {
+    setLoading(true)
+    setError('')
+    setSuccess('')
+
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirect)}`,
+      },
+    })
+
+    if (error) {
+      setError(error.message)
+      setLoading(false)
+      return
+    }
+
+    setSuccess('Лист для підтвердження надіслано повторно.')
     setLoading(false)
   }
 
@@ -161,7 +197,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
             </form>
           ) : (
           <>
-          <Tabs value={tab} onValueChange={(v) => { setTab(v); setError(''); setSuccess('') }}>
+          <Tabs value={tab} onValueChange={(v) => { setTab(v); setError(''); setSuccess(''); setNeedsConfirmation(false) }}>
             <TabsList className="w-full mb-6">
               <TabsTrigger value="login" className="flex-1">Вхід</TabsTrigger>
               <TabsTrigger value="signup" className="flex-1">Реєстрація</TabsTrigger>
@@ -186,7 +222,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
                     <Label htmlFor="login-password">Пароль</Label>
                     <button
                       type="button"
-                      onClick={() => { setForgot(true); setError(''); setSuccess('') }}
+                      onClick={() => { setForgot(true); setError(''); setSuccess(''); setNeedsConfirmation(false) }}
                       className="text-xs text-brand hover:text-brand-dark transition-colors"
                     >
                       Забули пароль?
@@ -267,8 +303,22 @@ function AuthForm({ initialTab }: { initialTab: string }) {
                   <p className="text-sm text-red-500">{error}</p>
                 )}
 
-                {success && (
+                {success && !needsConfirmation && (
                   <p className="text-sm text-green-600">{success}</p>
+                )}
+
+                {needsConfirmation && (
+                  <div className="space-y-1">
+                    <p className="text-sm text-green-600">{success}</p>
+                    <button
+                      type="button"
+                      onClick={handleResendConfirmation}
+                      disabled={loading}
+                      className="w-full text-center text-sm text-brand hover:text-brand-dark transition-colors disabled:opacity-50"
+                    >
+                      {loading ? 'Надсилання...' : 'Надіслати лист ще раз'}
+                    </button>
+                  </div>
                 )}
 
                 <Button type="submit" className="w-full" disabled={loading}>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useCart } from '@/context/cart'
 import { createClient } from '@/lib/supabase/client'
@@ -27,8 +27,13 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  useEffect(() => {
+    if (state.items.length === 0) {
+      router.replace('/cart')
+    }
+  }, [state.items.length, router])
+
   if (state.items.length === 0) {
-    router.push('/cart')
     return null
   }
 

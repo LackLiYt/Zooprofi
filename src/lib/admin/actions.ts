@@ -124,3 +124,61 @@ export async function getAdminUsers() {
 
   return data ?? []
 }
+
+export interface AdminLocationRow {
+  id: string
+  name: string
+  city: string
+  address: string
+  address_short: string
+  phone: string
+  lat: number
+  lng: number
+  rating: number
+  review_count: number
+  hours_open: string
+  hours_close: string
+  features: string[]
+  is_active: boolean
+  sort_order: number
+  created_at: string
+}
+
+export async function getAdminLocations(): Promise<AdminLocationRow[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('locations')
+    .select(
+      'id, name, city, address, address_short, phone, lat, lng, rating, review_count, hours_open, hours_close, features, is_active, sort_order, created_at'
+    )
+    .order('sort_order', { ascending: true })
+    .returns<AdminLocationRow[]>()
+
+  return data ?? []
+}
+
+export async function createLocation(input: Record<string, unknown>) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('locations')
+    .insert(input)
+    .select('id')
+    .single()
+
+  if (error) throw new Error(error.message)
+
+  await auditLog('create', 'locations', String(data.id), input)
+  revalidatePath('/')
+  revalidatePath('/admin/locations')
+  return data.id
+}
+
+export async function deleteLocation(id: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.from('locations').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+
+  await auditLog('delete', 'locations', id)
+  revalidatePath('/')
+  revalidatePath('/admin/locations')
+}

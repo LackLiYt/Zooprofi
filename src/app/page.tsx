@@ -1,4 +1,5 @@
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
+import { getLocations } from '@/lib/queries/locations'
 import { ProductCard } from '@/components/product-card'
 import { MapSection } from '@/components/map-section'
 import { Button } from '@/components/ui/button'
@@ -47,8 +48,9 @@ const brands = [
 ]
 
 export default async function HomePage() {
-  const [{ products }] = await Promise.all([
+  const [{ products }, locations] = await Promise.all([
     getActiveProducts({ limit: 8 }),
+    getLocations(),
   ])
 
   return (
@@ -225,7 +227,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <MapSection />
+      <MapSection locations={locations} />
     </div>
   )
 }
