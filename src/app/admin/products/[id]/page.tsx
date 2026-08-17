@@ -1,10 +1,11 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { updateProduct, createProduct, deleteProduct } from '@/lib/admin/actions'
+import { updateProduct, createProduct } from '@/lib/admin/actions'
 import { getCategories, getBrands } from '@/lib/queries/products'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { DeleteProductButton } from '@/components/admin/delete-product-button'
 import Link from 'next/link'
 
 interface Props {
@@ -145,21 +146,7 @@ export default async function AdminProductEditPage({ params }: Props) {
           <Link href="/admin/products">
             <Button variant="outline">Скасувати</Button>
           </Link>
-          {!isNew && (
-            <form
-              action={async () => {
-                'use server'
-                await deleteProduct(Number(id))
-                redirect('/admin/products')
-              }}
-              onSubmit={async (e: React.FormEvent) => {
-                const ok = confirm('Видалити товар?')
-                if (!ok) e.preventDefault()
-              }}
-            >
-              <Button type="submit" variant="destructive">Видалити</Button>
-            </form>
-          )}
+          {!isNew && <DeleteProductButton id={Number(id)} />}
         </div>
       </form>
     </div>

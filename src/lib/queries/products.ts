@@ -18,8 +18,7 @@ export async function getActiveProducts(options?: {
       id, sku, name, slug, price, compare_at_price, currency,
       stock_qty, images, attributes, created_at,
       category:categories!inner(id, name, slug, pet_type),
-      brand:brands!inner(id, name, slug),
-      avg_rating:reviews(rating.avg())
+      brand:brands!inner(id, name, slug)
     `)
     .eq('is_active', true)
     .order('created_at', { ascending: false })
@@ -49,7 +48,31 @@ export async function getActiveProducts(options?: {
     .range(from, to)
     .returns<ProductRow[]>()
 
-  return { products: data ?? [], count: count ?? 0 }
+  const products = data ?? []
+
+  if (products.length > 0) {
+    const ids = products.map((p) => p.id)
+    const { data: ratings } = await supabase
+      .from('reviews')
+      .select('product_id, rating')
+      .eq('is_approved', true)
+      .in('product_id', ids)
+
+    const sums = new Map<number, { sum: number; n: number }>()
+    for (const r of ratings ?? []) {
+      const acc = sums.get(r.product_id) ?? { sum: 0, n: 0 }
+      acc.sum += r.rating
+      acc.n += 1
+      sums.set(r.product_id, acc)
+    }
+
+    for (const p of products) {
+      const acc = sums.get(p.id)
+      p.avg_rating = acc && acc.n > 0 ? acc.sum / acc.n : null
+    }
+  }
+
+  return { products, count: count ?? 0 }
 }
 
 export async function getProductBySlug(slug: string) {
@@ -62,15 +85,31 @@ export async function getProductBySlug(slug: string) {
       stock_qty, attributes, images, is_active, source, updated_at,
       category:categories(id, name, slug, pet_type),
       brand:brands(id, name, slug, logo_url),
-      reviews:reviews(id, rating, comment, created_at,
-        user:profiles(full_name)
-      )
+      reviews:reviews(id, rating, comment, created_at, user_id)
     `)
     .eq('slug', slug)
     .eq('is_active', true)
     .single()
 
-  return data as ProductDetailRow | null
+  if (!data) return null
+
+  const product = data as unknown as ProductDetailRow
+
+  if (product.reviews.length > 0) {
+    const userIds = product.reviews.map((r) => r.user_id)
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', userIds)
+
+    const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name]))
+    for (const r of product.reviews) {
+      r.user = { full_name: nameById.get(r.user_id) ?? null }
+      delete r.user_id
+    }
+  }
+
+  return product
 }
 
 export async function getCategories(options?: { petType?: string }) {
@@ -130,6 +169,7 @@ interface ProductDetailRow extends ProductRow {
     rating: number
     comment: string | null
     created_at: string
+    user_id?: string
     user: { full_name: string | null }
   }[]
 }

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { getProductBySlug } from '@/lib/queries/products'
+import { AddToCartButton } from '@/components/add-to-cart-button'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import Link from 'next/link'
@@ -96,6 +97,17 @@ export default async function ProductPage({ params }: Props) {
               </dl>
             </div>
           )}
+
+          <div className="mb-6">
+            <AddToCartButton
+              productId={product.id}
+              slug={product.slug}
+              name={product.name}
+              price={product.price}
+              image={product.images[0] ?? null}
+              stockQty={product.stock_qty}
+            />
+          </div>
 
           <div className="flex items-center gap-2 text-base text-muted-foreground">
             <span>Категорія:</span>
