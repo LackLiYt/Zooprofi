@@ -1,7 +1,11 @@
 import { notFound } from 'next/navigation'
+import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -37,24 +41,31 @@ const paymentLabels: Record<string, string> = {
 export default async function OrderPage({ params }: Props) {
   const { id } = await params
   const supabase = await createClient()
+  const cookieStore = await cookies()
 
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) notFound()
 
   const { data: order } = await supabase
     .from('orders')
     .select(`
       id, status, total, currency, shipping_address, payment_provider,
-      payment_status, created_at, notes,
+      payment_status, created_at, notes, user_id, guest_token,
       items:order_items(id, product_name, product_sku, qty, unit_price)
     `)
     .eq('id', id)
-    .eq('user_id', user.id)
     .single()
 
-  if (!order) notFound()
+  const guestToken = cookieStore.get(`zooprofi_order_${id}`)?.value
 
-  const address = order.shipping_address as Record<string, string> | null
+  const allowed =
+    order &&
+    ((user && order.user_id === user.id) ||
+      (!user && order.user_id === null && order.guest_token !== null && order.guest_token === guestToken))
+
+  if (!order || !allowed) notFound()
+
+  const isGuest = !user || order.user_id === null
+  const address = order.shipping_address
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -62,6 +73,28 @@ export default async function OrderPage({ params }: Props) {
       <p className="mb-8 text-sm text-muted-foreground">
         Створено: {new Date(order.created_at).toLocaleDateString('uk-UA')}
       </p>
+
+      {isGuest && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="text-base">Збережіть дані для швидшого замовлення</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Створіть акаунт — ваші дані та історія замовлень збережуться.
+              Наступного разу оформлення займе менше хвилини.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link href={`/login?tab=signup&email=${encodeURIComponent(address?.email ?? '')}`}>
+                <Button>Створити акаунт</Button>
+              </Link>
+              <Link href="/search">
+                <Button variant="outline">До каталогу</Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border p-4">
@@ -76,7 +109,7 @@ export default async function OrderPage({ params }: Props) {
             {paymentLabels[order.payment_status] ?? order.payment_status}
           </Badge>
           <p className="mt-1 text-sm text-muted-foreground">
-            {order.payment_provider?.toUpperCase()}
+            {order.payment_provider?.toUpperCase() ?? '—'}
           </p>
         </div>
       </div>
@@ -87,6 +120,7 @@ export default async function OrderPage({ params }: Props) {
           <p className="text-sm text-muted-foreground">
             {address.full_name}<br />
             {address.phone}<br />
+            {address.email}<br />
             {address.city}, {address.address}
             {address.post_code ? `, ${address.post_code}` : ''}
           </p>
@@ -96,7 +130,7 @@ export default async function OrderPage({ params }: Props) {
       <div className="mb-6 rounded-lg border p-4">
         <h2 className="mb-4 font-semibold">Товари</h2>
         <div className="space-y-3">
-          {(order.items as any[]).map((item: any) => (
+          {order.items.map((item) => (
             <div key={item.id} className="flex justify-between text-sm">
               <span>
                 {item.product_name} x{item.qty}

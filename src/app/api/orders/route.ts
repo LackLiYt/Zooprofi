@@ -5,9 +5,6 @@ export async function POST(request: Request) {
   const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
 
   const { items, shipping_address, payment_provider } = await request.json()
 
@@ -40,10 +37,14 @@ export async function POST(request: Request) {
     return sum + product.price * item.qty
   }, 0)
 
+  const isGuest = !user
+  const guestToken = isGuest ? crypto.randomUUID() : null
+
   const { data: order, error } = await supabase
     .from('orders')
     .insert({
-      user_id: user.id,
+      user_id: user?.id ?? null,
+      guest_token: guestToken,
       total,
       shipping_address,
       payment_provider,
@@ -86,5 +87,16 @@ export async function POST(request: Request) {
       .eq('id', item.productId)
   }
 
-  return NextResponse.json({ orderId: order.id })
+  const res = NextResponse.json({ orderId: order.id })
+
+  if (guestToken) {
+    res.cookies.set(`zooprofi_order_${order.id}`, guestToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 30,
+    })
+  }
+
+  return res
 }

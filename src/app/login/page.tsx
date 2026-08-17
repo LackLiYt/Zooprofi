@@ -14,7 +14,7 @@ import { Separator } from '@/components/ui/separator'
 function AuthForm({ initialTab }: { initialTab: string }) {
   const searchParams = useSearchParams()
   const [tab, setTab] = useState(initialTab)
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(searchParams.get('email') ?? '')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')

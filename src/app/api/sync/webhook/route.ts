@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 
 // Graph API webhook endpoint for Excel file change notifications
 // Called by Microsoft Graph when the Excel file is modified
@@ -27,6 +28,12 @@ export async function POST(request: Request) {
     fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/sync-excel-inbound`, {
       method: 'POST',
     }).catch(console.error)
+
+    // Excel changed — refresh catalog caches (stale-while-revalidate)
+    revalidatePath('/')
+    revalidatePath('/products/[slug]', 'page')
+    revalidatePath('/categories/[slug]', 'page')
+    revalidatePath('/search')
   }
 
   return NextResponse.json({ received: true })

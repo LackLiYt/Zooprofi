@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import Image from 'next/image'
 import Link from 'next/link'
 
+export const revalidate = 300
+
 const categories = [
   { name: 'Собакам', slug: 'sobakam', icon: '🐶' },
   { name: 'Котам', slug: 'kotam', icon: '🐱' },

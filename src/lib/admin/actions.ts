@@ -17,6 +17,13 @@ async function auditLog(action: string, targetTable: string, targetId?: string, 
   })
 }
 
+function revalidateCatalog() {
+  revalidatePath('/')
+  revalidatePath('/products/[slug]', 'page')
+  revalidatePath('/categories/[slug]', 'page')
+  revalidatePath('/search')
+}
+
 export async function updateProduct(id: number, data: Record<string, unknown>) {
   const supabase = await createClient()
   const { error } = await supabase.from('products').update(data).eq('id', id)
@@ -25,7 +32,7 @@ export async function updateProduct(id: number, data: Record<string, unknown>) {
   await auditLog('update', 'products', String(id), data)
   revalidatePath('/admin/products')
   revalidatePath(`/admin/products/${id}`)
-  revalidatePath('/products/[slug]')
+  revalidateCatalog()
 }
 
 export async function createProduct(data: Record<string, unknown>) {
@@ -40,6 +47,7 @@ export async function createProduct(data: Record<string, unknown>) {
 
   await auditLog('create', 'products', String(product.id), data)
   revalidatePath('/admin/products')
+  revalidateCatalog()
   return product.id
 }
 
@@ -82,7 +90,7 @@ export async function adjustStock(id: number, delta: number) {
   await auditLog('adjust_stock', 'products', String(id), { delta, stock_qty: newQty })
   revalidatePath('/admin/products')
   revalidatePath(`/admin/products/${id}`)
-  revalidatePath('/products/[slug]')
+  revalidateCatalog()
 }
 
 export async function toggleProductActive(id: number, isActive: boolean) {
@@ -97,7 +105,7 @@ export async function toggleProductActive(id: number, isActive: boolean) {
   await auditLog('toggle_active', 'products', String(id), { is_active: isActive })
   revalidatePath('/admin/products')
   revalidatePath(`/admin/products/${id}`)
-  revalidatePath('/products/[slug]')
+  revalidateCatalog()
 }
 
 export async function deleteProduct(id: number) {
@@ -111,6 +119,7 @@ export async function deleteProduct(id: number) {
 
   await auditLog('delete', 'products', String(id))
   revalidatePath('/admin/products')
+  revalidateCatalog()
 }
 
 export async function getAdminDashboard() {

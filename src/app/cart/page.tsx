@@ -1,6 +1,7 @@
 'use client'
 
 import { useCart } from '@/context/cart'
+import Image from 'next/image'
 import Link from 'next/link'
 import { formatPrice } from '@/lib/format'
 import { Button } from '@/components/ui/button'
@@ -29,9 +30,15 @@ export default function CartPage() {
       <div className="mb-8 space-y-4">
         {state.items.map((item) => (
           <div key={item.productId} className="flex items-center gap-4 rounded-lg border p-4">
-            <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-md bg-muted">
+            <div className="relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-md bg-muted">
               {item.image ? (
-                <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                <Image
+                  src={item.image}
+                  alt={item.name}
+                  fill
+                  sizes="80px"
+                  className="object-cover"
+                />
               ) : (
                 <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                   Немає фото

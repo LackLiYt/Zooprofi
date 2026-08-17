@@ -1,10 +1,18 @@
 import { notFound } from 'next/navigation'
-import { getProductBySlug } from '@/lib/queries/products'
+import { getProductBySlug, getActiveProductSlugs } from '@/lib/queries/products'
 import { AddToCartButton } from '@/components/add-to-cart-button'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
+import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
+
+export const revalidate = 300
+
+export async function generateStaticParams() {
+  const slugs = await getActiveProductSlugs()
+  return slugs.map((slug) => ({ slug }))
+}
 
 interface Props {
   params: Promise<{ slug: string }>
@@ -38,12 +46,15 @@ export default async function ProductPage({ params }: Props) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <div className="grid gap-8 md:grid-cols-2">
-        <div className="aspect-square overflow-hidden rounded-lg bg-muted">
+        <div className="relative aspect-square overflow-hidden rounded-lg bg-muted">
           {product.images[0] ? (
-            <img
+            <Image
               src={product.images[0]}
               alt={product.name}
-              className="h-full w-full object-cover"
+              fill
+              priority
+              sizes="(min-width: 768px) 50vw, 100vw"
+              className="object-cover"
             />
           ) : (
             <div className="flex h-full items-center justify-center text-muted-foreground">

@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createPublicClient } from '@/lib/supabase/server'
 
 export async function getActiveProducts(options?: {
   categorySlug?: string
@@ -8,7 +8,7 @@ export async function getActiveProducts(options?: {
   limit?: number
   page?: number
 }) {
-  const supabase = await createClient()
+  const supabase = createPublicClient()
   const limit = options?.limit ?? 20
   const page = options?.page ?? 1
 
@@ -76,7 +76,7 @@ export async function getActiveProducts(options?: {
 }
 
 export async function getProductBySlug(slug: string) {
-  const supabase = await createClient()
+  const supabase = createPublicClient()
 
   const { data } = await supabase
     .from('products')
@@ -113,7 +113,7 @@ export async function getProductBySlug(slug: string) {
 }
 
 export async function getCategories(options?: { petType?: string }) {
-  const supabase = await createClient()
+  const supabase = createPublicClient()
 
   let query = supabase
     .from('categories')
@@ -130,7 +130,7 @@ export async function getCategories(options?: { petType?: string }) {
 }
 
 export async function getBrands() {
-  const supabase = await createClient()
+  const supabase = createPublicClient()
 
   const { data } = await supabase
     .from('brands')
@@ -139,6 +139,28 @@ export async function getBrands() {
     .order('name')
 
   return data ?? []
+}
+
+export async function getActiveProductSlugs(): Promise<string[]> {
+  const supabase = createPublicClient()
+
+  const { data } = await supabase
+    .from('products')
+    .select('slug')
+    .eq('is_active', true)
+
+  return (data ?? []).map((p) => p.slug)
+}
+
+export async function getActiveCategorySlugs(): Promise<string[]> {
+  const supabase = createPublicClient()
+
+  const { data } = await supabase
+    .from('categories')
+    .select('slug')
+    .eq('is_active', true)
+
+  return (data ?? []).map((c) => c.slug)
 }
 
 interface ProductRow {

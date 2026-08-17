@@ -1,0 +1,71 @@
+
+> temp-next@0.1.0 dev
+> next dev
+
+▲ Next.js 16.2.10 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.31.27:3000
+- Environments: .env.local, .env
+✓ Ready in 633ms
+Creating turbopack project { dir: 'C:\\Users\\User\\Desktop\\Zooprofi\\Zooprofi', testMode: true }
+
+ GET / 200 in 3.8s (next.js: 2.7s, proxy.ts: 292ms, application-code: 798ms)
+ GET /img/products/hills-large.jpg 404 in 540ms (next.js: 310ms, application-code: 230ms)
+ GET /img/products/rc-mini-adult.jpg 404 in 587ms (next.js: 343ms, application-code: 244ms)
+ GET /img/products/rc-medium-adult.jpg 404 in 592ms (next.js: 372ms, application-code: 220ms)
+⨯ The requested resource isn't a valid image for /img/products/hills-large.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/rc-mini-adult.jpg received null
+ GET /img/products/acana-large.jpg 404 in 593ms (next.js: 473ms, application-code: 121ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-medium-adult.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/acana-large.jpg received null
+ GET / 200 in 448ms (next.js: 7ms, proxy.ts: 5ms, application-code: 436ms)
+[browser] Image with src "/img/products/hills-large.jpg" was detected as the Largest Contentful Paint (LCP). Please add the `loading="eager"` property if this image is above the fold.
+Read more: https://nextjs.org/docs/app/api-reference/components/image#loading
+[browser] Image with src "/img/products/acana-large.jpg" was detected as the Largest Contentful Paint (LCP). Please add the `loading="eager"` property if this image is above the fold.
+Read more: https://nextjs.org/docs/app/api-reference/components/image#loading
+ GET / 200 in 781ms (next.js: 10ms, proxy.ts: 13ms, application-code: 758ms)
+ GET /img/products/rc-medium-adult.jpg 404 in 371ms (next.js: 38ms, application-code: 334ms)
+ GET /img/products/rc-mini-adult.jpg 404 in 373ms (next.js: 83ms, application-code: 290ms)
+ GET /img/products/hills-large.jpg 404 in 374ms (next.js: 123ms, application-code: 250ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-medium-adult.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/rc-mini-adult.jpg received null
+ GET /img/products/acana-large.jpg 404 in 381ms (next.js: 279ms, application-code: 103ms)
+⨯ The requested resource isn't a valid image for /img/products/hills-large.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/acana-large.jpg received null
+ GET /cart 200 in 550ms (next.js: 505ms, proxy.ts: 12ms, application-code: 32ms)
+ GET /account 200 in 1369ms (next.js: 698ms, proxy.ts: 10ms, application-code: 661ms)
+ GET / 200 in 427ms (next.js: 30ms, proxy.ts: 11ms, application-code: 386ms)
+ GET /img/products/rc-mini-adult.jpg 404 in 368ms (next.js: 37ms, application-code: 331ms)
+ GET /img/products/hills-large.jpg 404 in 369ms (next.js: 76ms, application-code: 293ms)
+ GET /img/products/acana-large.jpg 404 in 369ms (next.js: 115ms, application-code: 255ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-mini-adult.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/hills-large.jpg received null
+ GET /img/products/rc-medium-adult.jpg 404 in 384ms (next.js: 273ms, application-code: 111ms)
+⨯ The requested resource isn't a valid image for /img/products/acana-large.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/rc-medium-adult.jpg received null
+ GET /img/products/rc-medium-adult.jpg 404 in 416ms (next.js: 41ms, application-code: 375ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-medium-adult.jpg received null
+ GET /img/products/rc-mini-adult.jpg 404 in 422ms (next.js: 128ms, application-code: 294ms)
+ GET /img/products/hills-large.jpg 404 in 424ms (next.js: 174ms, application-code: 250ms)
+ GET /img/products/acana-large.jpg 404 in 427ms (next.js: 226ms, application-code: 201ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-mini-adult.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/hills-large.jpg received null
+⨯ The requested resource isn't a valid image for /img/products/acana-large.jpg received null
+⚠ metadataBase property in metadata export is not set for resolving social open graph or twitter images, using "http://localhost:3000". See https://nextjs.org/docs/app/api-reference/functions/generate-metadata#metadatabase
+ GET /products/royal-canin-medium-adult-15kg 200 in 1635ms (next.js: 1345ms, proxy.ts: 14ms, generate-params: 759ms, application-code: 277ms)
+ GET /img/products/rc-medium-adult.jpg 404 in 121ms (next.js: 13ms, application-code: 108ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-medium-adult.jpg received null
+ GET /cart 200 in 47ms (next.js: 13ms, proxy.ts: 8ms, application-code: 26ms)
+ GET /img/products/rc-medium-adult.jpg 404 in 137ms (next.js: 46ms, application-code: 91ms)
+⨯ The requested resource isn't a valid image for /img/products/rc-medium-adult.jpg received null
+ GET /checkout 200 in 519ms (next.js: 482ms, proxy.ts: 9ms, application-code: 28ms)
+✓ Compiled in 238ms
+ GET /checkout 200 in 365ms (next.js: 91ms, proxy.ts: 228ms, application-code: 46ms)
+ GET /checkout 200 in 48ms (next.js: 8ms, proxy.ts: 8ms, application-code: 31ms)
+✓ Compiled in 96ms
+ GET /checkout 200 in 189ms (next.js: 59ms, proxy.ts: 88ms, application-code: 42ms)
+✓ Compiled in 77ms
+ GET /checkout 200 in 288ms (next.js: 78ms, proxy.ts: 168ms, application-code: 42ms)
+✓ Compiled in 94ms
+ GET /checkout 200 in 231ms (next.js: 56ms, proxy.ts: 136ms, application-code: 40ms)
+[?25h

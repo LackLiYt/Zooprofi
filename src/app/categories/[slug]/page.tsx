@@ -1,8 +1,15 @@
 import { notFound } from 'next/navigation'
-import { getActiveProducts, getCategories } from '@/lib/queries/products'
+import { getActiveProducts, getCategories, getActiveCategorySlugs } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
 import Link from 'next/link'
 import type { Metadata } from 'next'
+
+export const revalidate = 300
+
+export async function generateStaticParams() {
+  const slugs = await getActiveCategorySlugs()
+  return slugs.map((slug) => ({ slug }))
+}
 
 interface Props {
   params: Promise<{ slug: string }>

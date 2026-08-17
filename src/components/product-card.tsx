@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { formatPrice } from '@/lib/format'
 
 interface ProductCardProps {
@@ -30,10 +31,12 @@ export function ProductCard({ product }: ProductCardProps) {
     >
       <div className="relative mb-2 aspect-square overflow-hidden rounded-md bg-muted">
         {product.images[0] ? (
-          <img
+          <Image
             src={product.images[0]}
             alt={product.name}
-            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+            fill
+            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+            className="object-cover transition-transform group-hover:scale-105"
           />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground">

@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createPublicClient } from '@/lib/supabase/server'
 
 export interface StoreLocation {
   id: string
@@ -32,7 +32,7 @@ interface LocationRow {
 }
 
 export async function getLocations(): Promise<StoreLocation[]> {
-  const supabase = await createClient()
+  const supabase = createPublicClient()
 
   const { data } = await supabase
     .from('locations')
