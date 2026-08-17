@@ -6,6 +6,7 @@ import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { OrderActions } from '@/components/order-actions'
 import { statusLabels, statusVariants, paymentLabels } from '@/lib/order-labels'
 
 interface Props {
@@ -68,6 +69,14 @@ export default async function OrderPage({ params }: Props) {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {!isGuest && order.status !== 'cancelled' && (
+        <OrderActions
+          orderId={order.id}
+          shippingAddress={address as Record<string, string> | null}
+          notes={order.notes}
+        />
       )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
