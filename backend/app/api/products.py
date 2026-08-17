@@ -17,6 +17,18 @@ from app.schemas.product import (
 router = APIRouter()
 
 
+def _build_search_filter(search: str, db: AsyncSession):
+    """Use PostgreSQL full-text search when available, else ILIKE fallback."""
+    if db.bind and db.bind.dialect.name == "postgresql":
+        return Product.search_vector.op("@@")(
+            func.websearch_to_tsquery("simple", search)
+        )
+    return or_(
+        Product.name.ilike(f"%{search}%"),
+        Product.description.ilike(f"%{search}%"),
+    )
+
+
 @router.get("/products", response_model=ProductListResult)
 async def list_products(
     category_slug: str | None = Query(None),
@@ -51,12 +63,9 @@ async def list_products(
         count_query = count_query.where(Product.category_id == subq.c.id)
 
     if search:
-        search_filter = or_(
-            Product.name.ilike(f"%{search}%"),
-            Product.description.ilike(f"%{search}%"),
-        )
-        query = query.where(search_filter)
-        count_query = count_query.where(search_filter)
+        search_query = _build_search_filter(search, db)
+        query = query.where(search_query)
+        count_query = count_query.where(search_query)
 
     total_result = await db.execute(count_query)
     total = total_result.scalar() or 0

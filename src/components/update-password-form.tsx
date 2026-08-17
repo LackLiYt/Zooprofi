@@ -17,6 +17,18 @@ export function UpdatePasswordForm() {
   const router = useRouter()
   const supabase = createClient()
 
+  function translateError(message: string) {
+    const map: Record<string, string> = {
+      'New password should be different from the old password':
+        'Новий пароль не повинен збігатися зі старим',
+      'Password should be at least 6 characters':
+        'Пароль має містити щонайменше 6 символів',
+      'A user with this email address has already been registered':
+        'Користувач із таким email уже зареєстрований',
+    }
+    return map[message] ?? message
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
@@ -38,7 +50,7 @@ export function UpdatePasswordForm() {
     const { error } = await supabase.auth.updateUser({ password })
 
     if (error) {
-      setError(error.message)
+      setError(translateError(error.message))
       setLoading(false)
       return
     }

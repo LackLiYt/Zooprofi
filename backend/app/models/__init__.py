@@ -4,6 +4,9 @@ from app.models.cart import Cart, CartItem
 from app.models.order import Order, OrderItem
 from app.models.review import Review
 from app.models.sync import SyncLog, AdminAuditLog, WebhookSubscription
+from app.models.wishlist import WishlistItem
+from app.models.address import Address
+from app.models.promo import PromoCode, PromoCodeUsage
 
 __all__ = [
     "Profile",
@@ -18,4 +21,8 @@ __all__ = [
     "SyncLog",
     "AdminAuditLog",
     "WebhookSubscription",
+    "WishlistItem",
+    "Address",
+    "PromoCode",
+    "PromoCodeUsage",
 ]

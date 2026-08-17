@@ -15,6 +15,9 @@ from app.api.payments import router as payments_router
 from app.api.products import router as products_router
 from app.api.reviews import router as reviews_router
 from app.api.users import router as users_router
+from app.api.addresses import router as addresses_router
+from app.api.wishlist import router as wishlist_router
+from app.api.promos import router as promos_router
 from app.api.sync.excel import router as sync_excel_router
 from app.config import settings
 from app.core.cache import close_redis
@@ -59,6 +62,9 @@ app.include_router(reviews_router, prefix="/api", tags=["reviews"])
 app.include_router(payments_router, prefix="/api", tags=["payments"])
 app.include_router(cart_router, prefix="/api", tags=["cart"])
 app.include_router(users_router, prefix="/api", tags=["users"])
+app.include_router(wishlist_router, prefix="/api", tags=["wishlist"])
+app.include_router(addresses_router, prefix="/api", tags=["addresses"])
+app.include_router(promos_router, prefix="/api", tags=["promos"])
 
 # Admin
 app.include_router(admin_products_router, prefix="/api/admin", tags=["admin-products"])

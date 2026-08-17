@@ -35,6 +35,7 @@ async def create_order_endpoint(
         items_data=[item.model_dump() for item in body.items],
         shipping_address=body.shipping_address,
         payment_provider=body.payment_provider,
+        promo_code=body.promo_code,
     )
 
     result = await db.execute(
@@ -91,6 +92,7 @@ async def get_order(
         status=order.status,
         total=order.total,
         currency=order.currency,
+        promo_code_id=order.promo_code_id,
         shipping_address=order.shipping_address,
         payment_provider=order.payment_provider,
         payment_status=order.payment_status,

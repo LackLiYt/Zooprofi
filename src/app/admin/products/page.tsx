@@ -3,6 +3,7 @@ import { getAdminProducts } from '@/lib/admin/actions'
 import { formatPrice } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { ProductActions } from '@/components/admin/product-actions'
 import {
   Table,
   TableBody,
@@ -11,6 +12,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+
+function discountPercent(price: number, compareAt: number | null) {
+  if (!compareAt || compareAt <= price) return null
+  return Math.round(((compareAt - price) / compareAt) * 100)
+}
+
+interface AdminProduct {
+  id: number
+  sku: string
+  name: string
+  slug: string
+  price: number
+  compare_at_price: number | null
+  stock_qty: number
+  is_active: boolean
+  source: string
+  category: { name: string } | null
+}
 
 export default async function AdminProductsPage() {
   const products = await getAdminProducts()
@@ -30,38 +49,57 @@ export default async function AdminProductsPage() {
             <TableHead>SKU</TableHead>
             <TableHead>Назва</TableHead>
             <TableHead>Категорія</TableHead>
-            <TableHead>Бренд</TableHead>
             <TableHead className="text-right">Ціна</TableHead>
-            <TableHead className="text-right">Залишок</TableHead>
+            <TableHead className="text-center">Залишок</TableHead>
             <TableHead className="text-center">Активний</TableHead>
             <TableHead>Джерело</TableHead>
             <TableHead>Дії</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {products.map((p: any) => (
-            <TableRow key={p.id}>
-              <TableCell className="font-mono text-xs">{p.sku}</TableCell>
-              <TableCell>{p.name}</TableCell>
-              <TableCell>{p.category?.name}</TableCell>
-              <TableCell>{p.brand?.name}</TableCell>
-              <TableCell className="text-right">{formatPrice(p.price)}</TableCell>
-              <TableCell className="text-right">{p.stock_qty}</TableCell>
-              <TableCell className="text-center">{p.is_active ? '✅' : '❌'}</TableCell>
-              <TableCell>
-                {p.source === 'excel_sync' ? (
-                  <Badge variant="secondary">Excel Sync</Badge>
-                ) : (
-                  <Badge variant="outline">Manual</Badge>
-                )}
-              </TableCell>
-              <TableCell>
-                <Link href={`/admin/products/${p.id}`} className="text-sm font-medium text-primary hover:underline">
-                  Редагувати
-                </Link>
-              </TableCell>
-            </TableRow>
-          ))}
+          {products.map((p: AdminProduct) => {
+            const sale = discountPercent(p.price, p.compare_at_price)
+            return (
+              <TableRow key={p.id} className={!p.is_active ? 'opacity-60' : undefined}>
+                <TableCell className="font-mono text-xs">{p.sku}</TableCell>
+                <TableCell>
+                  <Link
+                    href={`/admin/products/${p.id}`}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {p.name}
+                  </Link>
+                </TableCell>
+                <TableCell>{p.category?.name}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  <div className="flex items-center justify-end gap-2">
+                    {sale && (
+                      <Badge variant="destructive" className="text-xs">
+                        -{sale}%
+                      </Badge>
+                    )}
+                    <span>{formatPrice(p.price)}</span>
+                  </div>
+                </TableCell>
+                <TableCell className="text-center">
+                  <ProductActions id={p.id} stockQty={p.stock_qty} isActive={p.is_active} />
+                </TableCell>
+                <TableCell className="text-center">{p.is_active ? '✅' : '❌'}</TableCell>
+                <TableCell>
+                  {p.source === 'excel_sync' ? (
+                    <Badge variant="secondary">Excel Sync</Badge>
+                  ) : (
+                    <Badge variant="outline">Manual</Badge>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Link href={`/admin/products/${p.id}`} className="text-sm font-medium text-primary hover:underline">
+                    Редагувати
+                  </Link>
+                </TableCell>
+              </TableRow>
+            )
+          })}
         </TableBody>
       </Table>
     </div>

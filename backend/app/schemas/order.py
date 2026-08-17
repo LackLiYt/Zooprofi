@@ -12,6 +12,7 @@ class CreateOrderRequest(BaseModel):
     items: list[OrderItem]
     shipping_address: dict
     payment_provider: str | None = None
+    promo_code: str | None = None
 
 
 class OrderItemResponse(BaseModel):
@@ -28,6 +29,7 @@ class OrderResponse(BaseModel):
     status: str
     total: float
     currency: str
+    promo_code_id: int | None = None
     shipping_address: dict | None = None
     payment_provider: str | None = None
     payment_status: str

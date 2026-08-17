@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { updateProduct, createProduct } from '@/lib/admin/actions'
+import { updateProduct, createProduct, deleteProduct } from '@/lib/admin/actions'
 import { getCategories, getBrands } from '@/lib/queries/products'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,20 @@ interface Props {
   params: Promise<{ id: string }>
 }
 
+interface ProductEdit {
+  sku: string | null
+  name: string | null
+  slug: string | null
+  description: string | null
+  price: number | null
+  compare_at_price: number | null
+  stock_qty: number | null
+  category_id: number | null
+  brand_id: number | null
+  attributes: Record<string, unknown> | null
+  is_active: boolean
+}
+
 export default async function AdminProductEditPage({ params }: Props) {
   const { id } = await params
   const isNew = id === 'new'
@@ -18,15 +32,15 @@ export default async function AdminProductEditPage({ params }: Props) {
   const supabase = await createClient()
   const [categories, brands] = await Promise.all([getCategories(), getBrands()])
 
-  let product: any = null
+  let product: ProductEdit | null = null
   if (!isNew) {
     const { data } = await supabase
       .from('products')
-      .select('*')
+      .select('sku, name, slug, description, price, compare_at_price, stock_qty, category_id, brand_id, attributes, is_active')
       .eq('id', Number(id))
       .single()
     if (!data) notFound()
-    product = data
+    product = data as unknown as ProductEdit
   }
 
   async function handleSubmit(formData: FormData) {
@@ -67,19 +81,19 @@ export default async function AdminProductEditPage({ params }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <label htmlFor="sku" className="text-sm font-medium">SKU</label>
-            <Input id="sku" name="sku" defaultValue={product?.sku} required />
+            <Input id="sku" name="sku" defaultValue={product?.sku ?? ''} required />
           </div>
           <div className="space-y-2">
             <label htmlFor="name" className="text-sm font-medium">Назва</label>
-            <Input id="name" name="name" defaultValue={product?.name} required />
+            <Input id="name" name="name" defaultValue={product?.name ?? ''} required />
           </div>
           <div className="space-y-2">
             <label htmlFor="slug" className="text-sm font-medium">Slug</label>
-            <Input id="slug" name="slug" defaultValue={product?.slug} required />
+            <Input id="slug" name="slug" defaultValue={product?.slug ?? ''} required />
           </div>
           <div className="space-y-2">
             <label htmlFor="price" className="text-sm font-medium">Ціна (грн)</label>
-            <Input id="price" name="price" type="number" step="0.01" defaultValue={product?.price} required />
+            <Input id="price" name="price" type="number" step="0.01" defaultValue={product?.price ?? ''} required />
           </div>
           <div className="space-y-2">
             <label htmlFor="compare_at_price" className="text-sm font-medium">Стара ціна</label>
@@ -87,7 +101,7 @@ export default async function AdminProductEditPage({ params }: Props) {
           </div>
           <div className="space-y-2">
             <label htmlFor="stock_qty" className="text-sm font-medium">Кількість</label>
-            <Input id="stock_qty" name="stock_qty" type="number" defaultValue={product?.stock_qty} required />
+            <Input id="stock_qty" name="stock_qty" type="number" defaultValue={product?.stock_qty ?? ''} required />
           </div>
           <div className="space-y-2">
             <label htmlFor="category_id" className="text-sm font-medium">Категорія</label>
@@ -131,6 +145,21 @@ export default async function AdminProductEditPage({ params }: Props) {
           <Link href="/admin/products">
             <Button variant="outline">Скасувати</Button>
           </Link>
+          {!isNew && (
+            <form
+              action={async () => {
+                'use server'
+                await deleteProduct(Number(id))
+                redirect('/admin/products')
+              }}
+              onSubmit={async (e: React.FormEvent) => {
+                const ok = confirm('Видалити товар?')
+                if (!ok) e.preventDefault()
+              }}
+            >
+              <Button type="submit" variant="destructive">Видалити</Button>
+            </form>
+          )}
         </div>
       </form>
     </div>

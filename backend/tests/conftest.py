@@ -5,7 +5,7 @@ import jwt
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.dialects.sqlite.base import SQLiteTypeCompiler
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -34,11 +34,22 @@ auth_users = Table(
 SQLiteTypeCompiler.visit_JSONB = lambda self, type_, **kw: self.visit_JSON(type_, **kw)
 SQLiteTypeCompiler.visit_ARRAY = lambda self, type_, **kw: "TEXT"
 SQLiteTypeCompiler.visit_UUID = lambda self, type_, **kw: self.visit_VARCHAR(type_, **kw)
+SQLiteTypeCompiler.visit_TSVECTOR = lambda self, type_, **kw: "TEXT"
+# SQLite only auto-increments INTEGER PRIMARY KEY, not BIGINT.
+SQLiteTypeCompiler.visit_big_integer = lambda self, type_, **kw: "INTEGER"
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///test.db"
 
 engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 test_session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _register_sqlite_functions(dbapi_connection, _connection_record):
+    """SQLite has no gen_random_uuid(); provide one for UUID server_defaults."""
+    import uuid
+
+    dbapi_connection.create_function("gen_random_uuid", 0, lambda: uuid.uuid4().hex)
 
 
 @pytest.fixture(scope="session")
@@ -125,8 +136,8 @@ async def auth_client(client: AsyncClient, user: dict) -> AsyncClient:
 async def sample_category(db_session: AsyncSession):
     from app.models.product import Brand, Category
 
-    cat = Category(name="Dog Food", slug="dog-food", pet_type="dog", is_active=True)
-    brand = Brand(name="Brand A", slug="brand-a", is_active=True)
+    cat = Category(id=1, name="Dog Food", slug="dog-food", pet_type="dog", is_active=True)
+    brand = Brand(id=1, name="Brand A", slug="brand-a", is_active=True)
     db_session.add_all([cat, brand])
     await db_session.commit()
     return {"category": cat, "brand": brand}
@@ -139,6 +150,7 @@ async def sample_product(db_session: AsyncSession, sample_category) -> dict:
     cat = sample_category["category"]
     brand = sample_category["brand"]
     product = Product(
+        id=1,
         sku="SKU-001",
         name="Premium Dog Food",
         slug="premium-dog-food",
@@ -149,7 +161,7 @@ async def sample_product(db_session: AsyncSession, sample_category) -> dict:
         currency="UAH",
         stock_qty=10,
         is_active=True,
-        images=["https://example.com/img.jpg"],
+        images=None,
     )
     db_session.add(product)
     await db_session.commit()
