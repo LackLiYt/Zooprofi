@@ -1,18 +1,48 @@
+import Link from 'next/link'
+import { getAdminDashboard } from '@/lib/admin/actions'
+import { formatPrice } from '@/lib/format'
+import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
-export default function AdminDashboard() {
+const statusLabels: Record<string, string> = {
+  pending: 'Очікує',
+  confirmed: 'Підтверджено',
+  processing: 'В обробці',
+  shipped: 'Відправлено',
+  delivered: 'Доставлено',
+  cancelled: 'Скасовано',
+  refunded: 'Повернено',
+}
+
+export default async function AdminDashboard() {
+  const stats = await getAdminDashboard()
+
+  const cards = [
+    { title: 'Товари', value: stats.productsCount, sub: `${stats.activeCount} активних` },
+    { title: 'Акції', value: stats.onSaleCount, sub: 'товарів зі знижкою' },
+    { title: 'Замовлення', value: stats.ordersCount, sub: 'всього' },
+    { title: 'Користувачі', value: stats.usersCount, sub: 'клієнтів' },
+  ]
+
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Панель адміністратора</h1>
-      <p className="text-muted-foreground">Ласкаво просимо до адмін-панелі Zooprofi.</p>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Панель адміністратора</h1>
+        <div className="text-2xl font-bold text-green-600">
+          {formatPrice(stats.revenue)}
+        </div>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { title: 'Товари', value: '—' },
-          { title: 'Замовлення', value: '—' },
-          { title: 'Користувачі', value: '—' },
-          { title: 'Дохід', value: '—' },
-        ].map(({ title, value }) => (
+        {cards.map(({ title, value, sub }) => (
           <Card key={title} size="sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -21,9 +51,95 @@ export default function AdminDashboard() {
             </CardHeader>
             <CardContent>
               <p className="text-2xl font-bold">{value}</p>
+              <p className="text-xs text-muted-foreground">{sub}</p>
             </CardContent>
           </Card>
         ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle>Низький залишок</CardTitle>
+            <Link href="/admin/products" className="text-sm font-medium text-primary hover:underline">
+              Всі товари
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {stats.lowStock.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Все в наявності.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Назва</TableHead>
+                    <TableHead className="text-right">Залишок</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {stats.lowStock.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>
+                        <Link
+                          href={`/admin/products/${p.id}`}
+                          className="text-sm font-medium text-primary hover:underline"
+                        >
+                          {p.name}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className={p.stock_qty <= 0 ? 'text-red-500 font-medium' : 'text-amber-600 font-medium'}>
+                          {p.stock_qty}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle>Останні замовлення</CardTitle>
+            <Link href="/admin/orders" className="text-sm font-medium text-primary hover:underline">
+              Всі замовлення
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {stats.recentOrders.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Замовлень ще немає.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Клієнт</TableHead>
+                    <TableHead className="text-right">Сума</TableHead>
+                    <TableHead>Статус</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {stats.recentOrders.map((order) => (
+                    <TableRow key={order.id}>
+                      <TableCell>
+                        {order.profiles?.full_name ?? order.profiles?.email ?? '—'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {formatPrice(order.total, order.currency)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary">
+                          {statusLabels[order.status] ?? order.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

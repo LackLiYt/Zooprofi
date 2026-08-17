@@ -1,3 +1,5 @@
+'use server'
+
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 
@@ -41,6 +43,138 @@ export async function createProduct(data: Record<string, unknown>) {
   return product.id
 }
 
+async function requireStaff() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error('Unauthorized')
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (!['admin', 'manager'].includes(profile?.role ?? '')) {
+    throw new Error('Forbidden')
+  }
+  return supabase
+}
+
+export async function adjustStock(id: number, delta: number) {
+  const supabase = await requireStaff()
+
+  const { data: product } = await supabase
+    .from('products')
+    .select('stock_qty')
+    .eq('id', id)
+    .single()
+
+  const newQty = Math.max(0, (product?.stock_qty ?? 0) + delta)
+
+  const { error } = await supabase
+    .from('products')
+    .update({ stock_qty: newQty })
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+
+  await auditLog('adjust_stock', 'products', String(id), { delta, stock_qty: newQty })
+  revalidatePath('/admin/products')
+  revalidatePath(`/admin/products/${id}`)
+  revalidatePath('/products/[slug]')
+}
+
+export async function toggleProductActive(id: number, isActive: boolean) {
+  const supabase = await requireStaff()
+
+  const { error } = await supabase
+    .from('products')
+    .update({ is_active: isActive })
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+
+  await auditLog('toggle_active', 'products', String(id), { is_active: isActive })
+  revalidatePath('/admin/products')
+  revalidatePath(`/admin/products/${id}`)
+  revalidatePath('/products/[slug]')
+}
+
+export async function deleteProduct(id: number) {
+  const supabase = await requireStaff()
+
+  const { error } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+
+  await auditLog('delete', 'products', String(id))
+  revalidatePath('/admin/products')
+}
+
+export async function getAdminDashboard() {
+  const supabase = await createClient()
+
+  const [
+    { count: productsCount },
+    { count: activeCount },
+    { count: ordersCount },
+    { count: usersCount },
+  ] = await Promise.all([
+    supabase.from('products').select('id', { count: 'exact', head: true }),
+    supabase.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
+    supabase.from('orders').select('id', { count: 'exact', head: true }),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer'),
+  ])
+
+  const { data: revenueRows } = await supabase
+    .from('orders')
+    .select('total, currency')
+    .eq('payment_status', 'paid')
+
+  const revenue = revenueRows?.reduce((sum, o) => sum + (o.total ?? 0), 0) ?? 0
+
+  const { data: lowStock } = await supabase
+    .from('products')
+    .select('id, sku, name, stock_qty')
+    .lte('stock_qty', 5)
+    .order('stock_qty', { ascending: true })
+    .limit(10)
+
+  const { data: onSale } = await supabase
+    .from('products')
+    .select('id, price, compare_at_price')
+    .eq('is_active', true)
+
+  const onSaleCount =
+    onSale?.filter((p) => p.compare_at_price && p.compare_at_price > p.price).length ?? 0
+
+  const recentOrders = await getAdminOrders()
+
+  const ordersByStatus = await supabase
+    .from('orders')
+    .select('status, total')
+    .limit(1000)
+
+  const statusCounts: Record<string, number> = {}
+  for (const o of ordersByStatus.data ?? []) {
+    statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1
+  }
+
+  return {
+    productsCount: productsCount ?? 0,
+    activeCount: activeCount ?? 0,
+    ordersCount: ordersCount ?? 0,
+    usersCount: usersCount ?? 0,
+    revenue,
+    lowStock: lowStock ?? [],
+    onSaleCount,
+    recentOrders: recentOrders.slice(0, 5),
+    statusCounts,
+  }
+}
+
 export async function updateOrderStatus(orderId: string, status: string) {
   const supabase = await createClient()
   const { error } = await supabase.from('orders').update({ status }).eq('id', orderId)
@@ -81,13 +215,28 @@ export async function getAdminProducts() {
   const { data } = await supabase
     .from('products')
     .select(`
-      id, sku, name, slug, price, stock_qty, is_active, source, updated_at,
+      id, sku, name, slug, price, compare_at_price, stock_qty, is_active, source, updated_at,
       category:categories(name),
       brand:brands(name)
     `)
     .order('updated_at', { ascending: false })
 
-  return data ?? []
+  return (data ?? []) as unknown as AdminProductRow[]
+}
+
+interface AdminProductRow {
+  id: number
+  sku: string
+  name: string
+  slug: string
+  price: number
+  compare_at_price: number | null
+  stock_qty: number
+  is_active: boolean
+  source: string
+  updated_at: string
+  category: { name: string } | null
+  brand: { name: string } | null
 }
 
 export async function getAdminOrders() {

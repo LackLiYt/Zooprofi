@@ -1,9 +1,11 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class CategoryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     slug: str
@@ -14,6 +16,8 @@ class CategoryResponse(BaseModel):
 
 
 class BrandResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     slug: str
@@ -21,6 +25,8 @@ class BrandResponse(BaseModel):
 
 
 class ProductListResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     sku: str
     name: str
@@ -35,6 +41,11 @@ class ProductListResponse(BaseModel):
 
     category: CategoryResponse | None = None
     brand: BrandResponse | None = None
+
+    @field_validator("images", mode="before")
+    @classmethod
+    def _images_none_to_list(cls, v):
+        return v or []
 
 
 class ReviewResponse(BaseModel):

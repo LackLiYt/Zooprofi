@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 30
     rate_limit_window: int = 60  # seconds
+    # Backend: "auto" (Redis, fallback to in-memory), "redis", "memory"
+    rate_limit_backend: str = "auto"
 
     # File upload
     max_upload_size_mb: int = 10

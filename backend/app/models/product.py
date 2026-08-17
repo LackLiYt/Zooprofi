@@ -12,7 +12,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -80,7 +80,8 @@ class Product(Base):
     currency: Mapped[str] = mapped_column(Text, nullable=False, default="UAH")
     stock_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     attributes: Mapped[dict | None] = mapped_column(JSONB)
-    images: Mapped[list[str] | None] = mapped_column(ARRAY(Text), default=[])
+    images: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    search_vector: Mapped[str | None] = mapped_column(TSVECTOR)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     source: Mapped[str] = mapped_column(
         product_source_enum, nullable=False, default="manual"

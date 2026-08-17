@@ -4,6 +4,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.order import Order, OrderItem
 from app.models.product import Product
+from app.services.promo_service import (
+    apply_promo_code,
+    compute_discount,
+    validate_promo_code,
+)
 
 
 async def create_order(
@@ -12,6 +17,7 @@ async def create_order(
     items_data: list[dict],
     shipping_address: dict,
     payment_provider: str | None = None,
+    promo_code: str | None = None,
 ) -> str:
     product_ids = [item["product_id"] for item in items_data]
 
@@ -38,16 +44,25 @@ async def create_order(
                 detail=f"Insufficient stock for {product.name}",
             )
 
-    total = sum(
+    subtotal = sum(
         products[item["product_id"]].price * item["qty"]
         for item in items_data
     )
+
+    promo = None
+    discount = 0.0
+    if promo_code:
+        promo = await validate_promo_code(db, promo_code, subtotal)
+        discount = compute_discount(promo, subtotal)
+
+    total = subtotal - discount
 
     order = Order(
         user_id=user_id,
         total=round(total, 2),
         shipping_address=shipping_address,
         payment_provider=payment_provider,
+        promo_code_id=promo.id if promo else None,
         status="pending",
         payment_status="pending",
     )
@@ -72,5 +87,8 @@ async def create_order(
 
     db.add_all(order_items)
     await db.flush()
+
+    if promo:
+        await apply_promo_code(db, promo, user_id, order.id, discount)
 
     return order.id

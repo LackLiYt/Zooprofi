@@ -49,6 +49,9 @@ class Order(Base):
         Float(10), nullable=False, comment="NUMERIC(10,2)"
     )
     currency: Mapped[str] = mapped_column(Text, nullable=False, default="UAH")
+    promo_code_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("promo_codes.id", ondelete="SET NULL")
+    )
     shipping_address: Mapped[dict | None] = mapped_column(JSONB)
     billing_address: Mapped[dict | None] = mapped_column(JSONB)
     payment_provider: Mapped[str | None] = mapped_column(payment_provider_enum)
@@ -65,6 +68,7 @@ class Order(Base):
     )
 
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
+    promo_code = relationship("PromoCode", back_populates="orders")
 
 
 class OrderItem(Base):
