@@ -25,7 +25,7 @@ export default async function AccountLayout({
         </div>
         <AccountNav />
         <div className="border-t p-3">
-          <LogoutButton />
+          <LogoutButton className="hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500" />
         </div>
       </aside>
       <main className="flex-1 p-6">{children}</main>

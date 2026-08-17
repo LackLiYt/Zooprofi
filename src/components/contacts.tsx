@@ -12,7 +12,7 @@ type ContactsProps = {
 
 export function Contacts({ userId, email, phone }: ContactsProps) {
   const supabase = createClient()
-  const [currentEmail, setCurrentEmail] = useState(email)
+  const [emailHint, setEmailHint] = useState('')
 
   async function savePhone(value: string) {
     const { error } = await supabase
@@ -23,19 +23,27 @@ export function Contacts({ userId, email, phone }: ContactsProps) {
   }
 
   async function saveEmail(value: string) {
-    const { error } = await supabase.auth.updateUser({ email: value })
+    if (value === email) return
+    const { error } = await supabase.auth.updateUser(
+      { email: value },
+      {
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/account`,
+      }
+    )
     if (error) throw new Error(error.message)
-    setCurrentEmail(value)
+    setEmailHint(
+      `На ${value} надіслано лист підтвердження. Перейдіть за посиланням у листі — пошта зміниться.`
+    )
   }
 
   return (
     <div className="divide-y">
       <InlineEditable
         label="Email"
-        value={currentEmail}
+        value={email}
         type="email"
         required
-        hint="Після зміни на нову пошту прийде підтвердження"
+        hint={emailHint || 'Після зміни на нову пошту прийде лист підтвердження'}
         onSave={saveEmail}
       />
       <InlineEditable

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getProductBySlug, getActiveProductSlugs } from '@/lib/queries/products'
 import { AddToCartButton } from '@/components/add-to-cart-button'
+import { ProductViewTracker } from '@/components/product-view-tracker'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import Image from 'next/image'
@@ -45,6 +46,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
+      <ProductViewTracker productId={product.id} />
       <div className="grid gap-8 md:grid-cols-2">
         <div className="relative aspect-square overflow-hidden rounded-lg bg-muted">
           {product.images[0] ? (

@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Pencil, Trash2, Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -56,9 +56,40 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+
+  useEffect(() => {
+    if (!dialogOpen) return
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setDialogOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [dialogOpen])
 
   function setField(key: keyof FormState, value: string) {
     setForm((f) => ({ ...f, [key]: value }))
+  }
+
+  function openAdd() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setError('')
+    setDialogOpen(true)
+  }
+
+  function openEdit(pet: Pet) {
+    setEditingId(pet.id)
+    setForm({
+      name: pet.name,
+      species: pet.species,
+      breed: pet.breed ?? '',
+      gender: pet.gender ?? 'male',
+      birth_date: pet.birth_date ?? '',
+      note: (pet.details as { note?: string } | null)?.note ?? '',
+    })
+    setError('')
+    setDialogOpen(true)
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -106,7 +137,7 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
       setPets((prev) => [...prev, data as Pet])
     }
 
-    setEditingId(null)
+    setDialogOpen(false)
     setForm(emptyForm)
     setSaving(false)
   }
@@ -121,20 +152,22 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
     setPets((prev) => prev.filter((p) => p.id !== id))
   }
 
-  function startEdit(pet: Pet) {
-    setEditingId(pet.id)
-    setForm({
-      name: pet.name,
-      species: pet.species,
-      breed: pet.breed ?? '',
-      gender: pet.gender ?? 'male',
-      birth_date: pet.birth_date ?? '',
-      note: (pet.details as { note?: string } | null)?.note ?? '',
-    })
-  }
-
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        {pets.length > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {pets.length} {pets.length === 1 ? 'улюбленець' : 'улюбленці'}
+          </p>
+        ) : (
+          <span />
+        )}
+        <Button size="sm" onClick={openAdd}>
+          <Plus />
+          Додати улюбленця
+        </Button>
+      </div>
+
       {pets.length > 0 && (
         <div className="space-y-2">
           {pets.map((pet) => (
@@ -154,7 +187,7 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <Button size="icon-sm" variant="ghost" onClick={() => startEdit(pet)} aria-label="Редагувати">
+                <Button size="icon-sm" variant="ghost" onClick={() => openEdit(pet)} aria-label="Редагувати">
                   <Pencil size={14} />
                 </Button>
                 <Button size="icon-sm" variant="ghost" onClick={() => handleDelete(pet.id)} aria-label="Видалити">
@@ -166,101 +199,116 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="rounded-lg border p-4">
-        <h2 className="mb-3 text-sm font-semibold">
-          {editingId ? 'Редагувати улюбленця' : 'Додати улюбленця'}
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="pet-name">Ім’я</Label>
-            <Input
-              id="pet-name"
-              value={form.name}
-              onChange={(e) => setField('name', e.target.value)}
-              placeholder="Барсик"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Вид</Label>
-            <Select
-              value={form.species}
-              onValueChange={(v) => setField('species', v ?? 'cat')}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="cat">Кіт</SelectItem>
-                <SelectItem value="dog">Собака</SelectItem>
-                <SelectItem value="other">Інше</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pet-breed">Порода</Label>
-            <Input
-              id="pet-breed"
-              value={form.breed}
-              onChange={(e) => setField('breed', e.target.value)}
-              placeholder="Британська"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Стать</Label>
-            <Select
-              value={form.gender}
-              onValueChange={(v) => setField('gender', v ?? 'male')}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="male">Самець</SelectItem>
-                <SelectItem value="female">Самка</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pet-birth">Дата народження</Label>
-            <Input
-              id="pet-birth"
-              type="date"
-              value={form.birth_date}
-              onChange={(e) => setField('birth_date', e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="pet-note">Інші дані</Label>
-            <Textarea
-              id="pet-note"
-              value={form.note}
-              onChange={(e) => setField('note', e.target.value)}
-              placeholder="Особливості, здоров’я, характер..."
-              className="min-h-16"
-            />
+      {pets.length === 0 && (
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          У вас поки немає улюбленців
+        </p>
+      )}
+
+      {dialogOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setDialogOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl bg-card p-5 shadow-lg ring-1 ring-foreground/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold">
+              {editingId ? 'Редагувати улюбленця' : 'Додати улюбленця'}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {editingId ? 'Оновіть дані улюбленця' : 'Розкажіть трохи про улюбленця'}
+            </p>
+
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-name">Ім’я</Label>
+                  <Input
+                    id="pet-name"
+                    value={form.name}
+                    onChange={(e) => setField('name', e.target.value)}
+                    placeholder="Барсик"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Вид</Label>
+                  <Select
+                    value={form.species}
+                    onValueChange={(v) => setField('species', v ?? 'cat')}
+                    items={{ cat: 'Кіт', dog: 'Собака', other: 'Інше' }}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cat">Кіт</SelectItem>
+                      <SelectItem value="dog">Собака</SelectItem>
+                      <SelectItem value="other">Інше</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-breed">Порода</Label>
+                  <Input
+                    id="pet-breed"
+                    value={form.breed}
+                    onChange={(e) => setField('breed', e.target.value)}
+                    placeholder="Британська"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Стать</Label>
+                  <Select
+                    value={form.gender}
+                    onValueChange={(v) => setField('gender', v ?? 'male')}
+                    items={{ male: 'Самець', female: 'Самка' }}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Самець</SelectItem>
+                      <SelectItem value="female">Самка</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-birth">Дата народження</Label>
+                  <Input
+                    id="pet-birth"
+                    type="date"
+                    value={form.birth_date}
+                    onChange={(e) => setField('birth_date', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="pet-note">Інші дані</Label>
+                  <Textarea
+                    id="pet-note"
+                    value={form.note}
+                    onChange={(e) => setField('note', e.target.value)}
+                    placeholder="Особливості, здоров’я, характер..."
+                    className="min-h-16"
+                  />
+                </div>
+              </div>
+
+              {error && <p className="text-sm text-red-500">{error}</p>}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>
+                  Скасувати
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  {saving ? 'Збереження...' : editingId ? 'Зберегти' : 'Додати'}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
-
-        {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
-
-        <div className="mt-3 flex gap-2">
-          <Button type="submit" disabled={saving}>
-            {saving ? 'Збереження...' : editingId ? 'Зберегти' : 'Додати'}
-          </Button>
-          {editingId && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setEditingId(null)
-                setForm(emptyForm)
-              }}
-            >
-              Скасувати
-            </Button>
-          )}
-        </div>
-      </form>
+      )}
     </div>
   )
 }

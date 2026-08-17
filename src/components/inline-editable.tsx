@@ -75,7 +75,9 @@ export function InlineEditable({
           </div>
         ) : (
           <p className="text-sm font-medium">
-            {value || <span className="text-muted-foreground">—</span>}
+            {type === 'date' && value
+              ? new Date(value).toLocaleDateString('uk-UA')
+              : (value || <span className="text-muted-foreground">—</span>)}
           </p>
         )}
         {hint && !editing && <p className="text-xs text-muted-foreground">{hint}</p>}
