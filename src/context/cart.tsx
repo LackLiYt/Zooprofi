@@ -1,6 +1,8 @@
 'use client'
 
-import { createContext, useContext, useReducer, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useReducer, useEffect, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { ShoppingCart } from 'lucide-react'
 
 interface CartItem {
   productId: number
@@ -71,6 +73,8 @@ const CartContext = createContext<{
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, { items: [] })
+  const [toastVisible, setToastVisible] = useState(false)
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -85,7 +89,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items))
   }, [state.items])
 
-  const addItem = (item: CartItem) => dispatch({ type: 'ADD_ITEM', payload: item })
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+    }
+  }, [])
+
+  function showToast() {
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    setToastVisible(true)
+    toastTimer.current = setTimeout(() => setToastVisible(false), 2600)
+  }
+
+  const addItem = (item: CartItem) => {
+    dispatch({ type: 'ADD_ITEM', payload: item })
+    showToast()
+  }
   const removeItem = (productId: number) => dispatch({ type: 'REMOVE_ITEM', payload: { productId } })
   const updateQty = (productId: number, qty: number) => dispatch({ type: 'UPDATE_QTY', payload: { productId, qty } })
   const clearCart = () => dispatch({ type: 'CLEAR' })
@@ -95,6 +114,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return (
     <CartContext.Provider value={{ state, addItem, removeItem, updateQty, clearCart, totalItems, totalPrice }}>
       {children}
+      {toastVisible && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-lg bg-foreground px-4 py-3 text-sm text-background shadow-lg">
+            <ShoppingCart className="size-4 shrink-0" />
+            <span className="font-medium">Товар додано в кошик</span>
+            <Link
+              href="/cart"
+              className="shrink-0 font-semibold text-brand underline underline-offset-2 hover:text-brand-dark"
+            >
+              Перейти в кошик
+            </Link>
+          </div>
+        </div>
+      )}
     </CartContext.Provider>
   )
 }

@@ -9,6 +9,25 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
+interface SyncLogRow {
+  id: number
+  product_sku: string
+  direction: 'excel_to_db' | 'db_to_excel' | string
+  changed_fields: string[] | null
+  conflict: boolean | null
+  metadata: Record<string, unknown> | null
+  synced_at: string
+}
+
+interface WebhookRow {
+  id: number
+  subscription_id: string
+  resource: string | null
+  expires_at: string
+  is_active: boolean | null
+  created_at: string
+}
+
 export default async function AdminSyncPage() {
   const supabase = await createClient()
 
@@ -17,11 +36,13 @@ export default async function AdminSyncPage() {
     .select('*')
     .order('synced_at', { ascending: false })
     .limit(50)
+    .returns<SyncLogRow[]>()
 
   const { data: webhooks } = await supabase
     .from('webhook_subscriptions')
     .select('*')
     .order('created_at', { ascending: false })
+    .returns<WebhookRow[]>()
 
   return (
     <div>
@@ -41,7 +62,7 @@ export default async function AdminSyncPage() {
         <div className="mb-8">
           <h2 className="mb-4 font-semibold">Підписки на вебхуки</h2>
           <div className="rounded-lg border">
-            {webhooks.map((wh: any) => (
+            {webhooks.map((wh) => (
               <div key={wh.id} className="flex items-center justify-between border-b px-4 py-3 text-sm last:border-b-0">
                 <div>
                   <p className="font-mono text-xs">{wh.subscription_id}</p>
@@ -82,7 +103,7 @@ export default async function AdminSyncPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {syncLogs.map((log: any) => (
+              {syncLogs.map((log) => (
                 <TableRow key={log.id}>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                     {new Date(log.synced_at).toLocaleString('uk-UA')}

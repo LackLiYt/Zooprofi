@@ -1,7 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { revalidatePath } from 'next/cache'
+import { refresh, revalidatePath } from 'next/cache'
 
 async function auditLog(action: string, targetTable: string, targetId?: string, details?: Record<string, unknown>) {
   const supabase = await createClient()
@@ -192,6 +192,7 @@ export async function updateOrderStatus(orderId: string, status: string) {
   await auditLog('update_status', 'orders', orderId, { status })
   revalidatePath('/admin/orders')
   revalidatePath(`/admin/orders/${orderId}`)
+  refresh()
 }
 
 export async function updateUserRole(userId: string, role: string) {
@@ -253,7 +254,8 @@ export async function getAdminOrders() {
   const { data } = await supabase
     .from('orders')
     .select(`
-      id, user_id, status, total, currency, payment_status, payment_provider, created_at
+      id, user_id, status, total, currency, payment_status, payment_provider, created_at,
+      customer_name, customer_email, customer_phone
     `)
     .order('created_at', { ascending: false })
 
@@ -262,7 +264,7 @@ export async function getAdminOrders() {
   const userIds = data.map((o) => o.user_id).filter(Boolean)
   const { data: profiles } = await supabase
     .from('profiles')
-    .select('id, full_name, email')
+    .select('id, full_name, phone')
     .in('id', userIds)
 
   const profileMap = new Map(profiles?.map((p) => [p.id, p]) ?? [])
@@ -277,7 +279,7 @@ export async function getAdminUsers() {
   const supabase = await createClient()
   const { data } = await supabase
     .from('profiles')
-    .select('id, full_name, phone, role, created_at')
+    .select('id, full_name, phone, first_name, last_name, role, created_at')
     .order('created_at', { ascending: false })
 
   return data ?? []

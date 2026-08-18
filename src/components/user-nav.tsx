@@ -29,6 +29,7 @@ export default function UserNav() {
       href={href}
       className="p-1.5 hover:text-text-on-brand/70 transition-colors"
       aria-label="Профіль"
+      title={href === '/account' ? 'Особистий кабінет' : 'Вхід в акаунт'}
     >
       <User size={20} />
     </Link>

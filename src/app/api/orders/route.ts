@@ -50,6 +50,9 @@ export async function POST(request: Request) {
       payment_provider,
       status: 'pending',
       payment_status: 'pending',
+      customer_name: shipping_address.full_name ?? null,
+      customer_email: shipping_address.email ?? null,
+      customer_phone: shipping_address.phone ?? null,
     })
     .select('id')
     .single()

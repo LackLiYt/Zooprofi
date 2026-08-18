@@ -1,9 +1,7 @@
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { updateOrderStatus } from '@/lib/admin/actions'
 import { formatPrice } from '@/lib/format'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { OrderStatusForm } from '@/components/admin/order-status-form'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -28,6 +26,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     .select(`
       id, user_id, status, total, currency, shipping_address, payment_provider,
       payment_status, payment_id, notes, created_at,
+      customer_name, customer_email, customer_phone,
       items:order_items(product_name, product_sku, qty, unit_price)
     `)
     .eq('id', id)
@@ -35,19 +34,13 @@ export default async function AdminOrderDetailPage({ params }: Props) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('full_name, email, phone')
+    .select('full_name, phone')
     .eq('id', order?.user_id)
     .maybeSingle()
 
   if (!order) notFound()
 
   const address = order.shipping_address as Record<string, string> | null
-
-  async function handleStatusUpdate(formData: FormData) {
-    'use server'
-    const newStatus = formData.get('status') as string
-    await updateOrderStatus(id, newStatus)
-  }
 
   return (
     <div>
@@ -61,18 +54,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
       <div className="grid gap-6 md:grid-cols-2">
         <div className="rounded-lg border p-4">
           <h2 className="mb-4 font-semibold">Статус</h2>
-          <form action={handleStatusUpdate} className="flex gap-2">
-            <select
-              name="status"
-              defaultValue={order.status}
-              className="flex-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {Object.entries(statusLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <Button type="submit" size="sm">Оновити</Button>
-          </form>
+          <OrderStatusForm orderId={order.id} currentStatus={order.status} labels={statusLabels} />
 
           <div className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between">
@@ -89,9 +71,23 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         <div className="rounded-lg border p-4">
           <h2 className="mb-4 font-semibold">Клієнт</h2>
           <div className="space-y-1 text-sm">
-            <p><span className="text-muted-foreground">Ім'я:</span> {profile?.full_name}</p>
-            <p><span className="text-muted-foreground">Email:</span> {profile?.email}</p>
-            <p><span className="text-muted-foreground">Телефон:</span> {profile?.phone ?? '—'}</p>
+            <p>
+              <span className="text-muted-foreground">Ім&apos;я:</span>{' '}
+              {order.customer_name ?? profile?.full_name ?? '—'}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Email:</span>{' '}
+              {order.customer_email ?? '—'}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Телефон:</span>{' '}
+              {order.customer_phone ?? profile?.phone ?? '—'}
+            </p>
+            {order.user_id && (
+              <p className="pt-1 text-xs text-muted-foreground">
+                ID користувача: {order.user_id}
+              </p>
+            )}
           </div>
         </div>
 
@@ -101,8 +97,19 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             <div className="space-y-1 text-sm">
               <p>{address.full_name}</p>
               <p>{address.phone}</p>
-              <p>{address.city}, {address.address}</p>
-              {address.post_code && <p>{address.post_code}</p>}
+              {address.delivery_method === 'pickup' ? (
+                <p>Самовивіз: {address.store}</p>
+              ) : address.delivery_method === 'nova_poshta' ? (
+                <p>
+                  Нова Пошта: {address.city}
+                  {address.np_branch ? `, ${address.np_branch}` : ''}
+                </p>
+              ) : (
+                <>
+                  <p>{address.city}, {address.address}</p>
+                  {address.post_code && <p>{address.post_code}</p>}
+                </>
+              )}
             </div>
           </div>
         )}
@@ -110,12 +117,14 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         <div className="rounded-lg border p-4">
           <h2 className="mb-4 font-semibold">Товари</h2>
           <div className="space-y-2">
-            {(order.items as any[]).map((item: any, idx: number) => (
-              <div key={idx} className="flex justify-between text-sm">
-                <span>{item.product_name} x{item.qty}</span>
-                <span>{formatPrice(item.unit_price * item.qty)}</span>
-              </div>
-            ))}
+            {(order.items as { product_name: string; qty: number; unit_price: number }[]).map(
+              (item, idx) => (
+                <div key={idx} className="flex justify-between text-sm">
+                  <span>{item.product_name} x{item.qty}</span>
+                  <span>{formatPrice(item.unit_price * item.qty)}</span>
+                </div>
+              )
+            )}
           </div>
           <div className="mt-4 border-t pt-3 text-lg font-bold">
             <div className="flex justify-between">

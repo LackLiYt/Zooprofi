@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { getProductBySlug, getActiveProductSlugs } from '@/lib/queries/products'
 import { AddToCartButton } from '@/components/add-to-cart-button'
 import { BuyNowButton } from '@/components/buy-now-button'
+import { WishlistDetailButton } from '@/components/wishlist-detail-button'
 import { ProductViewTracker } from '@/components/product-view-tracker'
 import { ReviewForm } from '@/components/review-form'
 import { ReviewCard } from '@/components/review-card'
@@ -131,6 +132,7 @@ export default async function ProductPage({ params }: Props) {
               image={product.images[0] ?? null}
               stockQty={product.stock_qty}
             />
+            <WishlistDetailButton productId={product.id} />
           </div>
 
           <div className="flex items-center gap-2 text-base text-muted-foreground">

@@ -16,9 +16,14 @@ export default function CartPage() {
         <p className="mb-8 text-base text-muted-foreground">
           Додайте товари до кошика, щоб зробити замовлення.
         </p>
-        <Link href="/search">
-          <Button>До каталогу</Button>
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link href="/search">
+            <Button size="lg">До каталогу</Button>
+          </Link>
+          <Link href="/">
+            <Button size="lg" variant="outline">На головну</Button>
+          </Link>
+        </div>
       </div>
     )
   }

@@ -25,12 +25,12 @@ const statusLabels: Record<string, string> = {
 export default async function AdminDashboard() {
   const stats = await getAdminDashboard()
 
-  const cards = [
-    { title: 'Товари', value: stats.productsCount, sub: `${stats.activeCount} активних` },
-    { title: 'Акції', value: stats.onSaleCount, sub: 'товарів зі знижкою' },
-    { title: 'Замовлення', value: stats.ordersCount, sub: 'всього' },
-    { title: 'Користувачі', value: stats.usersCount, sub: 'клієнтів' },
-  ]
+const cards = [
+  { title: 'Товари', value: stats.productsCount, sub: `${stats.activeCount} активних`, href: '/admin/products' },
+  { title: 'Акції', value: stats.onSaleCount, sub: 'товарів зі знижкою', href: '/admin/promotions' },
+  { title: 'Замовлення', value: stats.ordersCount, sub: 'всього', href: '/admin/orders' },
+  { title: 'Користувачі', value: stats.usersCount, sub: 'клієнтів', href: '/admin/users' },
+]
 
   return (
     <div className="space-y-6">
@@ -42,18 +42,20 @@ export default async function AdminDashboard() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map(({ title, value, sub }) => (
-          <Card key={title} size="sm">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold">{value}</p>
-              <p className="text-xs text-muted-foreground">{sub}</p>
-            </CardContent>
-          </Card>
+        {cards.map(({ title, value, sub, href }) => (
+          <Link key={title} href={href} className="block transition-transform hover:-translate-y-0.5">
+            <Card size="sm" className="h-full transition-shadow hover:shadow-md">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  {title}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold">{value}</p>
+                <p className="text-xs text-muted-foreground">{sub}</p>
+              </CardContent>
+            </Card>
+          </Link>
         ))}
       </div>
 
@@ -123,7 +125,7 @@ export default async function AdminDashboard() {
                   {stats.recentOrders.map((order) => (
                     <TableRow key={order.id}>
                       <TableCell>
-                        {order.profiles?.full_name ?? order.profiles?.email ?? '—'}
+                        {order.customer_name ?? order.profiles?.full_name ?? '—'}
                       </TableCell>
                       <TableCell className="text-right">
                         {formatPrice(order.total, order.currency)}

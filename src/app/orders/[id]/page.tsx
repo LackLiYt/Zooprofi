@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { OrderActions } from '@/components/order-actions'
+import { RepeatOrderButton } from '@/components/repeat-order-button'
 import { statusLabels, statusVariants, paymentLabels } from '@/lib/order-labels'
 
 interface Props {
@@ -39,8 +40,44 @@ export default async function OrderPage({ params }: Props) {
 
   if (!order || !allowed) notFound()
 
+  const items = order.items as
+    | { id: number; product_name: string; product_sku: string; qty: number; unit_price: number }[]
+    | undefined
+
+  const skus = Array.from(new Set((items ?? []).map((i) => i.product_sku)))
+  const productsBySku = new Map<
+    string,
+    { id: number; slug: string; name: string; price: number; images: string[]; stock_qty: number; is_active: boolean; sku: string }
+  >()
+  if (skus.length > 0) {
+    const { data: products } = await supabase
+      .from('products')
+      .select('id, slug, name, price, images, stock_qty, is_active, sku')
+      .in('sku', skus)
+    for (const p of products ?? []) productsBySku.set(p.sku, p)
+  }
+
+  const repeatItems = (items ?? []).flatMap((i) => {
+    const p = productsBySku.get(i.product_sku)
+    if (!p || !p.is_active || p.stock_qty <= 0) return []
+    return [
+      {
+        productId: p.id,
+        slug: p.slug,
+        name: p.name,
+        price: p.price,
+        image: p.images?.[0] ?? null,
+        qty: i.qty,
+        maxQty: p.stock_qty,
+      },
+    ]
+  })
+
   const isGuest = !user || order.user_id === null
-  const address = order.shipping_address
+  const address = order.shipping_address as
+    | Record<string, string>
+    | null
+    | undefined
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -71,7 +108,7 @@ export default async function OrderPage({ params }: Props) {
         </Card>
       )}
 
-      {!isGuest && order.status !== 'cancelled' && (
+      {!isGuest && order.status === 'pending' && (
         <OrderActions
           orderId={order.id}
           shippingAddress={address as Record<string, string> | null}
@@ -99,13 +136,24 @@ export default async function OrderPage({ params }: Props) {
 
       {address && (
         <div className="mb-6 rounded-lg border p-4">
-          <h2 className="mb-2 font-semibold">Адреса доставки</h2>
+          <h2 className="mb-2 font-semibold">Доставка</h2>
           <p className="text-sm text-muted-foreground">
             {address.full_name}<br />
             {address.phone}<br />
             {address.email}<br />
-            {address.city}, {address.address}
-            {address.post_code ? `, ${address.post_code}` : ''}
+            {address.delivery_method === 'pickup' ? (
+              <>Самовивіз: {address.store}</>
+            ) : address.delivery_method === 'nova_poshta' ? (
+              <>
+                Нова Пошта: {address.city}
+                {address.np_branch ? `, ${address.np_branch}` : ''}
+              </>
+            ) : (
+              <>
+                {address.city}, {address.address}
+                {address.post_code ? `, ${address.post_code}` : ''}
+              </>
+            )}
           </p>
         </div>
       )}
@@ -122,11 +170,12 @@ export default async function OrderPage({ params }: Props) {
             </div>
           ))}
         </div>
-        <div className="mt-4 border-t pt-3 text-lg font-bold">
-          <div className="flex justify-between">
-            <span>Всього:</span>
+        <div className="mt-4 flex items-center justify-between border-t pt-3">
+          <div className="text-lg font-bold">
+            <span>Всього: </span>
             <span>{formatPrice(order.total, order.currency)}</span>
           </div>
+          <RepeatOrderButton items={repeatItems} />
         </div>
       </div>
     </div>

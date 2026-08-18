@@ -3,7 +3,8 @@ import { getAdminProducts } from '@/lib/admin/actions'
 import { formatPrice } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ProductActions } from '@/components/admin/product-actions'
+import { ProductActions, ProductToggle } from '@/components/admin/product-actions'
+import { AdminTableRow } from '@/components/admin/admin-table-row'
 import {
   Table,
   TableBody,
@@ -51,7 +52,7 @@ export default async function AdminProductsPage() {
             <TableHead>Категорія</TableHead>
             <TableHead className="text-right">Ціна</TableHead>
             <TableHead className="text-center">Залишок</TableHead>
-            <TableHead className="text-center">Активний</TableHead>
+            <TableHead>Активність</TableHead>
             <TableHead>Джерело</TableHead>
             <TableHead>Дії</TableHead>
           </TableRow>
@@ -60,15 +61,16 @@ export default async function AdminProductsPage() {
           {products.map((p: AdminProduct) => {
             const sale = discountPercent(p.price, p.compare_at_price)
             return (
-              <TableRow key={p.id} className={!p.is_active ? 'opacity-60' : undefined}>
+              <AdminTableRow
+                key={p.id}
+                href={`/admin/products/${p.id}`}
+                className={!p.is_active ? 'opacity-70' : undefined}
+              >
                 <TableCell className="font-mono text-xs">{p.sku}</TableCell>
                 <TableCell>
-                  <Link
-                    href={`/admin/products/${p.id}`}
-                    className="font-medium text-primary hover:underline"
-                  >
+                  <span className={p.is_active ? undefined : 'line-through text-muted-foreground'}>
                     {p.name}
-                  </Link>
+                  </span>
                 </TableCell>
                 <TableCell>{p.category?.name}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
@@ -82,9 +84,11 @@ export default async function AdminProductsPage() {
                   </div>
                 </TableCell>
                 <TableCell className="text-center">
-                  <ProductActions id={p.id} stockQty={p.stock_qty} isActive={p.is_active} />
+                  <ProductActions id={p.id} stockQty={p.stock_qty} />
                 </TableCell>
-                <TableCell className="text-center">{p.is_active ? '✅' : '❌'}</TableCell>
+                <TableCell>
+                  <ProductToggle id={p.id} isActive={p.is_active} />
+                </TableCell>
                 <TableCell>
                   {p.source === 'excel_sync' ? (
                     <Badge variant="secondary">Excel Sync</Badge>
@@ -93,11 +97,16 @@ export default async function AdminProductsPage() {
                   )}
                 </TableCell>
                 <TableCell>
-                  <Link href={`/admin/products/${p.id}`} className="text-sm font-medium text-primary hover:underline">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    nativeButton={false}
+                    render={<Link href={`/admin/products/${p.id}`} />}
+                  >
                     Редагувати
-                  </Link>
+                  </Button>
                 </TableCell>
-              </TableRow>
+              </AdminTableRow>
             )
           })}
         </TableBody>

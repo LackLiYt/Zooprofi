@@ -8,11 +8,13 @@ import {
   ShoppingCart,
   Users,
   RefreshCw,
+  Tag,
 } from 'lucide-react'
 
 const nav = [
   { href: '/admin', label: 'Панель', icon: LayoutDashboard },
   { href: '/admin/products', label: 'Товари', icon: Package },
+  { href: '/admin/promotions', label: 'Акції', icon: Tag },
   { href: '/admin/orders', label: 'Замовлення', icon: ShoppingCart },
   { href: '/admin/users', label: 'Користувачі', icon: Users },
   { href: '/admin/sync', label: 'Синхронізація', icon: RefreshCw },

@@ -1,6 +1,8 @@
 import { getAdminUsers, updateUserRole } from '@/lib/admin/actions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Search } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -22,8 +24,31 @@ const roleVariants: Record<string, 'default' | 'secondary' | 'destructive' | 'ou
   customer: 'secondary',
 }
 
-export default async function AdminUsersPage() {
-  const users = await getAdminUsers()
+interface Props {
+  searchParams: Promise<{ q?: string }>
+}
+
+interface AdminUserRow {
+  id: string
+  full_name?: string | null
+  first_name?: string | null
+  last_name?: string | null
+  phone?: string | null
+  role?: string | null
+  created_at: string
+}
+
+export default async function AdminUsersPage({ searchParams }: Props) {
+  const { q } = await searchParams
+  const users = (await getAdminUsers()) as AdminUserRow[]
+
+  const query = (q ?? '').trim().toLowerCase()
+  const filtered = query
+    ? users.filter((u) =>
+        [u.full_name, u.first_name, u.last_name, u.phone, u.role, u.id]
+          .some((v) => (v ?? '').toLowerCase().includes(query))
+      )
+    : users
 
   async function handleRoleUpdate(formData: FormData) {
     'use server'
@@ -36,10 +61,22 @@ export default async function AdminUsersPage() {
     <div>
       <h1 className="mb-6 text-2xl font-bold">Користувачі</h1>
 
+      <form method="get" className="mb-4 max-w-md">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            name="q"
+            defaultValue={q ?? ''}
+            placeholder="Пошук за ім'ям, телефоном, роллю..."
+            className="pl-9"
+          />
+        </div>
+      </form>
+
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Ім'я</TableHead>
+            <TableHead>Ім&apos;я</TableHead>
             <TableHead>Телефон</TableHead>
             <TableHead>Роль</TableHead>
             <TableHead>Дата реєстрації</TableHead>
@@ -47,13 +84,20 @@ export default async function AdminUsersPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {users.map((u: any) => (
+          {filtered.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={5} className="text-center text-muted-foreground">
+                Нічого не знайдено
+              </TableCell>
+            </TableRow>
+          )}
+          {filtered.map((u) => (
             <TableRow key={u.id}>
               <TableCell>{u.full_name ?? '—'}</TableCell>
               <TableCell className="text-muted-foreground">{u.phone ?? '—'}</TableCell>
               <TableCell>
-                <Badge variant={roleVariants[u.role] ?? 'outline'}>
-                  {roleLabels[u.role] ?? u.role}
+                <Badge variant={roleVariants[u.role ?? ''] ?? 'outline'}>
+                  {roleLabels[u.role ?? ''] ?? u.role}
                 </Badge>
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">
@@ -65,7 +109,7 @@ export default async function AdminUsersPage() {
                     <input type="hidden" name="userId" value={u.id} />
                     <select
                       name="role"
-                      defaultValue={u.role}
+                      defaultValue={u.role ?? 'customer'}
                       className="h-7 rounded-lg border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
                       <option value="customer">Клієнт</option>

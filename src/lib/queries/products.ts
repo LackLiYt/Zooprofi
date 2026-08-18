@@ -5,6 +5,7 @@ export async function getActiveProducts(options?: {
   brandSlug?: string
   search?: string
   petType?: string
+  onSale?: boolean
   limit?: number
   page?: number
 }) {
@@ -41,6 +42,10 @@ export async function getActiveProducts(options?: {
     )
   }
 
+  if (options?.onSale) {
+    query = query.not('compare_at_price', 'is', null).gt('compare_at_price', 0)
+  }
+
   const from = (page - 1) * limit
   const to = from + limit - 1
 
@@ -48,7 +53,13 @@ export async function getActiveProducts(options?: {
     .range(from, to)
     .returns<ProductRow[]>()
 
-  const products = data ?? []
+  const products = (data ?? []).filter(
+    (p) =>
+      !options?.onSale ||
+      (p.compare_at_price != null && p.compare_at_price > p.price)
+  )
+
+  products.sort((a, b) => (a.stock_qty > 0 ? 0 : 1) - (b.stock_qty > 0 ? 0 : 1))
 
   if (products.length > 0) {
     const ids = products.map((p) => p.id)

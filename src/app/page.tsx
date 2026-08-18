@@ -71,7 +71,7 @@ export default async function HomePage() {
                 Смаколики для вашого улюбленця зі знижкою до 15%
               </p>
               <Link
-                href="/search"
+                href="/promotions"
                 className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-base font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
               >
                 Переглянути акції
@@ -151,7 +151,7 @@ export default async function HomePage() {
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-3xl font-bold text-gray-900">Акції</h2>
-          <Link href="/search" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
+          <Link href="/promotions" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
             Всі акції →
           </Link>
         </div>

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
-import { Menu, Search, ShoppingCart, Heart, Phone } from "lucide-react";
+import { Menu, Search, MessageCircle, Phone } from "lucide-react";
 import Image from "next/image";
 import UserNav from "@/components/user-nav";
+import { CartButton } from "@/components/cart-button";
+import { WishlistLink } from "@/components/wishlist-link";
 import "./globals.css";
 
 const inter = Inter({
@@ -99,22 +101,19 @@ export default function RootLayout({
                   </Link>
 
                   <Link
-                    href="/wishlist"
-                    className="hidden md:flex p-1.5 hover:text-text-on-brand/70 transition-colors"
-                    aria-label="Обране"
+                    href="/messages"
+                    className="p-1.5 hover:text-text-on-brand/70 transition-colors"
+                    aria-label="Повідомлення"
+                    title="Повідомлення"
                   >
-                    <Heart size={20} />
+                    <MessageCircle size={20} />
                   </Link>
+
+                  <WishlistLink />
 
                   <UserNav />
 
-                  <Link
-                    href="/cart"
-                    className="p-1.5 hover:text-text-on-brand/70 transition-colors relative"
-                    aria-label="Кошик"
-                  >
-                    <ShoppingCart size={20} />
-                  </Link>
+                  <CartButton />
                 </div>
               </div>
             </div>
@@ -174,7 +173,7 @@ export default function RootLayout({
                 <div>
                   <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Інформація клієнтам</h3>
                   <ul className="mt-4 space-y-2 text-base">
-                    <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Акції</Link></li>
+                    <li><Link href="/promotions" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Акції</Link></li>
                     <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Бренди</Link></li>
                     <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Про нас</Link></li>
                     <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand transition-colors">Наші магазини</Link></li>
