@@ -13,6 +13,7 @@ type ContactsProps = {
 export function Contacts({ userId, email, phone }: ContactsProps) {
   const supabase = createClient()
   const [emailHint, setEmailHint] = useState('')
+  const [currentPhone, setCurrentPhone] = useState(phone ?? '')
 
   async function savePhone(value: string) {
     const { error } = await supabase
@@ -20,6 +21,7 @@ export function Contacts({ userId, email, phone }: ContactsProps) {
       .update({ phone: value })
       .eq('id', userId)
     if (error) throw new Error(error.message)
+    setCurrentPhone(value)
   }
 
   async function saveEmail(value: string) {
@@ -48,7 +50,7 @@ export function Contacts({ userId, email, phone }: ContactsProps) {
       />
       <InlineEditable
         label="Телефон"
-        value={phone ?? ''}
+        value={currentPhone}
         type="tel"
         placeholder="+380501234567"
         onSave={savePhone}

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/password-input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
@@ -228,9 +229,8 @@ function AuthForm({ initialTab }: { initialTab: string }) {
                       Забули пароль?
                     </button>
                   </div>
-                  <Input
+                  <PasswordInput
                     id="login-password"
-                    type="password"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -276,22 +276,23 @@ function AuthForm({ initialTab }: { initialTab: string }) {
 
                 <div className="space-y-2">
                   <Label htmlFor="signup-password">Пароль</Label>
-                  <Input
+                  <PasswordInput
                     id="signup-password"
-                    type="password"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     minLength={6}
                   />
+                  <p className="text-xs text-muted-foreground">
+                    Мінімум 6 символів
+                  </p>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="signup-confirm">Підтвердіть пароль</Label>
-                  <Input
+                  <PasswordInput
                     id="signup-confirm"
-                    type="password"
                     placeholder="••••••••"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}

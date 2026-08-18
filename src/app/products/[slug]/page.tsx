@@ -1,7 +1,10 @@
 import { notFound } from 'next/navigation'
 import { getProductBySlug, getActiveProductSlugs } from '@/lib/queries/products'
 import { AddToCartButton } from '@/components/add-to-cart-button'
+import { BuyNowButton } from '@/components/buy-now-button'
 import { ProductViewTracker } from '@/components/product-view-tracker'
+import { ReviewForm } from '@/components/review-form'
+import { ReviewCard } from '@/components/review-card'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import Image from 'next/image'
@@ -111,8 +114,16 @@ export default async function ProductPage({ params }: Props) {
             </div>
           )}
 
-          <div className="mb-6">
+          <div className="mb-6 flex flex-wrap gap-3">
             <AddToCartButton
+              productId={product.id}
+              slug={product.slug}
+              name={product.name}
+              price={product.price}
+              image={product.images[0] ?? null}
+              stockQty={product.stock_qty}
+            />
+            <BuyNowButton
               productId={product.id}
               slug={product.slug}
               name={product.name}
@@ -147,21 +158,20 @@ export default async function ProductPage({ params }: Props) {
           <h2 className="mb-4 text-2xl font-semibold">Відгуки</h2>
           <div className="space-y-4">
             {product.reviews.map((review) => (
-              <div key={review.id} className="rounded-lg border p-4">
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="font-medium">{review.user?.full_name ?? 'Анонім'}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
-                  </span>
-                </div>
-                {review.comment && (
-                  <p className="text-sm text-muted-foreground">{review.comment}</p>
-                )}
-              </div>
+              <ReviewCard
+                key={review.id}
+                review={review}
+                reviewUserId={review.user_id ?? ''}
+              />
             ))}
           </div>
         </section>
       )}
+
+      <section className="mt-8">
+        <h2 className="mb-4 text-2xl font-semibold">Залишити відгук</h2>
+        <ReviewForm productId={product.id} />
+      </section>
 
       <script
         type="application/ld+json"

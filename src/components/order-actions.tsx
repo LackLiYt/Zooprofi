@@ -26,6 +26,7 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
   const router = useRouter()
   const supabase = createClient()
   const [editOpen, setEditOpen] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({
@@ -39,20 +40,22 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
   })
 
   useEffect(() => {
-    if (!editOpen) return
+    if (!editOpen && !cancelOpen) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setEditOpen(false)
+      if (e.key === 'Escape') {
+        setEditOpen(false)
+        setCancelOpen(false)
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [editOpen])
+  }, [editOpen, cancelOpen])
 
   function setField(key: keyof typeof form, value: string) {
     setForm((f) => ({ ...f, [key]: value }))
   }
 
   async function handleCancel() {
-    if (!window.confirm('Скасувати замовлення?')) return
     setBusy(true)
     setError('')
     const { error } = await supabase.rpc('cancel_order', { p_order_id: orderId })
@@ -62,6 +65,7 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
       return
     }
     setBusy(false)
+    setCancelOpen(false)
     router.refresh()
   }
 
@@ -98,12 +102,42 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
           <Pencil />
           Редагувати
         </Button>
-        <Button size="sm" variant="destructive" onClick={handleCancel} disabled={busy}>
+        <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)}>
           <X />
           Скасувати замовлення
         </Button>
       </div>
       {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
+
+      {cancelOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setCancelOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl bg-card p-5 shadow-lg ring-1 ring-foreground/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold">Скасувати замовлення?</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Замовлення буде скасовано. Цю дію неможливо скасувати.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setCancelOpen(false)}>
+                Лишити
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleCancel}
+                disabled={busy}
+              >
+                {busy ? 'Скасування...' : 'Так, скасувати'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editOpen && (
         <div

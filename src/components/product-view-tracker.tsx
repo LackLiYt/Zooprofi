@@ -1,26 +1,28 @@
 'use client'
 
 import { useEffect } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { VIEWED_COOKIE, VIEWED_MAX_AGE_SECONDS, pushViewedId } from '@/lib/viewed'
 
 export function ProductViewTracker({ productId }: { productId: number }) {
   useEffect(() => {
-    let cancelled = false
-    const supabase = createClient()
+    const existing =
+      document.cookie
+        .split('; ')
+        .find((c) => c.startsWith(`${VIEWED_COOKIE}=`))
+        ?.split('=')
+        .slice(1)
+        .join('=')
 
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (cancelled || !user) return
-      supabase
-        .from('product_views')
-        .upsert(
-          { user_id: user.id, product_id: productId },
-          { onConflict: 'user_id,product_id' }
-        )
-    })
+    const next = pushViewedId(existing ?? null, productId)
+    document.cookie =
+      `${VIEWED_COOKIE}=${encodeURIComponent(next)}; path=/; max-age=${VIEWED_MAX_AGE_SECONDS}; samesite=lax`
 
-    return () => {
-      cancelled = true
-    }
+    fetch('/api/viewed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId }),
+      keepalive: true,
+    }).catch(() => {})
   }, [productId])
 
   return null

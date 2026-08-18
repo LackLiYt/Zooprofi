@@ -85,7 +85,7 @@ export async function getProductBySlug(slug: string) {
       stock_qty, attributes, images, is_active, source, updated_at,
       category:categories(id, name, slug, pet_type),
       brand:brands(id, name, slug, logo_url),
-      reviews:reviews(id, rating, comment, created_at, user_id)
+      reviews:reviews(id, rating, comment, is_edited, created_at, author_name, user_id)
     `)
     .eq('slug', slug)
     .eq('is_active', true)
@@ -105,7 +105,6 @@ export async function getProductBySlug(slug: string) {
     const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name]))
     for (const r of product.reviews) {
       r.user = { full_name: nameById.get(r.user_id) ?? null }
-      delete r.user_id
     }
   }
 
@@ -190,7 +189,9 @@ interface ProductDetailRow extends ProductRow {
     id: number
     rating: number
     comment: string | null
+    is_edited: boolean
     created_at: string
+    author_name: string | null
     user_id?: string
     user: { full_name: string | null }
   }[]

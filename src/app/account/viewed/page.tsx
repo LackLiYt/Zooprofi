@@ -40,9 +40,13 @@ export default async function AccountViewedPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{product.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Переглянуто: {new Date(viewed_at).toLocaleDateString('uk-UA')}
-                    </p>
+                    {viewed_at ? (
+                      <p className="text-xs text-muted-foreground">
+                        Переглянуто: {new Date(viewed_at).toLocaleDateString('uk-UA')}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Переглянуто нещодавно</p>
+                    )}
                   </div>
                   <span className="shrink-0 text-sm font-semibold">
                     {formatPrice(product.price, product.currency)}

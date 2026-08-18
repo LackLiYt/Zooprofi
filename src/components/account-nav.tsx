@@ -17,7 +17,7 @@ export function AccountNav() {
   const pathname = usePathname()
 
   return (
-    <nav className="flex-1 space-y-1 p-3">
+    <nav className="space-y-0.5 p-2">
       {nav.map(({ href, label, icon: Icon, exact }) => {
         const active = exact ? pathname === href : pathname.startsWith(href)
         return (
@@ -25,7 +25,7 @@ export function AccountNav() {
             key={href}
             href={href}
             className={cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
+              'flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
               active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
             )}
           >
