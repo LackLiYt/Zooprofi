@@ -135,6 +135,14 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
         return
       }
       setPets((prev) => [...prev, data as Pet])
+      // Award pet role and badge after adding pet
+      if (!editingId) {
+        const { error: updError } = await supabase
+          .from('profiles')
+          .update({ role: 'pet_owner', pet_tier: 'Novice' })
+          .eq('id', userId)
+        if (updError) console.error('Failed to update pet role:', updError.message)
+      }
     }
 
     setDialogOpen(false)

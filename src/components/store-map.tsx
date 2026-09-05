@@ -4,12 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Map, Marker } from 'pigeon-maps'
 import type { StoreLocation } from '@/lib/queries/locations'
 
-const CARTODB_SUBDOMAINS = ['a', 'b', 'c', 'd']
-
-function cartoLightProvider(x: number, y: number, z: number, dpr?: number) {
-  const sub = CARTODB_SUBDOMAINS[(x + y) % CARTODB_SUBDOMAINS.length]
-  const retina = dpr && dpr >= 2 ? '@2x' : ''
-  return `https://${sub}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}${retina}.png`
+// ponytail: Esri Light Gray canvas — monochrome streets, no POI clutter, keyless and free.
+// Upgrade path: any keyed provider (MapTiler, Stadia) fits this same slot.
+function esriLightProvider(x: number, y: number, z: number) {
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`
 }
 
 function StorePin({ active }: { active: boolean }) {
@@ -66,12 +64,13 @@ export default function StoreMap({
   return (
     <Map
       height={450}
-      provider={cartoLightProvider}
+      provider={esriLightProvider}
+      attribution={<span>Esri, HERE, Garmin, © OpenStreetMap contributors</span>}
       center={center}
       zoom={zoom}
       onBoundsChanged={({ center: c, zoom: z }) => {
         setCenter(c)
-        setZoom(z)
+        setZoom(Math.min(z, 16))
       }}
     >
       {locations.map((loc) => (

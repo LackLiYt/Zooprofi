@@ -3,7 +3,7 @@ import {
   createLocation,
   deleteLocation,
 } from '@/lib/admin/actions'
-import { googleMapsPlaceUrl } from '@/lib/maps'
+import { googleMapsPlaceUrl, isValidCoords } from '@/lib/maps'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,6 +28,11 @@ export default async function AdminLocationsPage() {
       const n = parseFloat(String(formData.get(key)))
       return Number.isFinite(n) ? n : 0
     }
+    const lat = parseNum('lat')
+    const lng = parseNum('lng')
+    if (!isValidCoords(lat, lng)) {
+      throw new Error('Невірні координати: широта −90…90, довгота −180…180, не 0,0')
+    }
 
     await createLocation({
       name: get('name'),
@@ -35,8 +40,8 @@ export default async function AdminLocationsPage() {
       address: get('address'),
       address_short: get('addressShort'),
       phone: get('phone'),
-      lat: parseNum('lat'),
-      lng: parseNum('lng'),
+      lat,
+      lng,
       hours_open: get('hoursOpen') || '09:00',
       hours_close: get('hoursClose') || '18:00',
       features: get('features')
@@ -167,7 +172,7 @@ export default async function AdminLocationsPage() {
               <TableCell className="text-right">{l.sort_order}</TableCell>
               <TableCell>
                 <a
-                  href={googleMapsPlaceUrl(l.lat, l.lng)}
+                  href={googleMapsPlaceUrl(l.lat, l.lng, `${l.name}, ${l.address_short}`)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sm font-medium text-primary hover:underline"

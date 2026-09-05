@@ -6,6 +6,7 @@ import type { StoreLocation } from '@/lib/queries/locations'
 import {
   googleMapsDirectionsUrl,
   googleMapsPlaceUrl,
+  isValidCoords,
   openStreetMapUrl,
 } from '@/lib/maps'
 import {
@@ -53,6 +54,7 @@ function LocationCard({
   const openHour = Number(loc.hours.open.split(':')[0])
   const closeHour = Number(loc.hours.close.split(':')[0])
   const isOpen = currentHour >= openHour && currentHour < closeHour
+  const mapsUrl = googleMapsPlaceUrl(loc.lat, loc.lng, `${loc.name}, ${loc.addressShort}`)
 
   return (
     <button
@@ -128,16 +130,18 @@ function LocationCard({
           )}
         </div>
 
-        <a
-          href={googleMapsPlaceUrl(loc.lat, loc.lng)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 rounded-lg border border-gray-200 p-2 text-gray-400 hover:border-brand hover:text-brand transition-colors"
-          onClick={(e) => e.stopPropagation()}
-          title="Відкрити в Google Maps"
-        >
-          <IconGoogle size={18} />
-        </a>
+        {mapsUrl && (
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-lg border border-gray-200 p-2 text-gray-400 hover:border-brand hover:text-brand transition-colors"
+            onClick={(e) => e.stopPropagation()}
+            title="Відкрити в Google Maps"
+          >
+            <IconGoogle size={18} />
+          </a>
+        )}
       </div>
     </button>
   )
@@ -213,7 +217,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
 
           <div className="order-1 overflow-hidden rounded-xl border border-gray-200 shadow-sm lg:order-2 lg:col-span-3">
             <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
-            {activeLoc && (
+            {activeLoc && isValidCoords(activeLoc.lat, activeLoc.lng) && (
               <div className="flex flex-col items-center gap-1 border-t border-gray-200 bg-white px-4 py-2 text-center text-xs text-gray-400 sm:flex-row sm:justify-center sm:gap-3">
                 <a
                   href={openStreetMapUrl(activeLoc.lat, activeLoc.lng)}
@@ -225,7 +229,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                 </a>
                 <span className="hidden text-gray-300 sm:inline">·</span>
                 <a
-                  href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng)}
+                  href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng, `${activeLoc.name}, ${activeLoc.addressShort}`)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-brand transition-colors"

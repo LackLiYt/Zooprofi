@@ -65,8 +65,8 @@ function AuthForm({ initialTab }: { initialTab: string }) {
       return
     }
 
-    router.push(redirect)
-    router.refresh()
+    // ponytail: full reload, not router.push — guarantees the fresh session cookies reach the server; client-nav + refresh races the cookie write and loops back to /login
+    window.location.href = redirect
   }
 
   async function handleSignup(e: React.FormEvent) {
@@ -99,8 +99,8 @@ function AuthForm({ initialTab }: { initialTab: string }) {
     if (data.session) {
       setSuccess('Реєстрація успішна! Вхід виконано.')
       setNeedsConfirmation(false)
-      router.push(redirect)
-      router.refresh()
+      // ponytail: full reload — same reason as login above, fresh cookies must reach the server
+      window.location.href = redirect
       return
     }
 
@@ -135,7 +135,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
   async function handleGoogleLogin() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirect)}` },
     })
 
     if (error) {
