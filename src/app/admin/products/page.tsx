@@ -37,11 +37,29 @@ export default async function AdminProductsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Товари</h1>
-        <Link href="/admin/products/new">
-          <Button size="sm">Додати товар</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/admin/brands" />}
+          >
+            Бренди
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/admin/promotions/import?mode=price_list&from=/admin/products" />}
+          >
+            Імпорт прайсу (.xlsx)
+          </Button>
+          <Link href="/admin/products/new">
+            <Button size="sm">Додати товар</Button>
+          </Link>
+        </div>
       </div>
 
       <Table>

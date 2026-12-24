@@ -70,9 +70,11 @@ export default async function ProductPage({ params }: Props) {
         </div>
 
         <div>
-          <p className="mb-1 text-sm text-muted-foreground">
-            {product.brand.name}
-          </p>
+          {product.brand && (
+            <p className="mb-1 text-sm text-muted-foreground">
+              {product.brand.name}
+            </p>
+          )}
           <h1 className="mb-4 text-3xl font-bold">{product.name}</h1>
 
           <div className="mb-4 flex items-center gap-3">
@@ -135,15 +137,17 @@ export default async function ProductPage({ params }: Props) {
             <WishlistDetailButton productId={product.id} />
           </div>
 
-          <div className="flex items-center gap-2 text-base text-muted-foreground">
-            <span>Категорія:</span>
-            <Link
-              href={`/categories/${product.category.slug}`}
-              className="text-primary hover:underline"
-            >
-              {product.category.name}
-            </Link>
-          </div>
+          {product.category && (
+            <div className="flex items-center gap-2 text-base text-muted-foreground">
+              <span>Категорія:</span>
+              <Link
+                href={`/categories/${product.category.slug}`}
+                className="text-primary hover:underline"
+              >
+                {product.category.name}
+              </Link>
+            </div>
+          )}
 
           {avgRating && (
             <div className="mt-4">
@@ -185,7 +189,9 @@ export default async function ProductPage({ params }: Props) {
             image: product.images,
             description: product.description,
             sku: product.sku,
-            brand: { '@type': 'Brand', name: product.brand.name },
+            ...(product.brand && {
+              brand: { '@type': 'Brand', name: product.brand.name },
+            }),
             offers: {
               '@type': 'Offer',
               price: product.price,

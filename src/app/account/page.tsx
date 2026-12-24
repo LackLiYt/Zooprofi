@@ -52,7 +52,15 @@ export default async function AccountOverviewPage() {
           <CardTitle className="text-base">Контакти</CardTitle>
         </CardHeader>
         <CardContent>
-          <Contacts userId={profile.id} email={user.email ?? ''} phone={profile.phone} />
+          <Contacts
+            userId={profile.id}
+            email={user.email ?? ''}
+            phone={profile.phone}
+            phoneVerifiedAt={profile.phone_verified_at}
+            phoneVerifiedVia={profile.phone_verified_via}
+            telegramUsername={profile.telegram_username}
+            hasTelegram={Boolean(profile.telegram_user_id)}
+          />
         </CardContent>
       </Card>
 

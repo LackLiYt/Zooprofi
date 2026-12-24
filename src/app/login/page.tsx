@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
+import { TelegramAuthButton } from '@/components/telegram-auth-button'
 
 function AuthForm({ initialTab }: { initialTab: string }) {
   const searchParams = useSearchParams()
@@ -349,6 +350,13 @@ function AuthForm({ initialTab }: { initialTab: string }) {
             </svg>
             Продовжити з Google
           </Button>
+
+          <div className="mt-2.5">
+            <TelegramAuthButton
+              purpose={tab === 'signup' ? 'signup' : 'login'}
+              redirectTo={redirect}
+            />
+          </div>
           </>
           )}
         </CardContent>

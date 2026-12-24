@@ -190,12 +190,12 @@ interface ProductRow {
   avg_rating: number | null
 }
 
-interface ProductDetailRow extends ProductRow {
+interface ProductDetailRow extends Omit<ProductRow, 'category' | 'brand'> {
   description: string | null
   source: string
   updated_at: string
-  category: { id: number; name: string; slug: string; pet_type: string | null }
-  brand: { id: number; name: string; slug: string; logo_url: string | null }
+  category: { id: number; name: string; slug: string; pet_type: string | null } | null
+  brand: { id: number; name: string; slug: string; logo_url: string | null } | null
   reviews: {
     id: number
     rating: number
