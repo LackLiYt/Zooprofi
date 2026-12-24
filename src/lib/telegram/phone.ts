@@ -1,5 +1,6 @@
 const E164_RE = /^\+[1-9]\d{7,14}$/
 const SYNTHETIC_TG_EMAIL_RE = /^tg_\d+@telegram\.zooprofi\.local$/i
+const SYNTHETIC_SMS_EMAIL_RE = /^sms_\d+@phone\.zooprofi\.local$/i
 
 /**
  * Normalizes Ukrainian and international phone numbers to strict E.164 format.
@@ -54,4 +55,18 @@ export function buildSyntheticTelegramEmail(telegramUserId: number): string {
 export function isSyntheticTelegramEmail(email: string | null | undefined): boolean {
   if (!email) return false
   return SYNTHETIC_TG_EMAIL_RE.test(email.trim())
+}
+
+export function buildSyntheticSmsEmail(phoneE164: string): string {
+  const digits = phoneE164.replace(/\D/g, '')
+  return `sms_${digits}@phone.zooprofi.local`
+}
+
+export function isSyntheticSmsEmail(email: string | null | undefined): boolean {
+  if (!email) return false
+  return SYNTHETIC_SMS_EMAIL_RE.test(email.trim())
+}
+
+export function isSyntheticEmail(email: string | null | undefined): boolean {
+  return isSyntheticTelegramEmail(email) || isSyntheticSmsEmail(email)
 }
