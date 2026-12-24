@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { updateProduct, createProduct } from '@/lib/admin/actions'
+import { updateProduct, createProduct, getProductPriceHistory } from '@/lib/admin/actions'
+import { formatKyivDateTime, formatPrice } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -50,18 +51,23 @@ export default async function AdminProductEditPage({ params }: Props) {
   const brands = brandsData ?? []
 
   let product: ProductEdit | null = null
+  let priceHistory: Awaited<ReturnType<typeof getProductPriceHistory>> = []
   if (!isNew) {
     const numId = Number(id)
     if (!Number.isInteger(numId) || numId <= 0) notFound()
-    const { data } = await supabase
-      .from('products')
-      .select(
-        'sku, name, slug, description, price, compare_at_price, stock_qty, category_id, brand_id, attributes, is_active'
-      )
-      .eq('id', numId)
-      .single()
+    const [{ data }, historyRows] = await Promise.all([
+      supabase
+        .from('products')
+        .select(
+          'sku, name, slug, description, price, compare_at_price, stock_qty, category_id, brand_id, attributes, is_active'
+        )
+        .eq('id', numId)
+        .single(),
+      getProductPriceHistory(numId, 20),
+    ])
     if (!data) notFound()
     product = data as unknown as ProductEdit
+    priceHistory = historyRows
   }
 
   async function handleSubmit(formData: FormData) {
@@ -265,6 +271,47 @@ export default async function AdminProductEditPage({ params }: Props) {
           {!isNew && <DeleteProductButton id={Number(id)} />}
         </div>
       </form>
+
+      {!isNew && (
+        <section className="mt-8 max-w-2xl rounded-xl border bg-white p-5">
+          <h2 className="mb-3 text-base font-semibold">Історія цін</h2>
+          {priceHistory.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Змін ціни ще не зафіксовано.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="py-2 pr-3 font-medium">Дата</th>
+                    <th className="py-2 pr-3 font-medium">Було → Стало</th>
+                    <th className="py-2 pr-3 font-medium">Стара ціна</th>
+                    <th className="py-2 font-medium">Причина</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {priceHistory.map((row) => (
+                    <tr key={row.id}>
+                      <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground">
+                        {formatKyivDateTime(row.created_at)}
+                      </td>
+                      <td className="py-2 pr-3 whitespace-nowrap font-medium tabular-nums">
+                        {row.old_price != null ? formatPrice(Number(row.old_price)) : '—'} →{' '}
+                        {formatPrice(Number(row.new_price))}
+                      </td>
+                      <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">
+                        {row.new_compare_at_price != null
+                          ? formatPrice(Number(row.new_compare_at_price))
+                          : '—'}
+                      </td>
+                      <td className="py-2 text-muted-foreground">{row.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

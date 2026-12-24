@@ -664,6 +664,38 @@ export async function createLocation(input: Record<string, unknown>) {
   return data.id
 }
 
+export interface PriceHistoryRow {
+  id: number
+  old_price: number | null
+  new_price: number
+  old_base_price: number | null
+  new_base_price: number | null
+  old_compare_at_price: number | null
+  new_compare_at_price: number | null
+  reason: string
+  created_at: string
+}
+
+export async function getProductPriceHistory(
+  productId: number,
+  limit = 20
+): Promise<PriceHistoryRow[]> {
+  const { supabase } = await requireStaff()
+  if (!Number.isInteger(productId) || productId <= 0) return []
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)))
+  const { data } = await supabase
+    .from('price_history')
+    .select(
+      'id, old_price, new_price, old_base_price, new_base_price, old_compare_at_price, new_compare_at_price, reason, created_at'
+    )
+    .eq('product_id', productId)
+    .order('created_at', { ascending: false })
+    .limit(safeLimit)
+    .returns<PriceHistoryRow[]>()
+
+  return data ?? []
+}
+
 export async function deleteLocation(id: string) {
   const { supabase, user } = await requireStaff()
   const { error } = await supabase.from('locations').delete().eq('id', id)

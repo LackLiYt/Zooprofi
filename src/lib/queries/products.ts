@@ -59,21 +59,77 @@ export async function getActiveProducts(options?: {
     query = query.eq('category.pet_type', options.petType)
   }
 
-  if (options?.search) {
-    const clean = sanitizePostgrestSearch(options.search)
-    if (clean.length > 0) {
-      query = query.or(`name.ilike.%${clean}%,description.ilike.%${clean}%,sku.ilike.%${clean}%`)
-    }
-  }
-
-  if (options?.onSale) {
-    query = query.eq('is_on_sale', true)
-  }
-
+  const rawSearch = options?.search?.trim() ?? ''
   const from = (page - 1) * limit
   const to = from + limit - 1
 
-  const { data, count, error } = await query.range(from, to).returns<ProductRow[]>()
+  let data: ProductRow[] | null = null
+  let count: number | null = null
+  let error: { message: string } | null = null
+
+  if (rawSearch.length > 0) {
+    const rpcRes = await supabase.rpc('search_products', {
+      p_query: rawSearch.slice(0, 120),
+      p_category_slug: options?.categorySlug ?? null,
+      p_brand_slug: options?.brandSlug ?? null,
+      p_pet_type: options?.petType ?? null,
+      p_on_sale: Boolean(options?.onSale),
+      p_limit: limit,
+      p_offset: from,
+    })
+
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      const rows = rpcRes.data as Array<{ id: number; total_count: number }>
+      if (rows.length === 0) {
+        return { products: [], count: 0 }
+      }
+      const orderedIds = rows.map((r) => Number(r.id))
+      count = Number(rows[0].total_count ?? rows.length)
+
+      const hydrated = await supabase
+        .from('products')
+        .select(
+          `
+          id, sku, name, slug, price, compare_at_price, currency,
+          stock_qty, images, attributes, created_at,
+          category:categories(id, name, slug, pet_type),
+          brand:brands(id, name, slug)
+        `
+        )
+        .eq('is_active', true)
+        .in('id', orderedIds)
+        .returns<ProductRow[]>()
+
+      error = hydrated.error
+      if (hydrated.data) {
+        const byId = new Map(hydrated.data.map((p) => [p.id, p]))
+        data = orderedIds
+          .map((id) => byId.get(id))
+          .filter((p): p is ProductRow => Boolean(p))
+      }
+    } else {
+      // Fallback to sanitized PostgREST ILIKE if RPC is unavailable
+      const clean = sanitizePostgrestSearch(rawSearch)
+      if (clean.length > 0) {
+        query = query.or(`name.ilike.%${clean}%,description.ilike.%${clean}%,sku.ilike.%${clean}%`)
+      }
+      if (options?.onSale) {
+        query = query.eq('is_on_sale', true)
+      }
+      const res = await query.range(from, to).returns<ProductRow[]>()
+      data = res.data
+      count = res.count
+      error = res.error
+    }
+  } else {
+    if (options?.onSale) {
+      query = query.eq('is_on_sale', true)
+    }
+    const res = await query.range(from, to).returns<ProductRow[]>()
+    data = res.data
+    count = res.count
+    error = res.error
+  }
 
   if (error) {
     console.error('getActiveProducts error:', error.message)

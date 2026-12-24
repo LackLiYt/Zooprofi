@@ -356,6 +356,7 @@ export type Database = {
           source_date: string | null
           status: string
           summary: NonNullable<Json>
+          supplier_id: number | null
         }
         ComputedFields: never
         Insert: {
@@ -373,6 +374,7 @@ export type Database = {
           source_date?: string | null
           status?: string
           summary?: NonNullable<Json>
+          supplier_id?: number | null
         }
         Update: {
           applied_snapshot?: Json | null
@@ -389,8 +391,17 @@ export type Database = {
           source_date?: string | null
           status?: string
           summary?: NonNullable<Json>
+          supplier_id?: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "import_batches_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       locations: {
         Row: {
@@ -759,6 +770,67 @@ export type Database = {
         }
         Relationships: []
       }
+      price_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          id: number
+          new_base_price: number | null
+          new_compare_at_price: number | null
+          new_price: number
+          old_base_price: number | null
+          old_compare_at_price: number | null
+          old_price: number | null
+          product_id: number
+          reason: string
+          source_batch_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          id?: never
+          new_base_price?: number | null
+          new_compare_at_price?: number | null
+          new_price: number
+          old_base_price?: number | null
+          old_compare_at_price?: number | null
+          old_price?: number | null
+          product_id: number
+          reason?: string
+          source_batch_id?: string | null
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          id?: never
+          new_base_price?: number | null
+          new_compare_at_price?: number | null
+          new_price?: number
+          old_base_price?: number | null
+          old_compare_at_price?: number | null
+          old_price?: number | null
+          product_id?: number
+          reason?: string
+          source_batch_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "price_history_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "price_history_source_batch_id_fkey"
+            columns: ["source_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_aliases: {
         Row: {
           brand_id: number | null
@@ -860,6 +932,7 @@ export type Database = {
           slug: string
           source: Database["public"]["Enums"]["product_source"]
           stock_qty: number
+          supplier_id: number | null
           supplier_name: string | null
           unit: string | null
           updated_at: string
@@ -890,6 +963,7 @@ export type Database = {
           slug: string
           source?: Database["public"]["Enums"]["product_source"]
           stock_qty?: number
+          supplier_id?: number | null
           supplier_name?: string | null
           unit?: string | null
           updated_at?: string
@@ -919,6 +993,7 @@ export type Database = {
           slug?: string
           source?: Database["public"]["Enums"]["product_source"]
           stock_qty?: number
+          supplier_id?: number | null
           supplier_name?: string | null
           unit?: string | null
           updated_at?: string
@@ -944,6 +1019,13 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -1342,6 +1424,40 @@ export type Database = {
         }
         Relationships: []
       }
+      suppliers: {
+        Row: {
+          code: string
+          contact_info: NonNullable<Json>
+          created_at: string
+          default_markup_pct: number | null
+          id: number
+          is_active: boolean
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          contact_info?: NonNullable<Json>
+          created_at?: string
+          default_markup_pct?: number | null
+          id?: never
+          is_active?: boolean
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          contact_info?: NonNullable<Json>
+          created_at?: string
+          default_markup_pct?: number | null
+          id?: never
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sync_log: {
         Row: {
           changed_fields: string[] | null
@@ -1572,6 +1688,21 @@ export type Database = {
           >
         }
         Returns: boolean
+      }
+      search_products: {
+        Args: {
+          p_brand_slug?: string
+          p_category_slug?: string
+          p_limit?: number
+          p_offset?: number
+          p_on_sale?: boolean
+          p_pet_type?: string
+          p_query: string
+        }
+        Returns: {
+          id: number
+          total_count: number
+        }[]
       }
       set_order_status_with_audit: {
         Args: {
