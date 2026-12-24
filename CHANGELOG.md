@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ### Added
+- **Оновлений дизайн Особистого кабінету (`/account/*`)**:
+  - Двоколонкова структура карток за референсним макетом зі збереженням кольорової гами Zooprofi (`#F7A823`, `#FCE4A2`, `#C47D0A`, `#2F3640`).
+  - Sticky-сайдбар із монограмою профілю, карткою прогресу акаунта (реальні `pet_tier`, `progress`, лічильники замовлень і улюбленців), оновленою навігацією (включно з «Обрані товари») та адаптивним горизонтальним меню на мобільних.
+  - Перероблені секції `Особисті дані` (з рядком улюбленців і `Редагувати`), `Контакти` (зі збереженням Telegram/SMS верифікації та Realtime), `Остання доставка` та нижній блок `Підказка`.
+  - Уніфіковано підсторінки `/account/orders`, `/account/pets`, `/account/communications`, `/account/viewed` (без зайвої вкладеності карток).
+  - `ProgressBar` переведено на бренд-токени `bg-brand` / `text-text-on-brand`, а `LogoutButton` отримав компактний `variant="nav"`.
 - **Історія змін замовлень та outbox-сповіщення** (`supabase/migrations/20261224000004_orders_history_and_notifications.sql`):
   - Незмінна (append-only) таблиця `public.order_status_history` із тригером на `public.orders` (фіксує `old_status → new_status`, автора, джерело `web` / `admin` / `telegram_bot` / `system`, примітку).
   - Таблиця-черга доставки `public.notification_log` (idempotent `dedupe_key`, ретраї, помилки, RLS).
