@@ -95,6 +95,36 @@ export function removeKeyboard(): TelegramReplyMarkup {
   return { remove_keyboard: true }
 }
 
+/**
+ * Telegram Bot API rejects non-public URLs (localhost, 127.0.0.1, *.local, bare hostnames)
+ * inside inline_keyboard[].url with "Bad Request: inline keyboard button URL ... is invalid".
+ */
+export function isPublicTelegramButtonUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+    const host = parsed.hostname.toLowerCase()
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      !host.includes('.')
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function optionalUrlButton(text: string, url: string): TelegramInlineButton[] {
+  return isPublicTelegramButtonUrl(url) ? [{ text, url }] : []
+}
+
 function normalizeSendOptions(
   replyMarkupOrOptions?: TelegramReplyMarkup | TelegramSendOptions
 ): TelegramSendOptions {

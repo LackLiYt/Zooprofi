@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { isPublicTelegramButtonUrl } from '../../telegram/api'
 import {
   buildAdminOrderKeyboard,
   buildOrderCustomerKeyboard,
@@ -67,9 +68,29 @@ test('formats admin notifications and builds safe keyboards', () => {
   assert.match(lowStock, /<b>2<\/b>/)
 
   const custKb = buildOrderCustomerKeyboard('ord-1', 'https://zooprofi.ua/', true)
-  assert.equal(custKb.inline_keyboard?.[0]?.[0]?.url, 'https://zooprofi.ua/orders/ord-1')
-  assert.equal(custKb.inline_keyboard?.[1]?.[0]?.callback_data, 'ord:cancel:ord-1')
+  assert.equal(custKb?.inline_keyboard?.[0]?.[0]?.url, 'https://zooprofi.ua/orders/ord-1')
+  assert.equal(custKb?.inline_keyboard?.[1]?.[0]?.callback_data, 'ord:cancel:ord-1')
 
   const admKb = buildAdminOrderKeyboard('ord-1', 'https://zooprofi.ua/', 'pending')
-  assert.equal(admKb.inline_keyboard?.[0]?.[0]?.callback_data, 'adm:st:ord-1:confirmed')
+  assert.equal(admKb?.inline_keyboard?.[0]?.[0]?.callback_data, 'adm:st:ord-1:confirmed')
+})
+
+test('omits non-public localhost URL buttons while preserving callback buttons', () => {
+  assert.equal(isPublicTelegramButtonUrl('https://zooprofi.ua/orders/1'), true)
+  assert.equal(isPublicTelegramButtonUrl('http://localhost:3000/orders/1'), false)
+  assert.equal(isPublicTelegramButtonUrl('http://127.0.0.1:3000/orders/1'), false)
+  assert.equal(isPublicTelegramButtonUrl('http://myhost.local/orders/1'), false)
+  assert.equal(isPublicTelegramButtonUrl('javascript:alert(1)'), false)
+
+  const custLocal = buildOrderCustomerKeyboard('ord-1', 'http://localhost:3000', true)
+  assert.equal(custLocal?.inline_keyboard?.length, 1)
+  assert.equal(custLocal?.inline_keyboard?.[0]?.[0]?.callback_data, 'ord:cancel:ord-1')
+
+  const custLocalNoCancel = buildOrderCustomerKeyboard('ord-1', 'http://localhost:3000', false)
+  assert.equal(custLocalNoCancel, undefined)
+
+  const admLocal = buildAdminOrderKeyboard('ord-1', 'http://localhost:3000', 'pending')
+  const allButtons = (admLocal?.inline_keyboard ?? []).flat()
+  assert.ok(allButtons.length > 0)
+  assert.ok(allButtons.every((b) => !b.url && Boolean(b.callback_data)))
 })

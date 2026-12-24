@@ -16,6 +16,7 @@ import {
 } from '../notifications/templates'
 import {
   mainMenuKeyboard,
+  optionalUrlButton,
   removeKeyboard,
   requestContactKeyboard,
   type TelegramApiClient,
@@ -430,18 +431,17 @@ async function handleOrdersList(chatId: number, tgUserId: number, deps: Telegram
   const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
 
   if (orders.length === 0) {
+    const catalogBtn = optionalUrlButton('🛒 Відкрити каталог', `${siteUrl}/search`)
     await deps.api.sendMessage(
       chatId,
       'У вас поки немає замовлень 🐾\nЗазирніть у наш каталог!',
-      {
-        inline_keyboard: [[{ text: '🛒 Відкрити каталог', url: `${siteUrl}/search` }]],
-      }
+      catalogBtn.length > 0 ? { inline_keyboard: [catalogBtn] } : undefined
     )
     return { handled: true, reason: 'orders_empty' }
   }
 
   const lines = ['<b>📦 Ваші останні замовлення:</b>', '']
-  const buttons: TelegramReplyMarkup['inline_keyboard'] = []
+  const buttons: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
 
   for (const order of orders) {
     const label = statusLabels[order.status ?? 'pending'] ?? order.status ?? 'pending'
@@ -457,7 +457,10 @@ async function handleOrdersList(chatId: number, tgUserId: number, deps: Telegram
     ])
   }
 
-  buttons.push([{ text: '🌐 Усі замовлення на сайті', url: `${siteUrl}/account/orders` }])
+  const allOrdersBtn = optionalUrlButton('🌐 Усі замовлення на сайті', `${siteUrl}/account/orders`)
+  if (allOrdersBtn.length > 0) {
+    buttons.push(allOrdersBtn)
+  }
 
   await deps.api.sendMessage(chatId, lines.join('\n'), {
     parseMode: 'HTML',
@@ -815,9 +818,12 @@ export async function handleTelegramUpdate(
       : `✅ Номер ${formatPhoneDisplay(phone)} підтверджено та привʼязано до вашого акаунта.`
 
     await deps.api.sendMessage(chatId, greeting, mainMenuKeyboard())
-    await deps.api.sendMessage(chatId, 'Перейти до магазину Zooprofi:', {
-      inline_keyboard: [[{ text: '🛒 Відкрити Zooprofi', url: siteUrl }]],
-    })
+    const siteBtn = optionalUrlButton('🛒 Відкрити Zooprofi', siteUrl)
+    if (siteBtn.length > 0) {
+      await deps.api.sendMessage(chatId, 'Перейти до магазину Zooprofi:', {
+        inline_keyboard: [siteBtn],
+      })
+    }
     return { handled: true, reason: 'direct_registered' }
   }
 
@@ -873,6 +879,7 @@ export async function handleTelegramUpdate(
 
   // 6. Help
   if (/^\/help\b/i.test(text) || text === 'ℹ️ Допомога') {
+    const helpBtn = optionalUrlButton('🛒 Відкрити Zooprofi', siteUrl)
     await deps.api.sendMessage(
       chatId,
       [
@@ -887,9 +894,7 @@ export async function handleTelegramUpdate(
       ].join('\n'),
       {
         parseMode: 'HTML',
-        replyMarkup: {
-          inline_keyboard: [[{ text: '🛒 Відкрити Zooprofi', url: siteUrl }]],
-        },
+        ...(helpBtn.length > 0 ? { replyMarkup: { inline_keyboard: [helpBtn] } } : {}),
       }
     )
     return { handled: true, reason: 'help_shown' }

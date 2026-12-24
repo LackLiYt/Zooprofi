@@ -1,6 +1,6 @@
 import { formatPrice } from '../format'
 import { paymentLabels, statusLabels } from '../order-labels'
-import type { TelegramReplyMarkup } from '../telegram/api'
+import { optionalUrlButton, type TelegramReplyMarkup } from '../telegram/api'
 
 export interface OrderNotificationData {
   id: string
@@ -56,24 +56,26 @@ export function buildOrderCustomerKeyboard(
   orderId: string,
   siteUrl: string,
   canCancel = false
-): TelegramReplyMarkup {
+): TelegramReplyMarkup | undefined {
   const cleanUrl = siteUrl.replace(/\/$/, '')
-  const rows: TelegramReplyMarkup['inline_keyboard'] = [
-    [{ text: '🔎 Відкрити замовлення', url: `${cleanUrl}/orders/${orderId}` }],
-  ]
+  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
+  const openBtn = optionalUrlButton('🔎 Відкрити замовлення', `${cleanUrl}/orders/${orderId}`)
+  if (openBtn.length > 0) {
+    rows.push(openBtn)
+  }
   if (canCancel) {
     rows.push([{ text: '❌ Скасувати замовлення', callback_data: `ord:cancel:${orderId}` }])
   }
-  return { inline_keyboard: rows }
+  return rows.length > 0 ? { inline_keyboard: rows } : undefined
 }
 
 export function buildAdminOrderKeyboard(
   orderId: string,
   siteUrl: string,
   currentStatus?: string
-): TelegramReplyMarkup {
+): TelegramReplyMarkup | undefined {
   const cleanUrl = siteUrl.replace(/\/$/, '')
-  const rows: TelegramReplyMarkup['inline_keyboard'] = []
+  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
 
   const actions: Array<{ status: string; label: string }> = []
   if (currentStatus !== 'confirmed' && currentStatus !== 'delivered' && currentStatus !== 'cancelled') {
@@ -98,8 +100,11 @@ export function buildAdminOrderKeyboard(
     ])
   }
 
-  rows.push([{ text: '🔗 Відкрити в адмінці', url: `${cleanUrl}/admin/orders/${orderId}` }])
-  return { inline_keyboard: rows }
+  const adminBtn = optionalUrlButton('🔗 Відкрити в адмінці', `${cleanUrl}/admin/orders/${orderId}`)
+  if (adminBtn.length > 0) {
+    rows.push(adminBtn)
+  }
+  return rows.length > 0 ? { inline_keyboard: rows } : undefined
 }
 
 export function formatOrderCreatedCustomerMessage(order: OrderNotificationData): string {
