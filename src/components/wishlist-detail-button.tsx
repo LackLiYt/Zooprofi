@@ -11,9 +11,10 @@ export function WishlistDetailButton({ productId }: { productId: number }) {
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={() => toggle(productId)}
       className={cn(
-        'flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors',
+        'group flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors',
         active
           ? 'border-sky-300 bg-sky-100 text-sky-700 hover:bg-sky-200/70'
           : 'border-input bg-white text-gray-700 hover:bg-muted'

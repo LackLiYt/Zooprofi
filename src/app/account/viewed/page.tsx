@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { getCurrentViewedProducts } from '@/lib/queries/viewed'
-import { formatPrice } from '@/lib/format'
+import { formatKyivDate, formatPrice } from '@/lib/format'
 
 export default async function AccountViewedPage() {
   const viewed = await getCurrentViewedProducts()
@@ -30,7 +30,7 @@ export default async function AccountViewedPage() {
               className="flex items-center gap-3.5 rounded-lg px-2 py-3 transition-colors hover:bg-muted/40"
             >
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-muted">
-                {product.images[0] ? (
+                {product.images?.[0] ? (
                   <Image
                     src={product.images[0]}
                     alt={product.name}
@@ -44,7 +44,7 @@ export default async function AccountViewedPage() {
                 <p className="truncate text-sm font-medium text-foreground">{product.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {viewed_at
-                    ? `Переглянуто: ${new Date(viewed_at).toLocaleDateString('uk-UA')}`
+                    ? `Переглянуто: ${formatKyivDate(viewed_at)}`
                     : 'Переглянуто нещодавно'}
                 </p>
               </div>

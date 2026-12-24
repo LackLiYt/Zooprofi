@@ -6,6 +6,7 @@ import { ReviewCard } from '@/components/review-card'
 import { NotificationPreferences } from '@/components/notification-preferences'
 import { Badge } from '@/components/ui/badge'
 import { notificationEventLabels, notificationStatusLabels } from '@/lib/order-labels'
+import { formatKyivDateTime } from '@/lib/format'
 
 export default async function AccountCommunicationsPage() {
   const supabase = await createClient()
@@ -81,7 +82,7 @@ export default async function AccountCommunicationsPage() {
                     ) : null}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(n.sent_at ?? n.created_at).toLocaleString('uk-UA')} ·{' '}
+                    {formatKyivDateTime(n.sent_at ?? n.created_at)} ·{' '}
                     {n.channel.toUpperCase()}
                   </p>
                 </div>
@@ -111,7 +112,7 @@ export default async function AccountCommunicationsPage() {
         ) : (
           <div className="space-y-3">
             {reviews.map((review) => (
-              <ReviewCard key={review.id} review={review} reviewUserId={user?.id ?? ''} />
+              <ReviewCard key={review.id} review={review} isMine />
             ))}
           </div>
         )}

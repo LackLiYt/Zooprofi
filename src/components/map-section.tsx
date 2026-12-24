@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { StoreLocation } from '@/lib/queries/locations'
+import { ukPlural } from '@/lib/format'
 import {
   googleMapsDirectionsUrl,
   googleMapsPlaceUrl,
@@ -26,6 +27,25 @@ const StoreMap = dynamic(() => import('@/components/store-map'), {
   ),
 })
 
+function parseClockMinutes(clock: string): number {
+  const [hStr, mStr] = clock.split(':')
+  const h = Number(hStr) || 0
+  const m = Number(mStr) || 0
+  return h * 60 + m
+}
+
+function getKyivMinutesNow(): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Kyiv',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date())
+  const h = Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
+  const m = Number(parts.find((p) => p.type === 'minute')?.value ?? '0')
+  return h * 60 + m
+}
+
 function StarRating({ rating }: { rating: number }) {
   return (
     <div className="flex items-center gap-0.5">
@@ -43,24 +63,33 @@ function StarRating({ rating }: { rating: number }) {
 function LocationCard({
   loc,
   isActive,
+  kyivMinutes,
   onSelect,
 }: {
   loc: StoreLocation
   isActive: boolean
+  kyivMinutes: number | null
   onSelect: () => void
 }) {
-  const now = new Date()
-  const currentHour = now.getHours() + now.getMinutes() / 60
-  const openHour = Number(loc.hours.open.split(':')[0])
-  const closeHour = Number(loc.hours.close.split(':')[0])
-  const isOpen = currentHour >= openHour && currentHour < closeHour
+  const isOpen =
+    kyivMinutes !== null
+      ? kyivMinutes >= parseClockMinutes(loc.hours.open) &&
+        kyivMinutes < parseClockMinutes(loc.hours.close)
+      : null
   const mapsUrl = googleMapsPlaceUrl(loc.lat, loc.lng, `${loc.name}, ${loc.addressShort}`)
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
-      className={`w-full rounded-xl border p-4 text-left transition-all ${
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onSelect()
+        }
+      }}
+      className={`w-full cursor-pointer rounded-xl border p-4 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-brand ${
         isActive
           ? 'border-brand bg-brand-light/20 shadow-sm'
           : 'border-gray-200 bg-white hover:border-brand/40 hover:shadow-sm'
@@ -68,26 +97,28 @@ function LocationCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold text-gray-900">{loc.name}</h3>
-            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
+            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
               {loc.city}
             </span>
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                isOpen
-                  ? 'bg-green-100 text-green-700'
-                  : 'bg-gray-100 text-gray-500'
-              }`}
-            >
-              {isOpen ? 'Відчинено' : 'Зачинено'}
-            </span>
+            {isOpen !== null && (
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                  isOpen
+                    ? 'bg-green-100 text-green-700'
+                    : 'bg-gray-100 text-gray-600'
+                }`}
+              >
+                {isOpen ? 'Відчинено' : 'Зачинено'}
+              </span>
+            )}
           </div>
 
           <div className="mt-1 flex items-center gap-2 text-sm text-gray-500">
             <StarRating rating={loc.rating} />
             <span>
-              {loc.rating.toFixed(1)}({loc.reviewCount})
+              {loc.rating.toFixed(1)} ({loc.reviewCount})
             </span>
           </div>
 
@@ -138,18 +169,27 @@ function LocationCard({
             className="shrink-0 rounded-lg border border-gray-200 p-2 text-gray-400 hover:border-brand hover:text-brand transition-colors"
             onClick={(e) => e.stopPropagation()}
             title="Відкрити в Google Maps"
+            aria-label={`Відкрити ${loc.name} в Google Maps`}
           >
             <IconGoogle size={18} />
           </a>
         )}
       </div>
-    </button>
+    </div>
   )
 }
 
 export function MapSection({ locations }: { locations: StoreLocation[] }) {
   const [activeId, setActiveId] = useState<string>(locations[0]?.id ?? '')
   const [city, setCity] = useState<string>('all')
+  const [kyivMinutes, setKyivMinutes] = useState<number | null>(null)
+
+  useEffect(() => {
+    const update = () => setKyivMinutes(getKyivMinutesNow())
+    update()
+    const timer = window.setInterval(update, 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const cities = ['all', ...Array.from(new Set(locations.map((l) => l.city)))]
   const visible =
@@ -173,15 +213,17 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
 
   if (locations.length === 0) return null
 
+  const storeWord = ukPlural(locations.length, ['магазин', 'магазини', 'магазинів'])
+
   return (
-    <section className="bg-gray-50 py-12">
+    <section id="stores" className="bg-gray-50 py-12">
       <div className="mx-auto max-w-7xl px-4">
         <h2 className="mb-2 text-2xl font-bold text-gray-900 md:text-[28px]">
           Наші магазини
         </h2>
         <p className="mb-6 text-gray-500">
-          {locations.length} магазин{locations.length === 1 ? '' : 'и'} у{' '}
-          {cities.length <= 2 ? locations[0].city : 'кількох містах'}
+          {locations.length} {storeWord} —{' '}
+          {cities.length <= 2 ? `м. ${locations[0].city}` : 'у кількох містах України'}
         </p>
 
         {cities.length > 2 && (
@@ -193,7 +235,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                 onClick={() => handleCityFilter(c)}
                 className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
                   city === c
-                    ? 'bg-brand text-white'
+                    ? 'bg-brand text-text-on-brand'
                     : 'border border-gray-200 bg-white text-gray-600 hover:border-brand/40'
                 }`}
               >
@@ -210,6 +252,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                 key={loc.id}
                 loc={loc}
                 isActive={loc.id === activeId}
+                kyivMinutes={kyivMinutes}
                 onSelect={() => handleSelect(loc.id)}
               />
             ))}
@@ -218,7 +261,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
           <div className="order-1 overflow-hidden rounded-xl border border-gray-200 shadow-sm lg:order-2 lg:col-span-3">
             <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
             {activeLoc && isValidCoords(activeLoc.lat, activeLoc.lng) && (
-              <div className="flex flex-col items-center gap-1 border-t border-gray-200 bg-white px-4 py-2 text-center text-xs text-gray-400 sm:flex-row sm:justify-center sm:gap-3">
+              <div className="flex flex-col items-center gap-1 border-t border-gray-200 bg-white px-4 py-2 text-center text-xs text-gray-500 sm:flex-row sm:justify-center sm:gap-3">
                 <a
                   href={openStreetMapUrl(activeLoc.lat, activeLoc.lng)}
                   target="_blank"

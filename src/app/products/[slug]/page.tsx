@@ -4,11 +4,10 @@ import { AddToCartButton } from '@/components/add-to-cart-button'
 import { BuyNowButton } from '@/components/buy-now-button'
 import { WishlistDetailButton } from '@/components/wishlist-detail-button'
 import { ProductViewTracker } from '@/components/product-view-tracker'
-import { ReviewForm } from '@/components/review-form'
-import { ReviewCard } from '@/components/review-card'
-import { formatPrice } from '@/lib/format'
+import { ProductGallery } from '@/components/product-gallery'
+import { ProductReviews } from '@/components/product-reviews'
+import { formatPrice, ukPlural } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
-import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
@@ -21,6 +20,14 @@ export async function generateStaticParams() {
 
 interface Props {
   params: Promise<{ slug: string }>
+}
+
+function formatAttributeValue(value: unknown): string {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'boolean') return value ? 'Так' : 'Ні'
+  if (Array.isArray(value)) return value.map(formatAttributeValue).join(', ')
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -43,31 +50,47 @@ export default async function ProductPage({ params }: Props) {
 
   if (!product) notFound()
 
+  const hasDiscount =
+    product.compare_at_price != null && product.compare_at_price > product.price
+
   const avgRating =
     product.reviews.length > 0
       ? product.reviews.reduce((s, r) => s + r.rating, 0) / product.reviews.length
       : null
 
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org/',
+    '@type': 'Product',
+    name: product.name,
+    image: product.images,
+    description: product.description,
+    sku: product.sku,
+    ...(product.brand && {
+      brand: { '@type': 'Brand', name: product.brand.name },
+    }),
+    offers: {
+      '@type': 'Offer',
+      price: product.price,
+      priceCurrency: product.currency,
+      availability:
+        product.stock_qty > 0
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/OutOfStock',
+    },
+    ...(avgRating && {
+      aggregateRating: {
+        '@type': 'AggregateRating',
+        ratingValue: avgRating,
+        reviewCount: product.reviews.length,
+      },
+    }),
+  }).replace(/</g, '\\u003c')
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <ProductViewTracker productId={product.id} />
       <div className="grid gap-8 md:grid-cols-2">
-        <div className="relative aspect-square overflow-hidden rounded-lg bg-muted">
-          {product.images[0] ? (
-            <Image
-              src={product.images[0]}
-              alt={product.name}
-              fill
-              priority
-              sizes="(min-width: 768px) 50vw, 100vw"
-              className="object-cover"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-muted-foreground">
-              Немає фото
-            </div>
-          )}
-        </div>
+        <ProductGallery images={product.images} name={product.name} />
 
         <div>
           {product.brand && (
@@ -81,9 +104,9 @@ export default async function ProductPage({ params }: Props) {
             <span className="text-4xl font-bold">
               {formatPrice(product.price, product.currency)}
             </span>
-            {product.compare_at_price && (
+            {hasDiscount && (
               <span className="text-xl text-muted-foreground line-through">
-                {formatPrice(product.compare_at_price, product.currency)}
+                {formatPrice(product.compare_at_price!, product.currency)}
               </span>
             )}
           </div>
@@ -109,8 +132,8 @@ export default async function ProductPage({ params }: Props) {
               <dl className="space-y-1 text-base">
                 {Object.entries(product.attributes).map(([key, value]) => (
                   <div key={key} className="flex gap-2">
-                    <dt className="w-24 font-medium capitalize">{key}:</dt>
-                    <dd className="text-muted-foreground">{String(value)}</dd>
+                    <dt className="w-28 shrink-0 font-medium capitalize">{key}:</dt>
+                    <dd className="text-muted-foreground">{formatAttributeValue(value)}</dd>
                   </div>
                 ))}
               </dl>
@@ -133,6 +156,8 @@ export default async function ProductPage({ params }: Props) {
               slug={product.slug}
               name={product.name}
               price={product.price}
+              compareAtPrice={product.compare_at_price}
+              sku={product.sku}
               image={product.images[0] ?? null}
               stockQty={product.stock_qty}
             />
@@ -154,63 +179,19 @@ export default async function ProductPage({ params }: Props) {
           {avgRating && (
             <div className="mt-4">
               <span className="text-sm text-muted-foreground">
-                Середня оцінка: {avgRating.toFixed(1)} / 5 ({product.reviews.length} відгуків)
+                Середня оцінка: {avgRating.toFixed(1)} / 5 ({product.reviews.length}{' '}
+                {ukPlural(product.reviews.length, ['відгук', 'відгуки', 'відгуків'])})
               </span>
             </div>
           )}
         </div>
       </div>
 
-      {product.reviews.length > 0 && (
-        <section className="mt-12">
-          <h2 className="mb-4 text-2xl font-semibold">Відгуки</h2>
-          <div className="space-y-4">
-            {product.reviews.map((review) => (
-              <ReviewCard
-                key={review.id}
-                review={review}
-                reviewUserId={review.user_id ?? ''}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="mt-8">
-        <h2 className="mb-4 text-2xl font-semibold">Залишити відгук</h2>
-        <ReviewForm productId={product.id} />
-      </section>
+      <ProductReviews productId={product.id} initialReviews={product.reviews} />
 
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org/',
-            '@type': 'Product',
-            name: product.name,
-            image: product.images,
-            description: product.description,
-            sku: product.sku,
-            ...(product.brand && {
-              brand: { '@type': 'Brand', name: product.brand.name },
-            }),
-            offers: {
-              '@type': 'Offer',
-              price: product.price,
-              priceCurrency: product.currency,
-              availability: product.stock_qty > 0
-                ? 'https://schema.org/InStock'
-                : 'https://schema.org/OutOfStock',
-            },
-            ...(avgRating && {
-              aggregateRating: {
-                '@type': 'AggregateRating',
-                ratingValue: avgRating,
-                reviewCount: product.reviews.length,
-              },
-            }),
-          }),
-        }}
+        dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
     </div>
   )

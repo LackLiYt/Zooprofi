@@ -1,5 +1,6 @@
 import { getActiveProducts } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
+import { ukPlural } from '@/lib/format'
 
 export const revalidate = 300
 
@@ -16,7 +17,7 @@ export default async function PromotionsPage() {
       <h1 className="mb-2 text-3xl font-bold text-gray-900">Акції</h1>
       <p className="mb-8 text-base text-muted-foreground">
         {products.length > 0
-          ? `Знижки на ${products.length} товар${products.length === 1 ? '' : 'ів'} — вигідні ціни на улюбленців.`
+          ? `Знижки на ${products.length} ${ukPlural(products.length, ['товар', 'товари', 'товарів'])} — вигідні ціни для ваших улюбленців.`
           : 'Зараз акцій немає. Загляньте пізніше.'}
       </p>
 

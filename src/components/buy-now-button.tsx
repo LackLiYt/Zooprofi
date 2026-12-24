@@ -9,6 +9,8 @@ interface BuyNowButtonProps {
   slug: string
   name: string
   price: number
+  compareAtPrice?: number | null
+  sku?: string
   image: string | null
   stockQty: number
 }
@@ -18,6 +20,8 @@ export function BuyNowButton({
   slug,
   name,
   price,
+  compareAtPrice,
+  sku,
   image,
   stockQty,
 }: BuyNowButtonProps) {
@@ -25,7 +29,11 @@ export function BuyNowButton({
   const router = useRouter()
 
   if (stockQty <= 0) {
-    return <Button disabled>Купити зараз</Button>
+    return (
+      <Button size="lg" variant="outline" disabled>
+        Купити зараз
+      </Button>
+    )
   }
 
   return (
@@ -33,7 +41,17 @@ export function BuyNowButton({
       size="lg"
       variant="outline"
       onClick={() => {
-        addItem({ productId, slug, name, price, image, qty: 1, maxQty: stockQty })
+        addItem({
+          productId,
+          slug,
+          name,
+          price,
+          compareAtPrice: compareAtPrice ?? null,
+          sku,
+          image,
+          qty: 1,
+          maxQty: stockQty,
+        })
         router.push('/checkout')
       }}
     >

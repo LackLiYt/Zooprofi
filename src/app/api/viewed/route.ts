@@ -2,9 +2,15 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
 export async function POST(request: Request) {
-  const { productId } = await request.json()
+  let body: { productId?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return new NextResponse(null, { status: 400 })
+  }
 
-  if (typeof productId !== 'number') {
+  const productId = Number(body?.productId)
+  if (!Number.isInteger(productId) || productId <= 0) {
     return new NextResponse(null, { status: 400 })
   }
 
@@ -17,16 +23,18 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 204 })
   }
 
-  await supabase
-    .from('product_views')
-    .upsert(
-      {
-        user_id: user.id,
-        product_id: productId,
-        viewed_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,product_id' }
-    )
+  const { error } = await supabase.from('product_views').upsert(
+    {
+      user_id: user.id,
+      product_id: productId,
+      viewed_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,product_id' }
+  )
+
+  if (error) {
+    console.error('product_views upsert error:', error.message)
+  }
 
   return new NextResponse(null, { status: 204 })
 }

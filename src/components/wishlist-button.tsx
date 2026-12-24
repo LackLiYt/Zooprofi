@@ -11,6 +11,7 @@ export function WishlistButton({ productId }: { productId: number }) {
   return (
     <button
       type="button"
+      aria-pressed={active}
       aria-label={active ? 'Прибрати з обраного' : 'Додати в обране'}
       title={active ? 'Прибрати з обраного' : 'Додати в обране'}
       onClick={(e) => {
@@ -18,13 +19,15 @@ export function WishlistButton({ productId }: { productId: number }) {
         e.stopPropagation()
         toggle(productId)
       }}
-      className="group absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm transition-colors hover:bg-white"
+      className="group/wish flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm transition-colors hover:bg-white"
     >
       <Heart
         size={16}
         className={cn(
-          'transition-all duration-150 group-hover:scale-110 group-hover:text-pink-400',
-          active ? 'fill-red-500 text-red-500' : 'text-gray-500'
+          'transition-all duration-150 group-hover/wish:scale-110',
+          active
+            ? 'fill-red-500 text-red-500'
+            : 'text-gray-500 group-hover/wish:text-pink-500'
         )}
       />
     </button>

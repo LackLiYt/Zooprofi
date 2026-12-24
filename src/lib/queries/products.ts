@@ -1,5 +1,20 @@
 import { createPublicClient } from '@/lib/supabase/server'
 
+/**
+ * Strips PostgREST logic-tree syntax characters (`,`, `(`, `)`, `*`, `\`) and
+ * escapes SQL LIKE wildcards (`%`, `_`) so arbitrary search queries cannot inject
+ * filter predicates or crash PostgREST's `.or()` parser.
+ */
+export function sanitizePostgrestSearch(raw: string): string {
+  return raw
+    .trim()
+    .slice(0, 120)
+    .replace(/[,()*\\]/g, ' ')
+    .replace(/[%_]/g, (ch) => `\\${ch}`)
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export async function getActiveProducts(options?: {
   categorySlug?: string
   brandSlug?: string
@@ -10,20 +25,26 @@ export async function getActiveProducts(options?: {
   page?: number
 }) {
   const supabase = createPublicClient()
-  const limit = options?.limit ?? 20
-  const page = options?.page ?? 1
+  const limit = Math.max(1, Math.min(200, Math.trunc(options?.limit ?? 20)))
+  const page = Math.max(1, Math.min(10000, Math.trunc(options?.page ?? 1)))
 
-  const categoryJoin = (options?.categorySlug || options?.petType) ? 'categories!inner' : 'categories'
+  const categoryJoin =
+    options?.categorySlug || options?.petType ? 'categories!inner' : 'categories'
   const brandJoin = options?.brandSlug ? 'brands!inner' : 'brands'
+
   let query = supabase
     .from('products')
-    .select(`
+    .select(
+      `
       id, sku, name, slug, price, compare_at_price, currency,
       stock_qty, images, attributes, created_at,
       category:${categoryJoin}(id, name, slug, pet_type),
       brand:${brandJoin}(id, name, slug)
-    `, { count: 'exact' })
+    `,
+      { count: 'exact' }
+    )
     .eq('is_active', true)
+    .order('is_in_stock', { ascending: false })
     .order('created_at', { ascending: false })
 
   if (options?.categorySlug) {
@@ -39,29 +60,27 @@ export async function getActiveProducts(options?: {
   }
 
   if (options?.search) {
-    query = query.or(
-      `name.ilike.%${options.search}%,description.ilike.%${options.search}%`
-    )
+    const clean = sanitizePostgrestSearch(options.search)
+    if (clean.length > 0) {
+      query = query.or(`name.ilike.%${clean}%,description.ilike.%${clean}%,sku.ilike.%${clean}%`)
+    }
   }
 
   if (options?.onSale) {
-    query = query.not('compare_at_price', 'is', null).gt('compare_at_price', 0)
+    query = query.eq('is_on_sale', true)
   }
 
   const from = (page - 1) * limit
   const to = from + limit - 1
 
-  const { data, count } = await query
-    .range(from, to)
-    .returns<ProductRow[]>()
+  const { data, count, error } = await query.range(from, to).returns<ProductRow[]>()
 
-  const products = (data ?? []).map(p => ({ ...p, images: p.images ?? [] })).filter(
-    (p) =>
-      !options?.onSale ||
-      (p.compare_at_price != null && p.compare_at_price > p.price)
-  )
+  if (error) {
+    console.error('getActiveProducts error:', error.message)
+    return { products: [], count: 0 }
+  }
 
-  products.sort((a, b) => (a.stock_qty > 0 ? 0 : 1) - (b.stock_qty > 0 ? 0 : 1))
+  const products = (data ?? []).map((p) => ({ ...p, images: p.images ?? [] }))
 
   if (products.length > 0) {
     const ids = products.map((p) => p.id)
@@ -98,30 +117,21 @@ export async function getProductBySlug(slug: string) {
       stock_qty, attributes, images, is_active, source, updated_at,
       category:categories(id, name, slug, pet_type),
       brand:brands(id, name, slug, logo_url),
-      reviews:reviews(id, rating, comment, is_edited, created_at, author_name, user_id)
+      reviews:reviews(id, rating, comment, is_edited, created_at, author_name)
     `)
     .eq('slug', slug)
     .eq('is_active', true)
+    .order('created_at', { ascending: false, referencedTable: 'reviews' })
     .single()
 
   if (!data) return null
 
-  const product = data as unknown as ProductDetailRow
-
-  if (product.reviews.length > 0) {
-    const userIds = product.reviews.map((r) => r.user_id)
-    const { data: profiles } = await supabase
-      .from('profiles')
-      .select('id, full_name')
-      .in('id', userIds)
-
-    const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name]))
-    for (const r of product.reviews) {
-      r.user = { full_name: nameById.get(r.user_id) ?? null }
-    }
+  const raw = data as unknown as ProductDetailRow
+  return {
+    ...raw,
+    images: Array.isArray(raw.images) ? raw.images : [],
+    reviews: Array.isArray(raw.reviews) ? raw.reviews : [],
   }
-
-  return product
 }
 
 export async function getCategories(options?: { petType?: string }) {
@@ -155,13 +165,23 @@ export async function getBrands() {
 
 export async function getActiveProductSlugs(): Promise<string[]> {
   const supabase = createPublicClient()
+  const slugs: string[] = []
+  let from = 0
+  const pageSize = 1000
 
-  const { data } = await supabase
-    .from('products')
-    .select('slug')
-    .eq('is_active', true)
+  while (true) {
+    const { data } = await supabase
+      .from('products')
+      .select('slug')
+      .eq('is_active', true)
+      .range(from, from + pageSize - 1)
+    if (!data || data.length === 0) break
+    for (const row of data) slugs.push(row.slug)
+    if (data.length < pageSize) break
+    from += pageSize
+  }
 
-  return (data ?? []).map((p) => p.slug)
+  return slugs
 }
 
 export async function getActiveCategorySlugs(): Promise<string[]> {
@@ -175,7 +195,7 @@ export async function getActiveCategorySlugs(): Promise<string[]> {
   return (data ?? []).map((c) => c.slug)
 }
 
-interface ProductRow {
+export interface ProductRow {
   id: number
   sku: string
   name: string
@@ -185,27 +205,27 @@ interface ProductRow {
   currency: string
   stock_qty: number
   images: string[]
-  attributes: Record<string, string> | null
+  attributes: Record<string, unknown> | null
   created_at: string
   category: { id: number; name: string; slug: string; pet_type: string | null } | null
   brand: { id: number; name: string; slug: string } | null
   avg_rating: number | null
 }
 
-interface ProductDetailRow extends Omit<ProductRow, 'category' | 'brand'> {
+export interface ProductPublicReview {
+  id: number
+  rating: number
+  comment: string | null
+  is_edited: boolean
+  created_at: string
+  author_name: string | null
+}
+
+export interface ProductDetailRow extends Omit<ProductRow, 'category' | 'brand'> {
   description: string | null
   source: string
   updated_at: string
   category: { id: number; name: string; slug: string; pet_type: string | null } | null
   brand: { id: number; name: string; slug: string; logo_url: string | null } | null
-  reviews: {
-    id: number
-    rating: number
-    comment: string | null
-    is_edited: boolean
-    created_at: string
-    author_name: string | null
-    user_id?: string
-    user: { full_name: string | null }
-  }[]
+  reviews: ProductPublicReview[]
 }
