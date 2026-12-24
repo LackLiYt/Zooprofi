@@ -288,7 +288,7 @@ test('handles /orders, customer cancel ownership check, and /notifications toggl
     full_name: 'Оксана',
     phone: '+380501112233',
     telegram_notifications_enabled: true,
-    telegram_promo_opt_in: false,
+    telegram_promo_opt_in: true,
     telegram_staff_alerts: false,
   })
   mock.profiles.set(1002, {
@@ -349,7 +349,7 @@ test('handles /orders, customer cancel ownership check, and /notifications toggl
   assert.equal(cancelRes.reason, 'order_cancelled_by_customer')
   assert.equal(mock.orders.get(orderId)?.status, 'cancelled')
 
-  // Notification toggle
+  // Notification toggle (enabled by default -> opt out)
   const toggleRes = await handleTelegramUpdate(
     {
       update_id: 203,
@@ -363,7 +363,7 @@ test('handles /orders, customer cancel ownership check, and /notifications toggl
     mock.deps
   )
   assert.equal(toggleRes.reason, 'notif_toggled')
-  assert.equal(mock.profiles.get(1001)?.telegram_promo_opt_in, true)
+  assert.equal(mock.profiles.get(1001)?.telegram_promo_opt_in, false)
 })
 
 test('blocks non-staff from admin inline status buttons and allows staff', async () => {

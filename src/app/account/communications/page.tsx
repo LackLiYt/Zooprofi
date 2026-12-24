@@ -45,7 +45,7 @@ export default async function AccountCommunicationsPage() {
               telegramUsername={profile.telegram_username ?? null}
               isStaff={['admin', 'manager'].includes(profile.role)}
               initialOrderAlerts={Boolean(profile.telegram_notifications_enabled ?? true)}
-              initialPromoOptIn={Boolean(profile.telegram_promo_opt_in ?? false)}
+              initialPromoOptIn={Boolean(profile.telegram_promo_opt_in ?? true)}
               initialStaffAlerts={Boolean(profile.telegram_staff_alerts ?? false)}
             />
           </CardContent>

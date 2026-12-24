@@ -35,6 +35,9 @@
   - Юніт-тести `npm run test:notifications`, `npm run test:sms` та розширені тести `npm run test:telegram`.
   - Додано шаблон змінних середовища `.env.example` (без секретів).
 
+### Changed
+- Змінено значення за замовчуванням для Telegram-сповіщень про акції (`public.profiles.telegram_promo_opt_in`) на `true` (`supabase/migrations/20261224000007_promo_notifications_default_on.sql`, backfill наявних профілів та fallback у `/account/communications`); користувачі можуть будь-коли вимкнути підписку.
+
 ### Fixed
 - Усунуто 6 знахідок фінального аудиту (`supabase/migrations/20261224000006_audit_hardening.sql`):
   - `set_order_status_with_audit()` тепер перевіряє `p_expected_status` під `FOR UPDATE` (закрито TOCTOU-гонку у `cancelOrderAsUser`) та пише в `admin_audit_log` лише для верифікованих `admin`/`manager`.
