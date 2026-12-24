@@ -1,108 +1,132 @@
 import Link from 'next/link'
-import { getCurrentProfile } from '@/lib/queries/profile'
-import { getCurrentPets } from '@/lib/queries/pets'
+import { HelpCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { getCurrentProfile, getLastDelivery } from '@/lib/queries/profile'
+import { getCurrentPets } from '@/lib/queries/pets'
+import { formatPhoneDisplay } from '@/lib/telegram/phone'
+import { userRoleLabels } from '@/lib/user-role-labels'
 import { PersonalData } from '@/components/personal-data'
 import { Contacts } from '@/components/contacts'
-import { OrdersSummary } from '@/components/orders-summary'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ProgressBar } from '@/components/ui/progress-bar'
-import { Button } from '@/components/ui/button'
-import { userRoleLabels } from '@/lib/user-role-labels'
-import { PetsManager } from '@/components/pets-manager'
-
-import { getCurrentOrders } from '@/lib/queries/orders'
 
 export default async function AccountOverviewPage() {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const [{ data: { user } }, profile, pets] = await Promise.all([
+    supabase.auth.getUser(),
+    getCurrentProfile(),
+    getCurrentPets(),
+  ])
 
-  const profile = await getCurrentProfile()
-  const pets = await getCurrentPets()
-  const orders = await getCurrentOrders(3)
   if (!user || !profile) return null
 
+  const lastDelivery = await getLastDelivery(profile.id)
   const isStaff = profile.role === 'manager' || profile.role === 'admin'
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Огляд</h1>
+    <div className="flex min-h-full flex-col">
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          Персональні дані
+        </h1>
         {isStaff && (
-          <Badge variant="outline">{userRoleLabels[profile.role] ?? profile.role}</Badge>
+          <Link href="/admin">
+            <Badge
+              variant="outline"
+              className="border-brand/50 bg-brand-light/30 text-foreground hover:bg-brand-light/60"
+            >
+              {userRoleLabels[profile.role] ?? profile.role} · Адмінка
+            </Badge>
+          </Link>
         )}
       </div>
 
-      <ProgressBar progress={profile.progress ?? 50} label="Novice" />
+      <div className="space-y-8">
+        <PersonalData profile={profile} pets={pets ?? []} />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Персональні дані</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <PersonalData profile={profile} />
-        </CardContent>
-      </Card>
+        <Contacts
+          userId={profile.id}
+          email={user.email ?? ''}
+          phone={profile.phone}
+          phoneVerifiedAt={profile.phone_verified_at}
+          phoneVerifiedVia={profile.phone_verified_via}
+          telegramUsername={profile.telegram_username}
+          hasTelegram={Boolean(profile.telegram_user_id)}
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Контакти</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Contacts
-            userId={profile.id}
-            email={user.email ?? ''}
-            phone={profile.phone}
-            phoneVerifiedAt={profile.phone_verified_at}
-            phoneVerifiedVia={profile.phone_verified_via}
-            telegramUsername={profile.telegram_username}
-            hasTelegram={Boolean(profile.telegram_user_id)}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">Останні замовлення</CardTitle>
-            <Button variant="link" size="sm" nativeButton={false} render={<Link href="/account/orders" />}>
-              Всі замовлення
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <OrdersSummary
-            orders={orders}
-            emptyText="Замовлень ще немає"
-          />
-        </CardContent>
-      </Card>
-
-      <div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Бейди</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {pets && pets.length > 0 ? (
-              <div className="grid grid-cols-2 gap-2">
-                {pets.map((pet: { id: string; species: string }) => (
-                  <Badge key={pet.id} variant="outline">
-                    {({ cat: 'кіт', dog: 'собака' } as Record<string, string>)[pet.species] ?? 'піт'}
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Додайте улюбленця, щоб отримати бейд</p>
+        <section aria-labelledby="last-delivery-heading">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <h2 id="last-delivery-heading" className="text-base font-semibold text-foreground">
+              Остання доставка
+            </h2>
+            {lastDelivery && (
+              <Link
+                href={`/orders/${lastDelivery.orderId}`}
+                className="text-xs font-medium text-brand-dark underline underline-offset-2 transition-opacity hover:opacity-75"
+              >
+                Деталі замовлення #{lastDelivery.orderId.slice(0, 8)}
+              </Link>
             )}
-          </CardContent>
-        </Card>
+          </div>
+
+          {lastDelivery ? (
+            <dl className="space-y-3 text-sm">
+              <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-6">
+                <dt className="text-muted-foreground sm:w-44 sm:shrink-0">Дата замовлення</dt>
+                <dd className="font-medium text-foreground">
+                  {new Date(lastDelivery.createdAt).toLocaleDateString('uk-UA')}
+                </dd>
+              </div>
+              {lastDelivery.recipientName && (
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-6">
+                  <dt className="text-muted-foreground sm:w-44 sm:shrink-0">ПІБ отримувача</dt>
+                  <dd className="font-medium text-foreground">{lastDelivery.recipientName}</dd>
+                </div>
+              )}
+              {lastDelivery.phone && (
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-6">
+                  <dt className="text-muted-foreground sm:w-44 sm:shrink-0">Тел. отримувача</dt>
+                  <dd className="font-medium text-foreground">
+                    {formatPhoneDisplay(lastDelivery.phone)}
+                  </dd>
+                </div>
+              )}
+              {lastDelivery.addressLine && (
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-6">
+                  <dt className="text-muted-foreground sm:w-44 sm:shrink-0">Адреса доставки</dt>
+                  <dd className="font-medium text-foreground">{lastDelivery.addressLine}</dd>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Ви ще не оформлювали доставку.{' '}
+              <Link
+                href="/search"
+                className="font-medium text-brand-dark underline underline-offset-2 transition-opacity hover:opacity-75"
+              >
+                Перейти до каталогу
+              </Link>
+            </p>
+          )}
+        </section>
       </div>
 
-      <PetsManager initialPets={pets} userId={profile.id} />
+      {/* Bottom hint bar matching reference layout, styled in Zooprofi brand colors */}
+      <div className="mt-10 flex items-center justify-between gap-4 border-t pt-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-6">
+          <p className="text-sm font-semibold text-foreground sm:w-24 sm:shrink-0">Підказка</p>
+          <p className="text-sm text-muted-foreground">
+            На сторінці зберігаються ваші персональні дані. Ми нікому їх не передаємо і використовуємо,
+            щоб зробити ваші подальші покупки та доставку зручнішими.
+          </p>
+        </div>
+        <div
+          aria-hidden="true"
+          className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-text-on-brand sm:flex"
+        >
+          <HelpCircle size={20} />
+        </div>
+      </div>
     </div>
   )
 }
