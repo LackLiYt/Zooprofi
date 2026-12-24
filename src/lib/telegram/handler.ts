@@ -482,7 +482,25 @@ async function handleCallbackQuery(
   const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
 
   const answer = (text?: string, showAlert = false) =>
-    deps.api.answerCallbackQuery?.(cq.id, text, showAlert) ?? Promise.resolve()
+    deps.api.answerCallbackQuery?.(cq.id, text, showAlert).catch((err) => {
+      console.error('telegram answerCallbackQuery error:', err)
+    }) ?? Promise.resolve()
+
+  const safeEdit = async (
+    targetChatId: number,
+    targetMessageId: number,
+    text: string,
+    options?: Parameters<NonNullable<TelegramApiClient['editMessageText']>>[3]
+  ) => {
+    try {
+      await deps.api.editMessageText?.(targetChatId, targetMessageId, text, options)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!msg.toLowerCase().includes('message is not modified')) {
+        console.error('telegram editMessageText error:', msg)
+      }
+    }
+  }
 
   if (!chatId || !messageId) {
     await answer()
@@ -506,7 +524,7 @@ async function handleCallbackQuery(
       return { handled: true, reason: 'notif_error' }
     }
     const rendered = buildNotificationsMessage(updated)
-    await deps.api.editMessageText?.(chatId, messageId, rendered.text, {
+    await safeEdit(chatId, messageId, rendered.text, {
       parseMode: 'HTML',
       replyMarkup: rendered.replyMarkup,
     })
@@ -525,7 +543,7 @@ async function handleCallbackQuery(
       return { handled: true, reason: 'order_forbidden' }
     }
 
-    await deps.api.editMessageText?.(chatId, messageId, formatCustomerOrderDetail(order), {
+    await safeEdit(chatId, messageId, formatCustomerOrderDetail(order), {
       parseMode: 'HTML',
       replyMarkup: buildOrderCustomerKeyboard(order.id, siteUrl, order.status === 'pending'),
     })
@@ -548,7 +566,7 @@ async function handleCallbackQuery(
       return { handled: true, reason: 'order_cancel_disallowed' }
     }
 
-    await deps.api.editMessageText?.(
+    await safeEdit(
       chatId,
       messageId,
       `❓ <b>Скасувати замовлення #${escapeHtml(shortOrderId(order.id))}?</b>\nЦю дію неможливо буде повернути.`,
@@ -582,7 +600,7 @@ async function handleCallbackQuery(
       await answer(res?.error ?? 'Не вдалося скасувати замовлення.', true)
       return { handled: true, reason: 'order_cancel_failed' }
     }
-    await deps.api.editMessageText?.(chatId, messageId, formatCustomerOrderDetail(res.order), {
+    await safeEdit(chatId, messageId, formatCustomerOrderDetail(res.order), {
       parseMode: 'HTML',
       replyMarkup: buildOrderCustomerKeyboard(res.order.id, siteUrl, false),
     })
@@ -622,7 +640,7 @@ async function handleCallbackQuery(
       `✏️ Статус змінено на <b>${escapeHtml(statusLabel)}</b> (${actorName} · Telegram)`,
     ].join('\n')
 
-    await deps.api.editMessageText?.(chatId, messageId, updatedText, {
+    await safeEdit(chatId, messageId, updatedText, {
       parseMode: 'HTML',
       replyMarkup: buildAdminOrderKeyboard(res.order.id, siteUrl, res.order.status),
     })

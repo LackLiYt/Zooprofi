@@ -56,8 +56,15 @@ async function main() {
       const updates = await telegramGetUpdates({ botToken, offset, timeout: 25 })
       for (const update of updates) {
         offset = update.update_id + 1
-        const res = await handleTelegramUpdate(update, deps)
-        console.log(`[tg] update=${update.update_id} handled=${res.handled} reason=${res.reason ?? '-'}`)
+        try {
+          const res = await handleTelegramUpdate(update, deps)
+          console.log(`[tg] update=${update.update_id} handled=${res.handled} reason=${res.reason ?? '-'}`)
+        } catch (updateErr) {
+          console.error(
+            `[tg] update=${update.update_id} error:`,
+            updateErr instanceof Error ? updateErr.message : updateErr
+          )
+        }
       }
     } catch (err) {
       console.error('[tg] poll error:', err instanceof Error ? err.message : err)

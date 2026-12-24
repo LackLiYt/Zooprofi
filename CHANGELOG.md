@@ -36,6 +36,7 @@
   - Додано шаблон змінних середовища `.env.example` (без секретів).
 
 ### Fixed
+- Захищено `editMessageText()` у `handleCallbackQuery()` та гарантовано виклик `answerCallbackQuery()` навіть при помилках редагування (`message is not modified` тощо), щоб анімація натиснутої кнопки в Telegram ніколи не зависала; додано per-update `try/catch` у `scripts/telegram-poll.ts`.
 - Прибрано непублічні URL-кнопки (`localhost`, `127.0.0.1`, `*.local`) із Telegram `inline_keyboard` через `isPublicTelegramButtonUrl()` / `optionalUrlButton()`, щоб локальна розробка не отримувала `Bad Request: inline keyboard button URL ... is invalid`.
 - Прибрано невикористаний `useRouter` warning у `src/app/login/page.tsx`.
 - Підсилено `isSyntheticEmail()` для одночасної підтримки синтетичних Telegram і SMS email-адрес.

@@ -427,3 +427,46 @@ test('blocks non-staff from admin inline status buttons and allows staff', async
   assert.equal(mock.getStaffStatusChanges(), 1)
   assert.equal(mock.orders.get(orderId)?.status, 'confirmed')
 })
+
+test('still calls answerCallbackQuery when editMessageText fails', async () => {
+  const mock = createMockDeps()
+  const orderId = '99999999-8888-7777-6666-555555555555'
+  mock.orders.set(orderId, {
+    id: orderId,
+    user_id: 'user-a',
+    status: 'pending',
+    total: 350,
+    currency: 'UAH',
+    created_at: new Date().toISOString(),
+  })
+  mock.profiles.set(3001, {
+    id: 'adm-1',
+    role: 'admin',
+    full_name: 'Адмін',
+    phone: null,
+    telegram_notifications_enabled: true,
+    telegram_promo_opt_in: false,
+    telegram_staff_alerts: true,
+  })
+  mock.deps.api.editMessageText = async () => {
+    throw new Error('Bad Request: message is not modified')
+  }
+
+  const res = await handleTelegramUpdate(
+    {
+      update_id: 400,
+      callback_query: {
+        id: 'cq-fail-edit',
+        from: { id: 3001 },
+        message: { message_id: 20, chat: { id: 3001 } },
+        data: `adm:st:${orderId}:processing`,
+      },
+    },
+    mock.deps
+  )
+
+  assert.equal(res.reason, 'admin_status_updated')
+  assert.equal(mock.orders.get(orderId)?.status, 'processing')
+  assert.equal(mock.callbackAnswers.length, 1)
+  assert.equal(mock.callbackAnswers[0]?.id, 'cq-fail-edit')
+})
