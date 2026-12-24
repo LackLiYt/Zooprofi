@@ -33,13 +33,13 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <article
-      className={`group relative rounded-lg border bg-card p-3 transition-shadow hover:shadow-md ${outOfStock ? 'opacity-70' : ''}`}
+      className={`group relative flex h-full w-full flex-col rounded-lg border bg-card p-3 transition-shadow hover:shadow-md ${outOfStock ? 'opacity-70' : ''}`}
     >
       <div className="absolute right-5 top-5 z-10">
         <WishlistButton productId={product.id} />
       </div>
 
-      <Link href={`/products/${product.slug}`} className="block">
+      <Link href={`/products/${product.slug}`} className="flex flex-1 flex-col">
         <div
           className={`relative mb-2 aspect-square overflow-hidden rounded-md bg-muted ${outOfStock ? 'grayscale' : ''}`}
         >
@@ -88,7 +88,7 @@ export function ProductCard({ product }: ProductCardProps) {
           {product.name}
         </h3>
 
-        <div className="flex items-center gap-2">
+        <div className="mt-auto flex items-center gap-2">
           <span className="text-lg font-bold text-gray-900">
             {formatPrice(product.price, product.currency)}
           </span>

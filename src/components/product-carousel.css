@@ -12,7 +12,7 @@
 .bestsellers-track::-webkit-scrollbar{display:none}
 .bestsellers-track:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:8px}
 .bestsellers-slide{display:flex;min-width:0;scroll-snap-align:start}
-.bestsellers-slide>a{display:flex;flex-direction:column;width:100%;min-width:0}
+.bestsellers-slide>*{display:flex;flex-direction:column;width:100%;min-width:0}
 @media(min-width:640px){.bestsellers-track{--slide-count:3}}
 @media(min-width:1024px){.bestsellers-track{--slide-count:4}}
 @media(prefers-reduced-motion:reduce){.bestsellers-track{scroll-behavior:auto}}
