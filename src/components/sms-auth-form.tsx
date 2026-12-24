@@ -5,6 +5,7 @@ import { MessageSquare, ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 export interface SmsCompletePayload {
   phone: string
@@ -31,7 +32,9 @@ export function SmsAuthForm({
   onCancel,
   compact = false,
 }: SmsAuthFormProps) {
+  const safeRedirect = sanitizeRedirectPath(redirectTo, '/')
   const [step, setStep] = useState<'phone' | 'code'>('phone')
+  const [sentPurpose, setSentPurpose] = useState(purpose)
   const [phone, setPhone] = useState(initialPhone)
   const [normalizedPhone, setNormalizedPhone] = useState('')
   const [code, setCode] = useState('')
@@ -74,6 +77,7 @@ export function SmsAuthForm({
         return
       }
 
+      setSentPurpose(purpose)
       setNormalizedPhone(json.phone ?? targetPhone)
       setCooldown(json.cooldownSec ?? 60)
       if (json.devCode) setDevCode(json.devCode)
@@ -102,8 +106,8 @@ export function SmsAuthForm({
         body: JSON.stringify({
           phone: normalizedPhone || phone,
           code,
-          purpose,
-          next: redirectTo,
+          purpose: sentPurpose,
+          next: safeRedirect,
         }),
       })
       const json = (await res.json()) as {
@@ -126,14 +130,14 @@ export function SmsAuthForm({
           phone: json.phone ?? normalizedPhone ?? phone,
           phoneVerifiedAt: json.phoneVerifiedAt,
           phoneVerifiedVia: json.phoneVerifiedVia ?? 'sms',
-          redirectTo: json.redirectTo ?? redirectTo,
+          redirectTo: sanitizeRedirectPath(json.redirectTo, safeRedirect),
           created: json.created,
         })
         return
       }
 
       // Full reload guarantees fresh SSR session cookies reach server components
-      window.location.href = json.redirectTo ?? redirectTo
+      window.location.href = sanitizeRedirectPath(json.redirectTo, safeRedirect)
     } catch {
       setError('Помилка мережі. Спробуйте ще раз.')
     } finally {

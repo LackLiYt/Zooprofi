@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getClientIp } from '@/lib/rate-limit'
 import { normalizePhoneE164 } from '@/lib/telegram/phone'
 import {
   buildSmsOtpMessage,
@@ -14,10 +15,6 @@ import {
   SMS_RESEND_COOLDOWN_SEC,
 } from '@/lib/sms/otp'
 import { getSmsProvider } from '@/lib/sms/providers'
-
-function clientIp(req: Request): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
-}
 
 export async function POST(request: Request) {
   let body: { phone?: string; purpose?: string }
@@ -55,29 +52,10 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient()
-
-  // Avoid spending SMS credits when an authenticated user tries to verify a phone owned by another account
-  if (purpose === 'verify_phone' && userId) {
-    const { data: conflict } = await admin
-      .from('profiles')
-      .select('id')
-      .eq('phone', phone)
-      .not('phone_verified_at', 'is', null)
-      .neq('id', userId)
-      .maybeSingle()
-
-    if (conflict) {
-      return NextResponse.json(
-        { error: 'Цей номер телефону вже підтверджено в іншому акаунті Zooprofi.' },
-        { status: 409 }
-      )
-    }
-  }
-
-  const ipHash = hashClientIp(clientIp(request))
+  const ipHash = hashClientIp(getClientIp(request))
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
 
-  // 1. Cooldown check (60s since last code for this phone)
+  // 1. Cooldown check (60s since last code for this phone) — BEFORE conflict check to prevent enumeration
   const { data: latest } = await admin
     .from('sms_otp_codes')
     .select('created_at')
@@ -127,7 +105,25 @@ export async function POST(request: Request) {
     )
   }
 
-  // 3. Generate hashed OTP and send via configured provider
+  // 3. Avoid spending SMS credits when an authenticated user tries to verify a phone owned by another account
+  if (purpose === 'verify_phone' && userId) {
+    const { data: conflict } = await admin
+      .from('profiles')
+      .select('id')
+      .eq('phone', phone)
+      .not('phone_verified_at', 'is', null)
+      .neq('id', userId)
+      .maybeSingle()
+
+    if (conflict) {
+      return NextResponse.json(
+        { error: 'Цей номер телефону вже підтверджено в іншому акаунті Zooprofi.' },
+        { status: 409 }
+      )
+    }
+  }
+
+  // 4. Generate hashed OTP and send via configured provider
   let provider
   try {
     provider = getSmsProvider()
@@ -181,7 +177,6 @@ export async function POST(request: Request) {
     )
   }
 
-  // Never leak OTP outside non-production mock driver
   const exposeDevCode = provider.name === 'mock' && process.env.NODE_ENV !== 'production'
   return NextResponse.json({
     ok: true,

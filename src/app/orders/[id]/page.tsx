@@ -2,7 +2,9 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
-import { formatPrice } from '@/lib/format'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { timingSafeEqualString } from '@/lib/telegram/tokens'
+import { formatKyivDate, formatKyivDateTime, formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,63 +19,110 @@ interface Props {
 export default async function OrderPage({ params }: Props) {
   const { id } = await params
   const supabase = await createClient()
+  const admin = createAdminClient()
   const cookieStore = await cookies()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
 
-  const { data: order } = await supabase
+  const { data: order } = await admin
     .from('orders')
     .select(`
-      id, status, total, currency, shipping_address, payment_provider,
+      id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
       payment_status, created_at, notes, user_id, guest_token,
-      items:order_items(id, product_name, product_sku, qty, unit_price)
+      items:order_items(id, product_id, product_name, product_sku, qty, unit_price)
     `)
     .eq('id', id)
-    .single()
+    .maybeSingle()
 
-  const guestToken = cookieStore.get(`zooprofi_order_${id}`)?.value
+  const guestToken = cookieStore.get(`zooprofi_order_${id}`)?.value ?? ''
 
-  const allowed =
+  const isOwner = Boolean(user && order && order.user_id === user.id)
+  const hasValidGuestCookie = Boolean(
     order &&
-    ((user && order.user_id === user.id) ||
-      (!user && order.user_id === null && order.guest_token !== null && order.guest_token === guestToken))
+      order.user_id === null &&
+      order.guest_token &&
+      guestToken &&
+      timingSafeEqualString(order.guest_token, guestToken)
+  )
 
-  if (!order || !allowed) notFound()
+  if (!order || (!isOwner && !hasValidGuestCookie)) notFound()
 
-  const items = order.items as
-    | { id: number; product_name: string; product_sku: string; qty: number; unit_price: number }[]
-    | undefined
+  const items = (order.items ?? []) as Array<{
+    id: number
+    product_id: number | null
+    product_name: string
+    product_sku: string
+    qty: number
+    unit_price: number
+  }>
 
-  const skus = Array.from(new Set((items ?? []).map((i) => i.product_sku)))
-  const productsBySku = new Map<
-    string,
-    { id: number; slug: string; name: string; price: number; images: string[]; stock_qty: number; is_active: boolean; sku: string }
-  >()
-  if (skus.length > 0) {
-    const { data: products } = await supabase
-      .from('products')
-      .select('id, slug, name, price, images, stock_qty, is_active, sku')
-      .in('sku', skus)
-    for (const p of products ?? []) productsBySku.set(p.sku, p)
+  const productIds = Array.from(
+    new Set(items.map((i) => i.product_id).filter((pid): pid is number => typeof pid === 'number'))
+  )
+  const skus = Array.from(new Set(items.map((i) => i.product_sku).filter(Boolean)))
+
+  type ProductLookup = {
+    id: number
+    slug: string
+    name: string
+    price: number
+    compare_at_price: number | null
+    images: string[] | null
+    stock_qty: number
+    is_active: boolean
+    sku: string
   }
 
-  const repeatItems = (items ?? []).flatMap((i) => {
-    const p = productsBySku.get(i.product_sku)
+  const productsById = new Map<number, ProductLookup>()
+  const productsBySku = new Map<string, ProductLookup>()
+
+  if (productIds.length > 0) {
+    const { data: byIdRows } = await admin
+      .from('products')
+      .select('id, slug, name, price, compare_at_price, images, stock_qty, is_active, sku')
+      .in('id', productIds)
+    for (const p of (byIdRows ?? []) as ProductLookup[]) {
+      productsById.set(p.id, p)
+      productsBySku.set(p.sku, p)
+    }
+  }
+  if (skus.length > 0) {
+    const missingSkus = skus.filter((s) => !productsBySku.has(s))
+    if (missingSkus.length > 0) {
+      const { data: bySkuRows } = await admin
+        .from('products')
+        .select('id, slug, name, price, compare_at_price, images, stock_qty, is_active, sku')
+        .in('sku', missingSkus)
+      for (const p of (bySkuRows ?? []) as ProductLookup[]) {
+        productsById.set(p.id, p)
+        productsBySku.set(p.sku, p)
+      }
+    }
+  }
+
+  const repeatItems = items.flatMap((i) => {
+    const p =
+      (i.product_id != null ? productsById.get(i.product_id) : undefined) ??
+      productsBySku.get(i.product_sku)
     if (!p || !p.is_active || p.stock_qty <= 0) return []
     return [
       {
         productId: p.id,
         slug: p.slug,
         name: p.name,
-        price: p.price,
-        image: p.images?.[0] ?? null,
-        qty: i.qty,
+        price: Number(p.price),
+        compareAtPrice: p.compare_at_price != null ? Number(p.compare_at_price) : null,
+        sku: p.sku,
+        image: Array.isArray(p.images) ? (p.images[0] ?? null) : null,
+        qty: Math.max(1, Math.min(i.qty, p.stock_qty)),
         maxQty: p.stock_qty,
       },
     ]
   })
 
-  const { data: history } = user && order.user_id === user.id
+  const { data: history } = isOwner
     ? await supabase
         .from('order_status_history')
         .select('id, old_status, new_status, source, note, created_at')
@@ -81,20 +130,19 @@ export default async function OrderPage({ params }: Props) {
         .order('created_at', { ascending: false })
     : { data: [] }
 
-  const isGuest = !user || order.user_id === null
-  const address = order.shipping_address as
-    | Record<string, string>
-    | null
-    | undefined
+  const isGuestOrder = order.user_id === null
+  const address = order.shipping_address as Record<string, string> | null | undefined
+  const discountAmount = Number(order.discount_amount ?? 0)
+  const subtotal = Number(order.subtotal ?? order.total)
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="mb-2 text-2xl font-bold">Замовлення #{order.id.slice(0, 8)}</h1>
       <p className="mb-8 text-sm text-muted-foreground">
-        Створено: {new Date(order.created_at).toLocaleDateString('uk-UA')}
+        Створено: {formatKyivDate(order.created_at)}
       </p>
 
-      {isGuest && (
+      {isGuestOrder && !user && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="text-base">Збережіть дані для швидшого замовлення</CardTitle>
@@ -105,18 +153,23 @@ export default async function OrderPage({ params }: Props) {
               Наступного разу оформлення займе менше хвилини.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link href={`/login?tab=signup&email=${encodeURIComponent(address?.email ?? '')}`}>
-                <Button>Створити акаунт</Button>
-              </Link>
-              <Link href="/search">
-                <Button variant="outline">До каталогу</Button>
-              </Link>
+              <Button
+                nativeButton={false}
+                render={
+                  <Link href={`/login?tab=signup&email=${encodeURIComponent(address?.email ?? '')}`} />
+                }
+              >
+                Створити акаунт
+              </Button>
+              <Button variant="outline" nativeButton={false} render={<Link href="/search" />}>
+                До каталогу
+              </Button>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {!isGuest && order.status === 'pending' && (
+      {isOwner && order.status === 'pending' && (
         <OrderActions
           orderId={order.id}
           shippingAddress={address as Record<string, string> | null}
@@ -146,9 +199,16 @@ export default async function OrderPage({ params }: Props) {
         <div className="mb-6 rounded-lg border p-4">
           <h2 className="mb-2 font-semibold">Доставка</h2>
           <p className="text-sm text-muted-foreground">
-            {address.full_name}<br />
-            {address.phone}<br />
-            {address.email}<br />
+            {address.full_name}
+            <br />
+            {address.phone}
+            <br />
+            {address.email && (
+              <>
+                {address.email}
+                <br />
+              </>
+            )}
             {address.delivery_method === 'pickup' ? (
               <>Самовивіз: {address.store}</>
             ) : address.delivery_method === 'nova_poshta' ? (
@@ -163,25 +223,44 @@ export default async function OrderPage({ params }: Props) {
               </>
             )}
           </p>
+          {order.notes && (
+            <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+              Примітка: {order.notes}
+            </p>
+          )}
         </div>
       )}
 
       <div className="mb-6 rounded-lg border p-4">
         <h2 className="mb-4 font-semibold">Товари</h2>
         <div className="space-y-3">
-          {order.items.map((item) => (
+          {items.map((item) => (
             <div key={item.id} className="flex justify-between text-sm">
               <span>
-                {item.product_name} x{item.qty}
+                {item.product_name} × {item.qty}
               </span>
-              <span>{formatPrice(item.unit_price * item.qty)}</span>
+              <span>{formatPrice(Number(item.unit_price) * item.qty, order.currency)}</span>
             </div>
           ))}
         </div>
+
+        {discountAmount > 0 && (
+          <div className="mt-4 space-y-1 border-t pt-3 text-sm">
+            <div className="flex justify-between text-muted-foreground">
+              <span>Сума товарів:</span>
+              <span>{formatPrice(subtotal, order.currency)}</span>
+            </div>
+            <div className="flex justify-between text-brand-dark">
+              <span>Знижка за промокодом:</span>
+              <span className="font-medium">−{formatPrice(discountAmount, order.currency)}</span>
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 flex items-center justify-between border-t pt-3">
           <div className="text-lg font-bold">
             <span>Всього: </span>
-            <span>{formatPrice(order.total, order.currency)}</span>
+            <span>{formatPrice(Number(order.total), order.currency)}</span>
           </div>
           <RepeatOrderButton items={repeatItems} />
         </div>
@@ -198,12 +277,10 @@ export default async function OrderPage({ params }: Props) {
                     {entry.old_status ? `${statusLabels[entry.old_status] ?? entry.old_status} → ` : ''}
                     {statusLabels[entry.new_status] ?? entry.new_status}
                   </p>
-                  {entry.note && (
-                    <p className="text-xs text-muted-foreground">{entry.note}</p>
-                  )}
+                  {entry.note && <p className="text-xs text-muted-foreground">{entry.note}</p>}
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {new Date(entry.created_at).toLocaleString('uk-UA')}
+                  {formatKyivDateTime(entry.created_at)}
                 </span>
               </div>
             ))}

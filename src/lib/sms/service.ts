@@ -14,6 +14,24 @@ export interface SmsAccountConflict {
   error: string
 }
 
+async function findAuthUserByEmail(
+  admin: SupabaseClient,
+  email: string
+): Promise<{ id: string; email: string } | null> {
+  let page = 1
+  const perPage = 200
+  const target = email.toLowerCase()
+  while (page <= 20) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage })
+    if (error || !data?.users?.length) return null
+    const match = data.users.find((u) => u.email?.toLowerCase() === target)
+    if (match && match.email) return { id: match.id, email: match.email }
+    if (data.users.length < perPage) return null
+    page += 1
+  }
+  return null
+}
+
 export async function ensureSmsAccount(
   admin: SupabaseClient,
   verifiedPhone: string
@@ -39,7 +57,7 @@ export async function ensureSmsAccount(
     }
   }
 
-  // 2. Otherwise create a fresh account with synthetic non-deliverable email
+  // 2. Create fresh account with synthetic non-deliverable email (recover cleanly if email already exists)
   const email = buildSyntheticSmsEmail(verifiedPhone)
   const { data: created, error: createErr } = await admin.auth.admin.createUser({
     email,
@@ -53,6 +71,26 @@ export async function ensureSmsAccount(
 
   if (createErr || !created.user?.id) {
     if (createErr?.message?.toLowerCase().includes('already')) {
+      // Recover SMS user who edited their phone (clearing phone_verified_at) instead of locking them out
+      const existingAuth = await findAuthUserByEmail(admin, email)
+      if (existingAuth) {
+        const { error: relinkErr } = await admin
+          .from('profiles')
+          .update({
+            phone: verifiedPhone,
+            phone_verified_at: new Date().toISOString(),
+            phone_verified_via: 'sms',
+          })
+          .eq('id', existingAuth.id)
+        if (!relinkErr) {
+          return {
+            ok: true,
+            userId: existingAuth.id,
+            email: existingAuth.email,
+            created: false,
+          }
+        }
+      }
       return { ok: false, error: 'Акаунт із цим номером уже існує. Спробуйте ще раз.' }
     }
     return { ok: false, error: createErr?.message ?? 'Не вдалося створити акаунт' }
@@ -69,6 +107,8 @@ export async function ensureSmsAccount(
     .eq('id', userId)
 
   if (profileErr) {
+    // Clean up orphaned auth.users row so subsequent login attempts are not permanently blocked
+    await admin.auth.admin.deleteUser(userId).catch(() => {})
     return { ok: false, error: profileErr.message }
   }
 

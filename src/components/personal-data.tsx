@@ -61,6 +61,8 @@ export function PersonalData({
     setEditing(true)
   }
 
+  const todayIso = new Date().toISOString().slice(0, 10)
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     const cleanFirst = draft.first_name.trim()
@@ -70,6 +72,10 @@ export function PersonalData({
 
     if (!cleanFirst) {
       setError('Поле «Ім’я» обов’язкове.')
+      return
+    }
+    if (cleanBirth && cleanBirth > todayIso) {
+      setError('Дата народження не може бути в майбутньому.')
       return
     }
 
@@ -174,6 +180,7 @@ export function PersonalData({
               <Input
                 id="pd-birth-date"
                 type="date"
+                max={todayIso}
                 value={draft.birth_date}
                 onChange={(e) => setDraft((d) => ({ ...d, birth_date: e.target.value }))}
               />

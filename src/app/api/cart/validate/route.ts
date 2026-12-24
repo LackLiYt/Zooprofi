@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Некоректний JSON' }, { status: 400 })
   }
 
-  const rawItems = Array.isArray(body.items) ? body.items : []
+  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 100) : []
   if (rawItems.length === 0) {
     return NextResponse.json({ items: [] })
   }

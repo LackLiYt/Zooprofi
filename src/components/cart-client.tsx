@@ -117,6 +117,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
           if (!entry) return item
           if (entry.issue) nextIssues[item.productId] = entry.issue
           if (!entry.available) {
+            if (item.maxQty !== 0) needsSync = true
             return { ...item, maxQty: 0 }
           }
           const nextPrice = entry.price ?? item.price

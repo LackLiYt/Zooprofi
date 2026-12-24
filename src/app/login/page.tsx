@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 import { TelegramAuthButton } from '@/components/telegram-auth-button'
 import { SmsAuthForm } from '@/components/sms-auth-form'
+import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 function AuthForm({ initialTab }: { initialTab: string }) {
   const searchParams = useSearchParams()
@@ -31,7 +32,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [forgot, setForgot] = useState(false)
   const [showSms, setShowSms] = useState(false)
-  const redirect = searchParams.get('redirect') || '/'
+  const redirect = sanitizeRedirectPath(searchParams.get('redirect'), '/')
   const supabase = createClient()
 
   async function handleForgotPassword(e: React.FormEvent) {

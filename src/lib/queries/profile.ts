@@ -44,7 +44,7 @@ export async function getUserPersonalizedPromoCodes(
         'id, code, discount_type, discount_value, min_order_total, expires_at, description, target_user_id, target_tag, is_personalized, max_uses, used_count'
       )
       .eq('is_active', true)
-      .eq('is_personalized', true)
+      .or('is_personalized.eq.true,target_user_id.not.is.null,target_tag.not.is.null')
       .order('created_at', { ascending: false }),
     supabase
       .from('promo_code_usages')
@@ -81,12 +81,11 @@ export async function getUserPersonalizedPromoCodes(
 export interface AccountSidebarStats {
   ordersCount: number
   petsCount: number
-  wishlistCount: number
 }
 
 export async function getAccountSidebarStats(userId: string): Promise<AccountSidebarStats> {
   const supabase = await createClient()
-  const [ordersRes, petsRes, wishlistRes] = await Promise.all([
+  const [ordersRes, petsRes] = await Promise.all([
     supabase
       .from('orders')
       .select('id', { count: 'exact', head: true })
@@ -95,16 +94,11 @@ export async function getAccountSidebarStats(userId: string): Promise<AccountSid
       .from('pets')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId),
-    supabase
-      .from('wishlist_items')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId),
   ])
 
   return {
     ordersCount: ordersRes.count ?? 0,
     petsCount: petsRes.count ?? 0,
-    wishlistCount: wishlistRes.count ?? 0,
   }
 }
 

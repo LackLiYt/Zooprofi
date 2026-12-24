@@ -31,6 +31,8 @@ export type PromoEvalResult =
       status: number
     }
 
+const GENERIC_INVALID_PROMO = 'Промокод недійсний або недоступний для вашого акаунта.'
+
 export async function evaluatePromoCode(
   admin: SupabaseClient,
   params: {
@@ -40,21 +42,48 @@ export async function evaluatePromoCode(
   }
 ): Promise<PromoEvalResult> {
   const normalizedCode = params.code.trim().toUpperCase()
-  if (!normalizedCode || normalizedCode.length > 40) {
-    return { ok: false, error: 'Введіть коректний промокод.', status: 400 }
+  if (!normalizedCode || normalizedCode.length > 40 || !/^[A-Z0-9_-]+$/.test(normalizedCode)) {
+    return { ok: false, error: GENERIC_INVALID_PROMO, status: 400 }
   }
 
+  // Exact match avoids ILIKE wildcard (% / _) enumeration
   const { data: rawPromo } = await admin
     .from('promo_codes')
     .select(
       'id, code, discount_type, discount_value, min_order_total, max_uses, used_count, expires_at, is_active, is_personalized, target_user_id, target_tag, description'
     )
-    .ilike('code', normalizedCode)
+    .eq('code', normalizedCode)
     .maybeSingle()
 
   const promo = rawPromo as PromoRecord | null
   if (!promo || !promo.is_active) {
-    return { ok: false, error: 'Промокод не знайдено або він неактивний.', status: 404 }
+    return { ok: false, error: GENERIC_INVALID_PROMO, status: 400 }
+  }
+
+  // Check personalized user eligibility BEFORE revealing expiry/limit details
+  type PromoUserProfile = { id: string; personal_promo_enabled: boolean; promo_tags: string[] }
+  let profile: PromoUserProfile | null = null
+  if (params.userId) {
+    const { data } = await admin
+      .from('profiles')
+      .select('id, personal_promo_enabled, promo_tags')
+      .eq('id', params.userId)
+      .maybeSingle()
+    profile = (data as PromoUserProfile | null) ?? null
+  }
+
+  const eligibility = isPromoEligibleForUser(promo, profile)
+  if (!eligibility.ok) {
+    // Return uniform 400 for targeted codes not owned by caller so codes cannot be enumerated
+    const callerId = profile ? profile.id : null
+    const isPersonalHidden =
+      Boolean(promo.target_user_id || promo.target_tag) &&
+      (!callerId || (promo.target_user_id != null && promo.target_user_id !== callerId))
+    return {
+      ok: false,
+      error: isPersonalHidden ? GENERIC_INVALID_PROMO : eligibility.reason,
+      status: 400,
+    }
   }
 
   if (promo.expires_at && new Date(promo.expires_at).getTime() <= Date.now()) {
@@ -63,22 +92,6 @@ export async function evaluatePromoCode(
 
   if (promo.max_uses != null && promo.used_count >= promo.max_uses) {
     return { ok: false, error: 'Ліміт використань цього промокоду вичерпано.', status: 400 }
-  }
-
-  // Check personalized user eligibility
-  let profile: { id: string; personal_promo_enabled: boolean; promo_tags: string[] } | null = null
-  if (params.userId) {
-    const { data } = await admin
-      .from('profiles')
-      .select('id, personal_promo_enabled, promo_tags')
-      .eq('id', params.userId)
-      .maybeSingle()
-    profile = data as typeof profile
-  }
-
-  const eligibility = isPromoEligibleForUser(promo, profile)
-  if (!eligibility.ok) {
-    return { ok: false, error: eligibility.reason, status: 403 }
   }
 
   // Prevent reusing a personalized promo code twice by the same customer

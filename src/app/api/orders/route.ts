@@ -2,23 +2,37 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { evaluatePromoCode } from '@/lib/promos/validation'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
+import { normalizePhoneE164 } from '@/lib/telegram/phone'
+import { getPaymentProvider } from '@/lib/payment/provider'
+import { isWayForPayConfigured } from '@/lib/payment/wayforpay'
 import {
   dispatchPendingNotifications,
   enqueueAdminNewOrderNotifications,
 } from '@/lib/notifications/dispatcher'
 
+const ALLOWED_PAYMENT_PROVIDERS = new Set(['wayforpay'])
+
 export async function POST(request: Request) {
+  const ip = getClientIp(request)
+  if (!rateLimit(`orders:create:${ip}`, 15, 10 * 60_000)) {
+    return NextResponse.json(
+      { error: 'Забагато спроб оформлення замовлення. Спробуйте через кілька хвилин.' },
+      { status: 429 }
+    )
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
   let payload: {
-    items?: Array<{ productId: number; qty: number }>
-    shipping_address?: Record<string, string>
-    payment_provider?: string
-    notes?: string
-    promo_code?: string | null
+    items?: Array<{ productId: unknown; qty: unknown }>
+    shipping_address?: Record<string, unknown>
+    payment_provider?: unknown
+    notes?: unknown
+    promo_code?: unknown
   }
   try {
     payload = await request.json()
@@ -26,35 +40,116 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Некоректний JSON' }, { status: 400 })
   }
 
-  const { items, shipping_address, payment_provider, notes, promo_code } = payload
+  const rawItems = Array.isArray(payload.items) ? payload.items : []
+  const rawAddress =
+    payload.shipping_address &&
+    typeof payload.shipping_address === 'object' &&
+    !Array.isArray(payload.shipping_address)
+      ? payload.shipping_address
+      : null
 
-  if (!items?.length || !shipping_address) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+  if (rawItems.length === 0 || rawItems.length > 100 || !rawAddress) {
+    return NextResponse.json({ error: 'Заповніть обов’язкові поля замовлення' }, { status: 400 })
   }
 
-  const uniqueProductIds = Array.from(new Set(items.map((i) => Number(i.productId))))
-  if (uniqueProductIds.length !== items.length) {
-    return NextResponse.json({ error: 'Duplicate product entries in order' }, { status: 400 })
-  }
+  const items = rawItems.map((i) => ({
+    productId: Number(i.productId),
+    qty: Number(i.qty),
+  }))
 
   for (const item of items) {
-    if (!Number.isInteger(item.qty) || item.qty <= 0) {
-      return NextResponse.json({ error: 'Invalid item quantity' }, { status: 400 })
+    if (!Number.isInteger(item.productId) || item.productId <= 0) {
+      return NextResponse.json({ error: 'Некоректний товар у замовленні' }, { status: 400 })
+    }
+    if (!Number.isInteger(item.qty) || item.qty <= 0 || item.qty > 999) {
+      return NextResponse.json({ error: 'Некоректна кількість товару' }, { status: 400 })
     }
   }
 
-  const { data: products } = await supabase
+  const uniqueProductIds = Array.from(new Set(items.map((i) => i.productId)))
+  if (uniqueProductIds.length !== items.length) {
+    return NextResponse.json({ error: 'Дубльовані позиції в замовленні' }, { status: 400 })
+  }
+
+  const fullName = typeof rawAddress.full_name === 'string' ? rawAddress.full_name.trim().slice(0, 120) : ''
+  const rawPhone = typeof rawAddress.phone === 'string' ? rawAddress.phone.trim() : ''
+  const normalizedPhone = normalizePhoneE164(rawPhone) ?? rawPhone
+  const email = typeof rawAddress.email === 'string' ? rawAddress.email.trim().slice(0, 160) : ''
+  const deliveryMethod =
+    rawAddress.delivery_method === 'pickup' ? 'pickup' : 'nova_poshta'
+
+  if (fullName.length < 2) {
+    return NextResponse.json({ error: 'Вкажіть ім’я та прізвище отримувача' }, { status: 400 })
+  }
+  if (!normalizedPhone || normalizedPhone.replace(/\D/g, '').length < 10) {
+    return NextResponse.json({ error: 'Вкажіть коректний номер телефону' }, { status: 400 })
+  }
+
+  let shippingAddress: Record<string, string>
+  if (deliveryMethod === 'pickup') {
+    const store = typeof rawAddress.store === 'string' ? rawAddress.store.trim().slice(0, 200) : ''
+    if (!store) {
+      return NextResponse.json({ error: 'Оберіть магазин для самовивозу' }, { status: 400 })
+    }
+    shippingAddress = {
+      full_name: fullName,
+      phone: normalizedPhone,
+      email,
+      delivery_method: 'pickup',
+      store,
+    }
+  } else {
+    const city = typeof rawAddress.city === 'string' ? rawAddress.city.trim().slice(0, 100) : ''
+    const npBranch =
+      typeof rawAddress.np_branch === 'string' ? rawAddress.np_branch.trim().slice(0, 200) : ''
+    if (city.length < 2 || npBranch.length < 1) {
+      return NextResponse.json(
+        { error: 'Вкажіть місто та відділення Нової Пошти' },
+        { status: 400 }
+      )
+    }
+    shippingAddress = {
+      full_name: fullName,
+      phone: normalizedPhone,
+      email,
+      delivery_method: 'nova_poshta',
+      city,
+      np_branch: npBranch,
+    }
+  }
+
+  const paymentProvider =
+    typeof payload.payment_provider === 'string' &&
+    ALLOWED_PAYMENT_PROVIDERS.has(payload.payment_provider)
+      ? payload.payment_provider
+      : 'wayforpay'
+
+  const cleanNotes =
+    typeof payload.notes === 'string' && payload.notes.trim()
+      ? payload.notes.trim().slice(0, 1000)
+      : null
+
+  const promoCodeStr =
+    typeof payload.promo_code === 'string' && payload.promo_code.trim()
+      ? payload.promo_code.trim()
+      : null
+
+  const admin = createAdminClient()
+
+  const { data: products } = await admin
     .from('products')
     .select('id, sku, name, price, stock_qty')
     .in('id', uniqueProductIds)
     .eq('is_active', true)
 
   if (!products || products.length !== items.length) {
-    return NextResponse.json({ error: 'Some products not found' }, { status: 400 })
+    return NextResponse.json({ error: 'Деякі товари вже недоступні' }, { status: 400 })
   }
 
+  const productById = new Map(products.map((p) => [p.id, p]))
+
   for (const item of items) {
-    const product = products.find((p) => p.id === item.productId)
+    const product = productById.get(item.productId)
     if (!product || product.stock_qty < item.qty) {
       return NextResponse.json(
         { error: `Недостатньо товару на складі: ${product?.name ?? item.productId}` },
@@ -66,21 +161,19 @@ export async function POST(request: Request) {
   const subtotal =
     Math.round(
       items.reduce((sum, item) => {
-        const product = products.find((p) => p.id === item.productId)!
+        const product = productById.get(item.productId)!
         return sum + Number(product.price) * item.qty
       }, 0) * 100
     ) / 100
-
-  const admin = createAdminClient()
 
   // Server-side promo validation & atomic claim
   let promoId: number | null = null
   let discountAmount = 0
   let total = subtotal
 
-  if (promo_code && promo_code.trim()) {
+  if (promoCodeStr) {
     const evalRes = await evaluatePromoCode(admin, {
-      code: promo_code,
+      code: promoCodeStr,
       userId: user?.id ?? null,
       subtotal,
     })
@@ -105,45 +198,32 @@ export async function POST(request: Request) {
 
   const refundPromoClaim = async () => {
     if (!promoId) return
-    const { data: row } = await admin
-      .from('promo_codes')
-      .select('used_count')
-      .eq('id', promoId)
-      .maybeSingle()
-    if (row && row.used_count > 0) {
-      await admin
-        .from('promo_codes')
-        .update({ used_count: row.used_count - 1 })
-        .eq('id', promoId)
-    }
+    await admin.rpc('release_promo_code_use', { p_promo_code_id: promoId })
   }
 
-  // Atomic stock decrement with clean rollback if any product runs out concurrently
+  // Atomic stock decrement with atomic rollback RPC if any product runs out concurrently
   const decremented: Array<{ productId: number; qty: number }> = []
   const lowStockItems: Array<{ id: number; sku: string; name: string; stock_qty: number }> = []
 
+  const restoreStockAndPromo = async () => {
+    for (const prev of decremented) {
+      await admin.rpc('restore_product_stock_atomic', {
+        p_product_id: prev.productId,
+        p_qty: prev.qty,
+      })
+    }
+    await refundPromoClaim()
+  }
+
   for (const item of items) {
-    const product = products.find((p) => p.id === item.productId)!
+    const product = productById.get(item.productId)!
     const { data: nextQty, error: stockErr } = await admin.rpc('decrement_product_stock_atomic', {
       p_product_id: item.productId,
       p_qty: item.qty,
     })
 
     if (stockErr || nextQty === null) {
-      for (const prev of decremented) {
-        const { data: cur } = await admin
-          .from('products')
-          .select('stock_qty')
-          .eq('id', prev.productId)
-          .maybeSingle()
-        if (cur) {
-          await admin
-            .from('products')
-            .update({ stock_qty: cur.stock_qty + prev.qty })
-            .eq('id', prev.productId)
-        }
-      }
-      await refundPromoClaim()
+      await restoreStockAndPromo()
       return NextResponse.json(
         { error: `Недостатньо товару на складі: ${product.name}` },
         { status: 409 }
@@ -161,28 +241,10 @@ export async function POST(request: Request) {
     }
   }
 
-  const restoreStockAndPromo = async () => {
-    for (const prev of decremented) {
-      const { data: cur } = await admin
-        .from('products')
-        .select('stock_qty')
-        .eq('id', prev.productId)
-        .maybeSingle()
-      if (cur) {
-        await admin
-          .from('products')
-          .update({ stock_qty: cur.stock_qty + prev.qty })
-          .eq('id', prev.productId)
-      }
-    }
-    await refundPromoClaim()
-  }
-
   const isGuest = !user
   const guestToken = isGuest ? crypto.randomUUID() : null
-  const cleanNotes = typeof notes === 'string' && notes.trim() ? notes.trim() : null
 
-  const { data: order, error } = await supabase
+  const { data: order, error } = await admin
     .from('orders')
     .insert({
       user_id: user?.id ?? null,
@@ -191,25 +253,26 @@ export async function POST(request: Request) {
       discount_amount: discountAmount,
       total,
       promo_code_id: promoId,
-      shipping_address,
-      payment_provider,
+      shipping_address: shippingAddress,
+      payment_provider: paymentProvider,
       status: 'pending',
       payment_status: 'pending',
       notes: cleanNotes,
-      customer_name: shipping_address.full_name || null,
-      customer_email: shipping_address.email || null,
-      customer_phone: shipping_address.phone || null,
+      customer_name: fullName || null,
+      customer_email: email || null,
+      customer_phone: normalizedPhone || null,
     })
     .select('id')
     .single()
 
-  if (error) {
+  if (error || !order) {
     await restoreStockAndPromo()
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('Order insert error:', error?.message)
+    return NextResponse.json({ error: 'Не вдалося створити замовлення' }, { status: 500 })
   }
 
   const orderItems = items.map((item) => {
-    const product = products.find((p) => p.id === item.productId)!
+    const product = productById.get(item.productId)!
     return {
       order_id: order.id,
       product_id: product.id,
@@ -220,20 +283,59 @@ export async function POST(request: Request) {
     }
   })
 
-  const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
+  const { error: itemsError } = await admin.from('order_items').insert(orderItems)
   if (itemsError) {
     await admin.from('orders').delete().eq('id', order.id)
     await restoreStockAndPromo()
-    return NextResponse.json({ error: itemsError.message }, { status: 500 })
+    console.error('Order items insert error:', itemsError.message)
+    return NextResponse.json({ error: 'Не вдалося зберегти товари замовлення' }, { status: 500 })
   }
 
   if (promoId && user) {
-    await admin.from('promo_code_usages').insert({
+    const { error: usageErr } = await admin.from('promo_code_usages').insert({
       promo_code_id: promoId,
       user_id: user.id,
       order_id: order.id,
       discount_amount: discountAmount,
     })
+    if (usageErr) {
+      await admin.from('orders').delete().eq('id', order.id)
+      await restoreStockAndPromo()
+      if (usageErr.code === '23505') {
+        return NextResponse.json(
+          { error: 'Цей персональний промокод уже було використано.' },
+          { status: 409 }
+        )
+      }
+      console.error('promo_code_usages insert error:', usageErr.message)
+      return NextResponse.json({ error: 'Помилка застосування промокоду' }, { status: 500 })
+    }
+  }
+
+  // Optional online payment invoice when WayForPay merchant credentials are configured
+  let paymentUrl: string | undefined
+  if (paymentProvider === 'wayforpay' && isWayForPayConfigured() && total > 0) {
+    try {
+      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.ua').replace(/\/+$/, '')
+      const payRes = await getPaymentProvider('wayforpay').createPayment({
+        orderId: order.id,
+        amount: total,
+        currency: 'UAH',
+        description: `Замовлення Zooprofi #${order.id.slice(0, 8)}`,
+        customerEmail: email || user?.email || 'orders@zooprofi.ua',
+        customerPhone: normalizedPhone,
+        redirectUrl: `${siteUrl}/orders/${order.id}`,
+        webhookUrl: `${siteUrl}/api/payments/wayforpay/webhook`,
+      })
+      if (payRes.success && payRes.paymentUrl) {
+        paymentUrl = payRes.paymentUrl
+        if (payRes.paymentId) {
+          await admin.from('orders').update({ payment_id: payRes.paymentId }).eq('id', order.id)
+        }
+      }
+    } catch (err) {
+      console.error('WayForPay invoice error:', err)
+    }
   }
 
   // Best-effort Telegram notifications (never fail checkout if Telegram is unconfigured or down)
@@ -252,7 +354,7 @@ export async function POST(request: Request) {
           total,
           currency: 'UAH',
           items: itemsSummary,
-          shipping_address,
+          shipping_address: shippingAddress,
         },
       })
       .eq('dedupe_key', `order_created:${order.id}`)
@@ -266,11 +368,11 @@ export async function POST(request: Request) {
         total,
         currency: 'UAH',
         payment_status: 'pending',
-        payment_provider,
-        customer_name: shipping_address.full_name || null,
-        customer_phone: shipping_address.phone || null,
-        customer_email: shipping_address.email || null,
-        shipping_address,
+        payment_provider: paymentProvider,
+        customer_name: fullName || null,
+        customer_phone: normalizedPhone || null,
+        customer_email: email || null,
+        shipping_address: shippingAddress,
         notes: cleanNotes,
         items: itemsSummary,
       },
@@ -282,12 +384,16 @@ export async function POST(request: Request) {
     console.error('order notification dispatch error:', err)
   }
 
-  const res = NextResponse.json({ orderId: order.id })
+  const res = NextResponse.json({
+    orderId: order.id,
+    ...(paymentUrl ? { paymentUrl } : {}),
+  })
 
   if (guestToken) {
     res.cookies.set(`zooprofi_order_${order.id}`, guestToken, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
       path: '/',
       maxAge: 60 * 60 * 24 * 30,
     })

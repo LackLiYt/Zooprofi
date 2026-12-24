@@ -1,16 +1,12 @@
 import { NextResponse } from 'next/server'
-import { rateLimit } from '@/lib/rate-limit'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ensureTelegramAccount } from '@/lib/telegram/service'
 import { hashAuthToken, sanitizeNextPath } from '@/lib/telegram/tokens'
 
-function clientIp(req: Request): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
-}
-
 export async function POST(request: Request) {
-  if (!rateLimit(`tg-complete:${clientIp(request)}`, 20, 5 * 60 * 1000)) {
+  if (!rateLimit(`tg-complete:${getClientIp(request)}`, 20, 5 * 60 * 1000)) {
     return NextResponse.json({ error: 'Забагато спроб' }, { status: 429 })
   }
 
@@ -76,12 +72,13 @@ export async function POST(request: Request) {
   const redirectTo = sanitizeNextPath(tokenRow.redirect_to)
 
   if (tokenRow.purpose === 'verify_phone' || tokenRow.purpose === 'link_account') {
+    const hasPhone = Boolean(tokenRow.verified_phone)
     return NextResponse.json({
       ok: true,
       redirectTo,
       phone: tokenRow.verified_phone,
-      phoneVerifiedAt: new Date().toISOString(),
-      phoneVerifiedVia: 'telegram',
+      phoneVerifiedAt: hasPhone ? new Date().toISOString() : null,
+      phoneVerifiedVia: hasPhone ? 'telegram' : null,
       telegramUsername: tokenRow.telegram_username ?? null,
       hasTelegram: Boolean(tokenRow.telegram_user_id),
     })

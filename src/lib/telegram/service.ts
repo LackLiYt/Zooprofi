@@ -123,6 +123,8 @@ export async function ensureTelegramAccount(
   }).eq('id', userId)
 
   if (profileErr) {
+    // Clean up orphaned auth user so future Telegram login attempts do not fail permanently
+    await admin.auth.admin.deleteUser(userId).catch(() => {})
     return { ok: false, error: profileErr.message }
   }
 

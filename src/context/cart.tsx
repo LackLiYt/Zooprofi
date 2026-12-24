@@ -53,6 +53,9 @@ const PROMO_STORAGE_KEY = 'zooprofi-promo'
 function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     case 'ADD_ITEM': {
+      const safeMax = Math.max(0, Math.floor(action.payload.maxQty))
+      if (safeMax <= 0) return state
+      const clampedAddQty = Math.max(1, Math.min(Math.floor(action.payload.qty) || 1, safeMax))
       const existing = state.items.find((i) => i.productId === action.payload.productId)
       if (existing) {
         return {
@@ -64,14 +67,19 @@ function cartReducer(state: CartState, action: CartAction): CartState {
                   compareAtPrice: action.payload.compareAtPrice ?? i.compareAtPrice,
                   sku: action.payload.sku ?? i.sku,
                   image: action.payload.image ?? i.image,
-                  maxQty: action.payload.maxQty,
-                  qty: Math.min(i.qty + action.payload.qty, action.payload.maxQty),
+                  maxQty: safeMax,
+                  qty: Math.min(i.qty + clampedAddQty, safeMax),
                 }
               : i
           ),
         }
       }
-      return { items: [...state.items, action.payload] }
+      return {
+        items: [
+          ...state.items,
+          { ...action.payload, maxQty: safeMax, qty: clampedAddQty },
+        ],
+      }
     }
     case 'RESTORE_ITEM': {
       if (state.items.some((i) => i.productId === action.payload.item.productId)) {
@@ -85,11 +93,11 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       return { items: state.items.filter((i) => i.productId !== action.payload.productId) }
     case 'UPDATE_QTY':
       return {
-        items: state.items.map((i) =>
-          i.productId === action.payload.productId
-            ? { ...i, qty: Math.max(1, Math.min(action.payload.qty, Math.max(1, i.maxQty))) }
-            : i
-        ),
+        items: state.items.map((i) => {
+          if (i.productId !== action.payload.productId) return i
+          if (i.maxQty <= 0) return i
+          return { ...i, qty: Math.max(1, Math.min(Math.floor(action.payload.qty) || 1, i.maxQty)) }
+        }),
       }
     case 'SYNC_ITEMS':
       return { items: action.payload }
@@ -165,15 +173,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Persist cart only AFTER hydration (prevents wiping saved cart with [])
   useEffect(() => {
     if (!hydrated) return
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items))
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items))
+    } catch {
+      /* ignore quota/private-mode errors */
+    }
   }, [state.items, hydrated])
 
   useEffect(() => {
     if (!hydrated) return
-    if (appliedPromo) {
-      localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify(appliedPromo))
-    } else {
-      localStorage.removeItem(PROMO_STORAGE_KEY)
+    try {
+      if (appliedPromo) {
+        localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify(appliedPromo))
+      } else {
+        localStorage.removeItem(PROMO_STORAGE_KEY)
+      }
+    } catch {
+      /* ignore */
     }
   }, [appliedPromo, hydrated])
 

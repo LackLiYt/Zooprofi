@@ -13,7 +13,12 @@ import {
   type TelegramCompletePayload,
 } from '@/components/telegram-auth-button'
 import { SmsAuthForm } from '@/components/sms-auth-form'
-import { formatPhoneDisplay, isSyntheticEmail } from '@/lib/telegram/phone'
+import {
+  formatPhoneDisplay,
+  isSyntheticEmail,
+  isSyntheticTelegramEmail,
+  normalizePhoneE164,
+} from '@/lib/telegram/phone'
 
 type ContactsProps = {
   userId: string
@@ -130,8 +135,18 @@ export function Contacts({
 
   async function handleSaveContacts(e: React.FormEvent) {
     e.preventDefault()
-    const nextPhone = draftPhone.trim()
+    const rawPhone = draftPhone.trim()
     const nextEmail = draftEmail.trim()
+
+    let nextPhone = ''
+    if (rawPhone) {
+      const normalized = normalizePhoneE164(rawPhone)
+      if (!normalized) {
+        setError('Вкажіть коректний номер телефону (наприклад, +380501234567).')
+        return
+      }
+      nextPhone = normalized
+    }
 
     if (!syntheticEmail && !nextEmail) {
       setError('Email не може бути порожнім.')
@@ -304,10 +319,10 @@ export function Contacts({
                         : ''}
                   </Badge>
                 )}
-                {verifiedAt && tgUsername && (
+                {linkedTelegram && tgUsername && (
                   <span className="text-xs text-muted-foreground">@{tgUsername}</span>
                 )}
-                {verifiedAt && linkedTelegram && !syntheticEmail && (
+                {linkedTelegram && !isSyntheticTelegramEmail(email) && (
                   <Button
                     type="button"
                     variant="ghost"

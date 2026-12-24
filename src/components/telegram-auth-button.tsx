@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink, Loader2, Send, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 export interface TelegramCompletePayload {
   ok?: boolean
@@ -41,6 +42,7 @@ export function TelegramAuthButton({
   className,
   onCompleted,
 }: TelegramAuthButtonProps) {
+  const safeRedirect = sanitizeRedirectPath(redirectTo, '/')
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [status, setStatus] = useState<'idle' | 'starting' | 'waiting' | 'completing' | 'done' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -60,13 +62,22 @@ export function TelegramAuthButton({
   useEffect(() => {
     if (!session || status !== 'waiting') return
     let cancelled = false
+    let backoffUntil = 0
 
-    const poll = async () => {
+    const poll = async (force = false) => {
       if (cancelled || completingRef.current) return
+      if (!force && document.hidden) return
+      if (Date.now() < backoffUntil) return
       try {
         const res = await fetch(`/api/telegram/status?token=${encodeURIComponent(session.token)}`, {
           cache: 'no-store',
         })
+        if (res.status === 429) {
+          backoffUntil = Date.now() + 15_000
+          return
+        }
+        if (!res.ok) return
+
         const json = (await res.json()) as { status?: string; errorMessage?: string | null }
         if (cancelled) return
 
@@ -78,7 +89,7 @@ export function TelegramAuthButton({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ token: session.token }),
           })
-          const completeJson = (await completeRes.json()) as TelegramCompletePayload
+          const completeJson = (await completeRes.json().catch(() => ({}))) as TelegramCompletePayload
           if (cancelled) return
 
           if (!completeRes.ok || !completeJson.ok) {
@@ -92,8 +103,7 @@ export function TelegramAuthButton({
           if (onCompletedRef.current) {
             onCompletedRef.current(completeJson)
           } else {
-            // Full reload ensures fresh Supabase SSR auth cookies reach Server Components
-            window.location.href = completeJson.redirectTo ?? redirectTo
+            window.location.href = sanitizeRedirectPath(completeJson.redirectTo, safeRedirect)
           }
         } else if (json.status === 'expired') {
           setStatus('error')
@@ -109,13 +119,12 @@ export function TelegramAuthButton({
 
     const handleResume = () => {
       if (document.visibilityState === 'visible') {
-        void poll()
+        void poll(true)
       }
     }
 
-    // Immediate poll on start and whenever user switches back from Telegram
-    void poll()
-    const interval = setInterval(() => void poll(), 1500)
+    void poll(true)
+    const interval = setInterval(() => void poll(false), 3000)
     document.addEventListener('visibilitychange', handleResume)
     window.addEventListener('focus', handleResume)
 
@@ -125,7 +134,7 @@ export function TelegramAuthButton({
       document.removeEventListener('visibilitychange', handleResume)
       window.removeEventListener('focus', handleResume)
     }
-  }, [session, status, redirectTo])
+  }, [session, status, safeRedirect])
 
   async function startSession() {
     completingRef.current = false
@@ -135,7 +144,7 @@ export function TelegramAuthButton({
       const res = await fetch('/api/telegram/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ purpose, redirectTo }),
+        body: JSON.stringify({ purpose, redirectTo: safeRedirect }),
       })
       const json = (await res.json()) as ActiveSession & { error?: string }
       if (!res.ok || !json.deepLink) {
@@ -159,9 +168,14 @@ export function TelegramAuthButton({
 
   async function copyLink() {
     if (!session) return
-    await navigator.clipboard.writeText(session.deepLink)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+    try {
+      if (!navigator.clipboard?.writeText) return
+      await navigator.clipboard.writeText(session.deepLink)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // Clipboard blocked in non-secure context
+    }
   }
 
   if (session && (status === 'waiting' || status === 'completing' || status === 'done')) {
@@ -237,7 +251,11 @@ export function TelegramAuthButton({
         onClick={startSession}
         className={className ? `gap-2 ${className}` : 'w-full gap-2'}
       >
-        {status === 'starting' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} className="text-sky-600" />}
+        {status === 'starting' ? (
+          <Loader2 size={16} className="animate-spin" />
+        ) : (
+          <Send size={15} className="text-sky-600" />
+        )}
         {label ?? defaultLabel}
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}

@@ -2,8 +2,17 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { evaluatePromoCode } from '@/lib/promos/validation'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request)
+  if (!rateLimit(`promos:validate:${ip}`, 30, 5 * 60_000)) {
+    return NextResponse.json(
+      { error: 'Забагато спроб перевірки промокоду. Спробуйте за кілька хвилин.' },
+      { status: 429 }
+    )
+  }
+
   let body: { code?: string; items?: Array<{ productId: number; qty: number }> }
   try {
     body = (await request.json()) as {
@@ -15,7 +24,7 @@ export async function POST(request: Request) {
   }
 
   const code = (body.code ?? '').trim()
-  const items = Array.isArray(body.items) ? body.items : []
+  const items = Array.isArray(body.items) ? body.items.slice(0, 100) : []
   if (!code) {
     return NextResponse.json({ error: 'Введіть промокод.' }, { status: 400 })
   }

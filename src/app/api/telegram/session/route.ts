@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { rateLimit } from '@/lib/rate-limit'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
@@ -11,12 +11,8 @@ import {
 
 type Purpose = 'login' | 'signup' | 'verify_phone' | 'link_account'
 
-function clientIp(req: Request): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
-}
-
 export async function POST(request: Request) {
-  if (!rateLimit(`tg-session:${clientIp(request)}`, 15, 5 * 60 * 1000)) {
+  if (!rateLimit(`tg-session:${getClientIp(request)}`, 15, 5 * 60 * 1000)) {
     return NextResponse.json(
       { error: 'Забагато спроб. Зачекайте кілька хвилин.' },
       { status: 429 }

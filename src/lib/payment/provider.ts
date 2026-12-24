@@ -1,5 +1,6 @@
 // Payment provider interface
 // Add new providers by implementing PaymentProvider and registering in getPaymentProvider()
+import { WayForPayProvider } from './wayforpay'
 
 export interface PaymentProvider {
   name: string
@@ -39,11 +40,7 @@ export interface VerifyPaymentResult {
 
 export function getPaymentProvider(name: string): PaymentProvider {
   const providers: Record<string, () => PaymentProvider> = {
-    wayforpay: () => {
-      const { WayForPayProvider } = require('./wayforpay')
-      return new WayForPayProvider()
-    },
-    // Add fondy, liqpay, stripe here
+    wayforpay: () => new WayForPayProvider(),
   }
 
   const factory = providers[name]

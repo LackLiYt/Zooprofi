@@ -32,7 +32,6 @@ function illustration(p){
  const weight=(p.name.match(/(\d+(?:[.,]\d+)?)\s*(kg|кг|g|г)(?!\p{L})/iu)||[]).slice(1);
  const w=weight.length?weight[0].replace('.',',')+' '+(/kg|кг/i.test(weight[1])?'кг':'г'):'';
  const body=isWet?'M251 157 Q400 142 549 157 L532 589 Q400 629 268 589Z':isTreat?'M234 235 Q400 211 566 235 L551 586 Q400 620 249 586Z':isCare?'M285 162 H515 L523 601 H277Z':'M220 135 Q400 116 580 135 L590 555 Q592 599 557 615 Q400 648 243 615 Q208 599 210 555Z';
- const x=isCare?285:isWet?251:isTreat?234:220;
  const top=isTreat?245:isCare?175:isWet?170:146;
  const labelY=isTreat?328:265;
  const petArt=cat?`<path d="M-61 6 Q-76 -32 -54 -61 L-34 -35 Q0 -49 34 -35 L54 -61 Q76 -32 61 6 Q60 45 0 48 Q-60 45 -61 6Z" fill="${soft}" stroke="${dark}" stroke-width="4" stroke-linejoin="round"/><path d="M-26 2h6M20 2h6M-8 18q8 11 16 0M-61 13l-27 -4M-63 22l-28 6M61 13l27 -4M63 22l28 6" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round"/>`:`<path d="M-60 -14 Q-98 -45 -77 20 Q-70 46 -42 28 M60 -14 Q98 -45 77 20 Q70 46 42 28" fill="${accent}" stroke="${dark}" stroke-width="5"/><path d="M-56 -10 Q-58 -50 0 -52 Q58 -50 56 -10 L53 15 Q52 48 0 50 Q-52 48 -53 15Z" fill="${soft}" stroke="${dark}" stroke-width="4"/><path d="M-26 -4h5M21 -4h5" stroke="${dark}" stroke-width="7" stroke-linecap="round"/><path d="M-13 8 Q0 1 13 8 Q12 19 0 20 Q-12 18 -13 8Z" fill="${dark}"/><path d="M0 20v7 M-16 28q16 15 32 0" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round"/>`;

@@ -7,7 +7,7 @@ import {
   hashOtpCode,
   timingSafeEqualHex,
 } from '../otp'
-import { parseSmsClubResponse, resolveSmsProviderName } from '../providers'
+import { parseSmsClubResponse, parseTurboSmsResponse, resolveSmsProviderName } from '../providers'
 import {
   buildSyntheticSmsEmail,
   isSyntheticEmail,
@@ -48,12 +48,33 @@ test('handles synthetic SMS email detection alongside Telegram emails', () => {
   assert.equal(isSyntheticEmail('client@example.com'), false)
 })
 
-test('guards against silent mock SMS fallback in production', () => {
+test('guards against mock SMS fallback in production', () => {
   assert.equal(resolveSmsProviderName(undefined, 'development'), 'mock')
-  assert.equal(resolveSmsProviderName('mock', 'production'), 'mock')
+  assert.equal(resolveSmsProviderName('mock', 'development'), 'mock')
   assert.equal(resolveSmsProviderName('turbosms', 'production'), 'turbosms')
   assert.throws(() => resolveSmsProviderName(undefined, 'production'))
+  assert.throws(() => resolveSmsProviderName('mock', 'production'))
   assert.throws(() => resolveSmsProviderName('unknown_gw', 'development'))
+})
+
+test('validates TurboSMS response codes including per-recipient rejections', () => {
+  const ok = parseTurboSmsResponse(
+    JSON.stringify({
+      response_code: 801,
+      response_result: [{ message_id: 'msg-1', response_code: 0 }],
+    })
+  )
+  assert.equal(ok.messageId, 'msg-1')
+  assert.throws(() => parseTurboSmsResponse(JSON.stringify({ response_status: 'ERR' })))
+  assert.throws(() =>
+    parseTurboSmsResponse(
+      JSON.stringify({
+        response_code: 801,
+        response_result: [{ response_code: 406, response_status: 'NOT_ALLOWED_RECIPIENT' }],
+      })
+    )
+  )
+  assert.throws(() => parseTurboSmsResponse('<html>502</html>'))
 })
 
 test('validates SMSClub HTTP 200 responses and rejects error payloads', () => {

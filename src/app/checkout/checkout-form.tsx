@@ -4,11 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Lock, Trash2, Truck, Store } from 'lucide-react'
-import { useCart } from '@/context/cart'
+import { useCart, type CartItem } from '@/context/cart'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/format'
-import { isSyntheticEmail } from '@/lib/telegram/phone'
+import {
+  calculateCartTotals,
+  FREE_SHIPPING_THRESHOLD,
+} from '@/lib/cart/utils'
+import { isSyntheticEmail, normalizePhoneE164 } from '@/lib/telegram/phone'
 import { Combobox } from '@/components/combobox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -78,27 +82,13 @@ const FIELDS: FieldDef[] = [
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function normalizePhone(value: string): string {
-  const digits = value.replace(/\D/g, '')
-  if (digits.length === 10 && !digits.startsWith('0')) {
-    return `+38${digits}`
-  }
-  if (digits.length === 11 && digits.startsWith('0')) {
-    return `+38${digits.slice(1)}`
-  }
-  if (digits.length === 12 && digits.startsWith('38')) {
-    return `+${digits}`
+function formatPhone(value: string): string {
+  const e164 = normalizePhoneE164(value)
+  if (e164 && e164.startsWith('+380') && e164.length === 13) {
+    const d = e164.slice(1)
+    return `+${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10, 12)}`
   }
   return value
-}
-
-function formatPhone(value: string): string {
-  const digits = value.replace(/\D/g, '').replace(/^38(?=\d)/, '')
-  const phone = digits.length === 10 ? `+38 ${digits}` : digits.length > 10 ? `+${digits}` : value
-  if (phone.length < 4) return phone
-  const d = phone.replace(/\D/g, '')
-  const parts = [d.slice(0, 2), d.slice(2, 5), d.slice(5, 8), d.slice(8, 10), d.slice(10, 12)]
-  return `+${parts.filter(Boolean).join(' ')}`
 }
 
 function validate(
@@ -112,8 +102,7 @@ function validate(
     case 'fullName':
       return v.length >= 3 ? '' : 'Вкажіть ім\'я та прізвище'
     case 'phone': {
-      const digits = v.replace(/\D/g, '')
-      return digits.length >= 10 ? '' : 'Вкажіть коректний номер телефону'
+      return normalizePhoneE164(v) ? '' : 'Вкажіть коректний номер телефону (наприклад, +380501234567)'
     }
     case 'email':
       if (!v && emailOptional) return ''
@@ -127,8 +116,24 @@ function validate(
   }
 }
 
-export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
-  const { state, hydrated, clearCart, removeItem, updateQty, appliedPromo, clearPromo } = useCart()
+export function CheckoutForm({
+  locations,
+  onlinePaymentEnabled = false,
+}: {
+  locations: StoreLocation[]
+  onlinePaymentEnabled?: boolean
+}) {
+  const {
+    state,
+    hydrated,
+    clearCart,
+    removeItem,
+    updateQty,
+    syncItems,
+    appliedPromo,
+    setAppliedPromo,
+    clearPromo,
+  } = useCart()
   const router = useRouter()
   const supabase = createClient()
 
@@ -141,7 +146,9 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
   const [isSyntheticUser, setIsSyntheticUser] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [promoNotice, setPromoNotice] = useState('')
   const ready = useRef(false)
+  const validationKeyRef = useRef('')
 
   useEffect(() => {
     if (hydrated && state.items.length === 0) {
@@ -149,27 +156,150 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
     }
   }, [hydrated, state.items.length, router])
 
+  // Live stock/price validation on checkout entry & qty changes
+  const itemsKey = state.items.map((i) => `${i.productId}:${i.qty}`).join(',')
+  useEffect(() => {
+    if (!hydrated || state.items.length === 0) return
+    if (validationKeyRef.current === itemsKey) return
+    validationKeyRef.current = itemsKey
+
+    let cancelled = false
+    fetch('/api/cart/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: state.items.map((i) => ({ productId: i.productId, qty: i.qty })),
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          json: {
+            items?: Array<{
+              productId: number
+              available: boolean
+              price?: number
+              compareAtPrice?: number | null
+              stockQty: number
+              sku?: string
+              slug?: string
+              name?: string
+              image?: string | null
+            }>
+          } | null
+        ) => {
+          if (cancelled || !json?.items) return
+          const map = new Map(json.items.map((e) => [e.productId, e]))
+          let needsSync = false
+          const updated: CartItem[] = state.items.map((item) => {
+            const entry = map.get(item.productId)
+            if (!entry) return item
+            if (!entry.available) {
+              if (item.maxQty !== 0) needsSync = true
+              return { ...item, maxQty: 0 }
+            }
+            const nextPrice = entry.price ?? item.price
+            const nextMax = entry.stockQty
+            const nextQty = Math.min(item.qty, Math.max(1, nextMax))
+            if (
+              Math.abs(nextPrice - item.price) > 0.001 ||
+              nextMax !== item.maxQty ||
+              nextQty !== item.qty
+            ) {
+              needsSync = true
+            }
+            return {
+              ...item,
+              sku: entry.sku ?? item.sku,
+              slug: entry.slug ?? item.slug,
+              name: entry.name ?? item.name,
+              price: nextPrice,
+              compareAtPrice:
+                entry.compareAtPrice !== undefined ? entry.compareAtPrice : item.compareAtPrice,
+              image: entry.image ?? item.image,
+              maxQty: nextMax,
+              qty: nextQty,
+            }
+          })
+          if (needsSync) {
+            validationKeyRef.current = updated.map((i) => `${i.productId}:${i.qty}`).join(',')
+            syncItems(updated)
+          }
+        }
+      )
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [hydrated, itemsKey, state.items, syncItems])
+
+  // Live promo re-validation whenever items/qty change (fixes BuyNow / ApplyPromo 0 discount)
+  const promoCode = appliedPromo?.code ?? null
+  useEffect(() => {
+    if (!hydrated || !promoCode || state.items.length === 0) return
+    let cancelled = false
+    fetch('/api/promos/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: promoCode,
+        items: state.items.map((i) => ({ productId: i.productId, qty: i.qty })),
+      }),
+    })
+      .then((res) => res.json().then((json) => ({ ok: res.ok, json })))
+      .then(({ ok, json }) => {
+        if (cancelled) return
+        if (!ok || !json.ok) {
+          clearPromo()
+          setPromoNotice(json.error ?? 'Промокод більше не застосовується до замовлення.')
+          return
+        }
+        setPromoNotice('')
+        if (Math.abs((json.discountAmount ?? 0) - (appliedPromo?.discountAmount ?? 0)) > 0.001) {
+          setAppliedPromo({
+            code: json.code,
+            discountAmount: json.discountAmount ?? 0,
+            discountType: json.discountType,
+            discountValue: json.discountValue,
+            description: json.description ?? null,
+            isPersonalized: json.isPersonalized,
+          })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsKey, hydrated, promoCode])
+
   useEffect(() => {
     let cancelled = false
 
     async function hydrate() {
       let draft: Partial<FormState> & { deliveryMethod?: DeliveryMethod; storeId?: string } = {}
-      const raw = localStorage.getItem(DRAFT_KEY)
-      if (raw) {
-        try {
-          draft = JSON.parse(raw)
-        } catch {
-          /* ignore */
-        }
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY)
+        if (raw) draft = JSON.parse(raw)
+      } catch {
+        /* ignore */
       }
 
-      const { data: { user } } = await supabase.auth.getUser()
+      const validDraftStore =
+        draft.storeId && locations.some((l) => l.id === draft.storeId) ? draft.storeId : ''
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
       if (cancelled) return
 
       if (!user) {
         setUserEmail(null)
         setIsSyntheticUser(false)
         setForm((prev) => ({ ...prev, ...draft }))
+        if (draft.deliveryMethod) setDeliveryMethod(draft.deliveryMethod)
+        setStoreId(validDraftStore)
         ready.current = true
         return
       }
@@ -207,10 +337,7 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
         npBranch: prev.npBranch || draft.npBranch || addr?.np_branch || '',
       }))
       setDeliveryMethod(draft.deliveryMethod ?? addr?.delivery_method ?? 'nova_poshta')
-      const savedStoreId = draft.storeId && locations.some((l) => l.id === draft.storeId)
-        ? draft.storeId
-        : ''
-      setStoreId(savedStoreId)
+      setStoreId(validDraftStore)
       ready.current = true
     }
 
@@ -223,7 +350,11 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
   useEffect(() => {
     if (!ready.current) return
     const t = setTimeout(() => {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...form, deliveryMethod, storeId }))
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...form, deliveryMethod, storeId }))
+      } catch {
+        /* ignore */
+      }
     }, 300)
     return () => clearTimeout(t)
   }, [form, deliveryMethod, storeId])
@@ -243,10 +374,21 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
   }
 
   function handleCityChange(value: string) {
-    updateField('city', value)
-    const branches = NP_BRANCHES[value] ?? []
-    if (branches.length > 0 && !branches.includes(form.npBranch)) {
-      setForm((prev) => ({ ...prev, npBranch: '' }))
+    setForm((prev) => {
+      const branches = NP_BRANCHES[value] ?? []
+      const keepBranch =
+        prev.city === value || (branches.length > 0 && branches.includes(prev.npBranch))
+      return {
+        ...prev,
+        city: value,
+        npBranch: keepBranch ? prev.npBranch : '',
+      }
+    })
+    if (errors.city) {
+      setErrors((prev) => ({
+        ...prev,
+        city: validate('city', value, deliveryMethod, isSyntheticUser),
+      }))
     }
   }
 
@@ -285,10 +427,6 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
     return ok
   }
 
-  function getQty(productId: number): number {
-    return state.items.find((i) => i.productId === productId)?.qty ?? 0
-  }
-
   function setQty(productId: number, qty: number) {
     if (qty <= 0) {
       removeItem(productId)
@@ -297,12 +435,8 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
     updateQty(productId, qty)
   }
 
-  const effectiveSubtotal = state.items.reduce(
-    (s, i) => s + i.price * getQty(i.productId),
-    0
-  )
-  const promoDiscount = appliedPromo ? Math.min(effectiveSubtotal, appliedPromo.discountAmount) : 0
-  const effectiveTotal = Math.max(0, effectiveSubtotal - promoDiscount)
+  const totals = calculateCartTotals(state.items, appliedPromo?.discountAmount ?? 0)
+  const hasUnavailable = state.items.some((i) => i.maxQty <= 0)
 
   const selectedStore = locations.find((l) => l.id === storeId)
   const storeOption = (l: StoreLocation) => `${l.name} — ${l.city}, ${l.addressShort}`
@@ -317,13 +451,17 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!validateAll()) return
+    if (hasUnavailable) {
+      setError('Видаліть недоступні товари перед оформленням замовлення.')
+      return
+    }
 
     setLoading(true)
     setError('')
 
     const items = state.items
-      .map((i) => ({ productId: i.productId, qty: getQty(i.productId) }))
-      .filter((i) => i.qty > 0)
+      .filter((i) => i.qty > 0 && i.maxQty > 0)
+      .map((i) => ({ productId: i.productId, qty: i.qty }))
 
     if (items.length === 0) {
       setError('Додайте хоча б один товар у замовлення')
@@ -331,48 +469,67 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
       return
     }
 
+    const cleanPhone = normalizePhoneE164(form.phone.trim()) ?? form.phone.trim()
     const shippingAddress =
       deliveryMethod === 'pickup'
         ? {
             full_name: form.fullName.trim(),
-            phone: normalizePhone(form.phone.trim()),
+            phone: cleanPhone,
             email: form.email.trim(),
             delivery_method: 'pickup',
             store: selectedStore?.address ?? selectedStore?.addressShort ?? '',
           }
         : {
             full_name: form.fullName.trim(),
-            phone: normalizePhone(form.phone.trim()),
+            phone: cleanPhone,
             email: form.email.trim(),
             delivery_method: 'nova_poshta',
             city: form.city.trim(),
             np_branch: form.npBranch.trim(),
           }
 
-    const res = await fetch('/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items,
-        shipping_address: shippingAddress,
-        payment_provider: 'wayforpay',
-        notes: form.notes.trim(),
-        promo_code: appliedPromo?.code ?? null,
-      }),
-    })
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items,
+          shipping_address: shippingAddress,
+          payment_provider: 'wayforpay',
+          notes: form.notes.trim(),
+          promo_code: appliedPromo?.code ?? null,
+        }),
+      })
 
-    const data = await res.json()
+      const data = (await res.json().catch(() => ({}))) as {
+        orderId?: string
+        paymentUrl?: string
+        error?: string
+      }
 
-    if (!res.ok) {
-      setError(data.error ?? 'Помилка створення замовлення')
+      if (!res.ok || !data.orderId) {
+        setError(data.error ?? 'Помилка створення замовлення')
+        return
+      }
+
+      try {
+        localStorage.removeItem(DRAFT_KEY)
+      } catch {
+        /* ignore */
+      }
+      clearPromo()
+      clearCart()
+
+      if (data.paymentUrl) {
+        window.location.href = data.paymentUrl
+        return
+      }
+      router.push(`/orders/${data.orderId}`)
+    } catch {
+      setError('Помилка з’єднання. Перевірте інтернет і спробуйте ще раз.')
+    } finally {
       setLoading(false)
-      return
     }
-
-    localStorage.removeItem(DRAFT_KEY)
-    clearPromo()
-    clearCart()
-    router.push(`/orders/${data.orderId}`)
   }
 
   return (
@@ -479,8 +636,7 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
                   value={form.npBranch}
                   onChange={(v) => updateField('npBranch', v)}
                   options={NP_BRANCHES[form.city] ?? []}
-                  inputMode="numeric"
-                  placeholder="Оберіть або введіть № відділення"
+                  placeholder="Оберіть або введіть № відділення чи вулицю"
                 />
                 {errors.npBranch && <p className="text-sm text-red-500">{errors.npBranch}</p>}
               </div>
@@ -510,21 +666,27 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
               id="notes"
               value={form.notes}
               onChange={(e) => updateField('notes', e.target.value)}
+              maxLength={1000}
               rows={3}
             />
           </div>
 
-          {error && (
-            <p className="text-base text-red-500">{error}</p>
-          )}
+          {promoNotice && <p className="text-sm text-amber-700">{promoNotice}</p>}
+          {error && <p className="text-base text-red-500">{error}</p>}
 
-          <Button type="submit" size="lg" className="w-full" disabled={loading}>
-            {loading ? 'Обробка...' : `Підтвердити замовлення (${formatPrice(effectiveTotal)})`}
+          <Button type="submit" size="lg" className="w-full" disabled={loading || hasUnavailable}>
+            {loading
+              ? 'Обробка...'
+              : `Підтвердити замовлення (${formatPrice(totals.total)})`}
           </Button>
 
           <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Lock className="size-3.5" />
-            <span>Оплата через WayForPay — дані захищені</span>
+            <span>
+              {onlinePaymentEnabled
+                ? 'Онлайн-оплата через WayForPay — дані захищені'
+                : 'Оплата при отриманні або після підтвердження менеджером'}
+            </span>
           </div>
         </form>
 
@@ -532,14 +694,13 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
           <h2 className="mb-4 text-lg font-semibold">Ваше замовлення</h2>
           <div className="space-y-3 rounded-lg border p-4">
             {state.items.map((item) => {
-              const qty = getQty(item.productId)
-              const zeroed = qty === 0
+              const unavailable = item.maxQty <= 0
               return (
                 <div
                   key={item.productId}
                   className={cn(
                     'flex items-center justify-between gap-3 text-base transition-opacity',
-                    zeroed && 'opacity-50'
+                    unavailable && 'opacity-50'
                   )}
                 >
                   <div className="min-w-0 flex-1">
@@ -554,24 +715,24 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
                         <Trash2 size={14} />
                       </button>
                     </div>
-                    {zeroed && (
-                      <p className="text-xs text-muted-foreground">Не увійде в замовлення</p>
+                    {unavailable && (
+                      <p className="text-xs text-destructive">Немає в наявності — видаліть позицію</p>
                     )}
                     <div className="mt-1 flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setQty(item.productId, Math.max(0, qty - 1))}
-                        disabled={qty <= 0}
+                        onClick={() => setQty(item.productId, item.qty - 1)}
+                        disabled={unavailable || item.qty <= 1}
                         aria-label="Зменшити кількість"
                         className="flex h-6 w-6 items-center justify-center rounded-md border text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
                       >
                         −
                       </button>
-                      <span className="min-w-6 text-center text-sm">{qty}</span>
+                      <span className="min-w-6 text-center text-sm">{item.qty}</span>
                       <button
                         type="button"
-                        onClick={() => setQty(item.productId, Math.min(item.maxQty, qty + 1))}
-                        disabled={qty >= item.maxQty}
+                        onClick={() => setQty(item.productId, Math.min(item.maxQty, item.qty + 1))}
+                        disabled={unavailable || item.qty >= item.maxQty}
                         aria-label="Збільшити кількість"
                         className="flex h-6 w-6 items-center justify-center rounded-md border text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
                       >
@@ -579,20 +740,20 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
                       </button>
                     </div>
                   </div>
-                  <span className="shrink-0">{formatPrice(item.price * qty)}</span>
+                  <span className="shrink-0">{formatPrice(item.price * item.qty)}</span>
                 </div>
               )
             })}
-            <div className="border-t pt-3 space-y-1.5">
-              {appliedPromo && promoDiscount > 0 && (
+            <div className="space-y-1.5 border-t pt-3">
+              {appliedPromo && totals.promoSavings > 0 && (
                 <>
                   <div className="flex items-center justify-between text-sm text-muted-foreground">
                     <span>Сума товарів</span>
-                    <span>{formatPrice(effectiveSubtotal)}</span>
+                    <span>{formatPrice(totals.subtotal)}</span>
                   </div>
                   <div className="flex items-center justify-between text-sm text-brand-dark">
                     <span>Промокод ({appliedPromo.code})</span>
-                    <span className="font-medium">−{formatPrice(promoDiscount)}</span>
+                    <span className="font-medium">−{formatPrice(totals.promoSavings)}</span>
                   </div>
                 </>
               )}
@@ -602,12 +763,16 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
                   Доставка
                 </span>
                 <span>
-                  {deliveryMethod === 'pickup' ? 'Самовивіз з магазину' : 'Нова Пошта'}
+                  {deliveryMethod === 'pickup'
+                    ? 'Безкоштовно (самовивіз)'
+                    : totals.qualifiesForFreeShipping
+                      ? 'Безкоштовно (Нова Пошта)'
+                      : `Нова Пошта (від ${formatPrice(FREE_SHIPPING_THRESHOLD)} безкоштовно)`}
                 </span>
               </div>
               <div className="mt-2 flex items-center justify-between text-lg font-semibold">
                 <span>До сплати:</span>
-                <span>{formatPrice(effectiveTotal)}</span>
+                <span>{formatPrice(totals.total)}</span>
               </div>
             </div>
           </div>

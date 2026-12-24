@@ -19,8 +19,22 @@ export default async function AccountLayout({
     getCurrentProfile(),
   ])
 
-  if (!user || !profile) {
+  if (!user) {
     redirect('/login?redirect=/account')
+  }
+
+  if (!profile) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <h1 className="text-xl font-bold text-foreground">Профіль тимчасово недоступний</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Не вдалося завантажити дані профілю. Спробуйте оновити сторінку або увійти повторно.
+        </p>
+        <div className="mt-4 flex justify-center">
+          <LogoutButton />
+        </div>
+      </div>
+    )
   }
 
   const stats = await getAccountSidebarStats(profile.id)
