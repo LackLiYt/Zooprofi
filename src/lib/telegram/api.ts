@@ -71,6 +71,7 @@ export interface TelegramApiClient {
     text: string,
     options?: TelegramSendOptions
   ) => Promise<void>
+  sendChatAction?: (chatId: number, action: 'typing') => Promise<void>
 }
 
 export function requestContactKeyboard(): TelegramReplyMarkup {
@@ -85,7 +86,8 @@ export function mainMenuKeyboard(): TelegramReplyMarkup {
   return {
     keyboard: [
       [{ text: '📦 Мої замовлення' }, { text: '🎁 Мої акції' }],
-      [{ text: '🔔 Сповіщення' }, { text: 'ℹ️ Допомога' }],
+      [{ text: '💬 Підтримка' }, { text: '🔔 Сповіщення' }],
+      [{ text: 'ℹ️ Допомога' }],
     ],
     resize_keyboard: true,
   }
@@ -204,6 +206,12 @@ export function createTelegramApiClient(botToken?: string): TelegramApiClient {
           : {}),
       })
     },
+    async sendChatAction(chatId, action) {
+      await callTelegramApi(token, 'sendChatAction', {
+        chat_id: chatId,
+        action,
+      })
+    },
   }
 }
 
@@ -222,6 +230,7 @@ export async function telegramSetWebhook(params: {
 export async function telegramSetMyCommands(botToken: string) {
   return callTelegramApi(botToken, 'setMyCommands', {
     commands: [
+      { command: 'support', description: 'Техпідтримка та питання' },
       { command: 'orders', description: 'Мої замовлення' },
       { command: 'promos', description: 'Мої акції та бонуси' },
       { command: 'notifications', description: 'Налаштування сповіщень' },

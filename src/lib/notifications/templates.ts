@@ -290,6 +290,65 @@ export function formatPersonalPromoMessage(promo: PersonalPromoNotificationData)
   return lines.join('\n')
 }
 
+export interface SupportAlertNotificationData {
+  ticketId: string
+  telegramUsername?: string | null
+  subject?: string | null
+  message: string
+  reason?: string | null
+}
+
+export function buildAdminSupportKeyboard(
+  ticketId: string,
+  siteUrl: string,
+  closed = false
+): TelegramReplyMarkup | undefined {
+  const cleanUrl = siteUrl.replace(/\/$/, '')
+  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
+  if (!closed) {
+    rows.push([
+      { text: '✅ Взяти в роботу', callback_data: `sup:take:${ticketId}` },
+      { text: '✔️ Закрити', callback_data: `sup:adm_close:${ticketId}` },
+    ])
+  }
+  const adminBtn = optionalUrlButton(
+    '💬 Відкрити в адмінці',
+    `${cleanUrl}/admin/support?ticket=${ticketId}`
+  )
+  if (adminBtn.length > 0) {
+    rows.push(adminBtn)
+  }
+  return rows.length > 0 ? { inline_keyboard: rows } : undefined
+}
+
+export function formatAdminSupportEscalationMessage(
+  data: SupportAlertNotificationData
+): string {
+  const shortId = data.ticketId.slice(0, 8)
+  const lines = [
+    `🆘 <b>Звернення в підтримку #${escapeHtml(shortId)}</b>`,
+    data.telegramUsername ? `Клієнт: @${escapeHtml(data.telegramUsername)}` : 'Клієнт: Telegram',
+  ]
+  if (data.reason) {
+    lines.push(`Причина: ${escapeHtml(data.reason)}`)
+  }
+  lines.push('', `<b>Повідомлення:</b>\n${escapeHtml(data.message)}`)
+  return lines.join('\n')
+}
+
+export function formatAdminSupportUserMessage(
+  data: SupportAlertNotificationData
+): string {
+  const shortId = data.ticketId.slice(0, 8)
+  const lines = [
+    `💬 <b>Нове повідомлення у зверненні #${escapeHtml(shortId)}</b>`,
+    data.telegramUsername ? `Клієнт: @${escapeHtml(data.telegramUsername)}` : 'Клієнт: Telegram',
+    '',
+    escapeHtml(data.message),
+  ]
+  return lines.join('\n')
+}
+
 export function parseAdminChatIds(raw: string | undefined | null): number[] {
   if (!raw) return []
   const ids = new Set<number>()

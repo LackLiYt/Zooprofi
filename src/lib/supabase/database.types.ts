@@ -1751,6 +1751,106 @@ export type Database = {
         }
         Relationships: []
       }
+      support_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: number
+          model: string | null
+          sender_type: string
+          sender_user_id: string | null
+          telegram_user_id: number | null
+          ticket_id: string
+          tokens_in: number | null
+          tokens_out: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: never
+          model?: string | null
+          sender_type: string
+          sender_user_id?: string | null
+          telegram_user_id?: number | null
+          ticket_id: string
+          tokens_in?: number | null
+          tokens_out?: number | null
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: never
+          model?: string | null
+          sender_type?: string
+          sender_user_id?: string | null
+          telegram_user_id?: number | null
+          ticket_id?: string
+          tokens_in?: number | null
+          tokens_out?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          ai_turns: number
+          assigned_to: string | null
+          closed_at: string | null
+          created_at: string
+          escalation_reason: string | null
+          id: string
+          last_message_at: string
+          status: string
+          subject: string | null
+          telegram_chat_id: number
+          telegram_user_id: number
+          telegram_username: string | null
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ai_turns?: number
+          assigned_to?: string | null
+          closed_at?: string | null
+          created_at?: string
+          escalation_reason?: string | null
+          id?: string
+          last_message_at?: string
+          status?: string
+          subject?: string | null
+          telegram_chat_id: number
+          telegram_user_id: number
+          telegram_username?: string | null
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          ai_turns?: number
+          assigned_to?: string | null
+          closed_at?: string | null
+          created_at?: string
+          escalation_reason?: string | null
+          id?: string
+          last_message_at?: string
+          status?: string
+          subject?: string | null
+          telegram_chat_id?: number
+          telegram_user_id?: number
+          telegram_username?: string | null
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       sync_log: {
         Row: {
           changed_fields: string[] | null
@@ -2179,4 +2279,3 @@ export const Constants = {
     },
   },
 } as const
-

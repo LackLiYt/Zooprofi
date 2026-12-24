@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaff } from '@/lib/auth/require-staff'
 import { isValidCoords } from '@/lib/maps'
+import { createTelegramApiClient } from '@/lib/telegram/api'
+import { escapeHtml } from '@/lib/notifications/templates'
 import { refresh, revalidatePath } from 'next/cache'
 
 const ALLOWED_PRODUCT_FIELDS = [
@@ -939,4 +941,186 @@ export async function deleteLocation(id: string) {
   revalidatePath('/')
   revalidatePath('/checkout')
   revalidatePath('/admin/locations')
+}
+
+export interface AdminSupportTicketRow {
+  id: string
+  telegram_chat_id: number
+  telegram_user_id: number
+  telegram_username: string | null
+  user_id: string | null
+  status: 'ai_active' | 'waiting_human' | 'human_active' | 'closed'
+  assigned_to: string | null
+  subject: string | null
+  escalation_reason: string | null
+  ai_turns: number
+  last_message_at: string
+  closed_at: string | null
+  created_at: string
+}
+
+export interface AdminSupportMessageRow {
+  id: number
+  ticket_id: string
+  sender_type: 'user' | 'ai' | 'agent' | 'system'
+  sender_user_id: string | null
+  body: string
+  model: string | null
+  tokens_in: number | null
+  tokens_out: number | null
+  created_at: string
+}
+
+const SUPPORT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function getSupportTickets(): Promise<AdminSupportTicketRow[]> {
+  const { supabase } = await requireStaff()
+  const { data } = await supabase
+    .from('support_tickets')
+    .select(
+      'id, telegram_chat_id, telegram_user_id, telegram_username, user_id, status, assigned_to, subject, escalation_reason, ai_turns, last_message_at, closed_at, created_at'
+    )
+    .order('last_message_at', { ascending: false })
+    .limit(200)
+
+  return (data ?? []) as AdminSupportTicketRow[]
+}
+
+export async function getSupportMessages(ticketId: string): Promise<AdminSupportMessageRow[]> {
+  const { supabase } = await requireStaff()
+  if (!SUPPORT_UUID_RE.test(ticketId)) return []
+  const { data } = await supabase
+    .from('support_messages')
+    .select('id, ticket_id, sender_type, sender_user_id, body, model, tokens_in, tokens_out, created_at')
+    .eq('ticket_id', ticketId)
+    .order('created_at', { ascending: true })
+    .limit(500)
+
+  return (data ?? []) as AdminSupportMessageRow[]
+}
+
+export async function assignSupportTicket(ticketId: string) {
+  const { user } = await requireStaff()
+  if (!SUPPORT_UUID_RE.test(ticketId)) throw new Error('Некоректний ID звернення')
+  const admin = createAdminClient()
+
+  const { error } = await admin
+    .from('support_tickets')
+    .update({
+      status: 'human_active',
+      assigned_to: user.id,
+      last_message_at: new Date().toISOString(),
+    })
+    .eq('id', ticketId)
+  if (error) throw new Error(error.message)
+
+  await admin.from('support_messages').insert({
+    ticket_id: ticketId,
+    sender_type: 'system',
+    sender_user_id: user.id,
+    body: 'Менеджер взяв звернення в роботу.',
+  })
+
+  await auditLog(user.id, 'assign_support_ticket', 'support_tickets', ticketId)
+  revalidatePath('/admin/support')
+}
+
+export async function replySupportTicket(ticketId: string, replyText: string) {
+  const { user } = await requireStaff()
+  if (!SUPPORT_UUID_RE.test(ticketId)) throw new Error('Некоректний ID звернення')
+  const cleanText = replyText.trim().slice(0, 3500)
+  if (!cleanText) throw new Error('Текст відповіді не може бути порожнім')
+
+  const admin = createAdminClient()
+  const { data: ticket, error: ticketErr } = await admin
+    .from('support_tickets')
+    .select('id, telegram_chat_id, status')
+    .eq('id', ticketId)
+    .maybeSingle()
+
+  if (ticketErr || !ticket) throw new Error('Звернення не знайдено')
+
+  const api = createTelegramApiClient()
+  try {
+    await api.sendMessage(
+      Number(ticket.telegram_chat_id),
+      `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(cleanText)}`,
+      {
+        parseMode: 'HTML',
+        disableWebPagePreview: true,
+        replyMarkup: {
+          inline_keyboard: [[{ text: '✔️ Питання вирішено', callback_data: 'sup:close' }]],
+        },
+      }
+    )
+  } catch (err) {
+    throw new Error(
+      `Не вдалося надіслати повідомлення в Telegram: ${err instanceof Error ? err.message : String(err)}`
+    )
+  }
+
+  const nowIso = new Date().toISOString()
+  await admin.from('support_messages').insert({
+    ticket_id: ticketId,
+    sender_type: 'agent',
+    sender_user_id: user.id,
+    body: cleanText,
+  })
+
+  await admin
+    .from('support_tickets')
+    .update({
+      status: 'human_active',
+      assigned_to: user.id,
+      last_message_at: nowIso,
+      closed_at: null,
+    })
+    .eq('id', ticketId)
+
+  await auditLog(user.id, 'reply_support_ticket', 'support_tickets', ticketId)
+  revalidatePath('/admin/support')
+}
+
+export async function closeSupportTicket(ticketId: string) {
+  const { user } = await requireStaff()
+  if (!SUPPORT_UUID_RE.test(ticketId)) throw new Error('Некоректний ID звернення')
+  const admin = createAdminClient()
+
+  const { data: ticket } = await admin
+    .from('support_tickets')
+    .select('id, telegram_chat_id')
+    .eq('id', ticketId)
+    .maybeSingle()
+  if (!ticket) throw new Error('Звернення не знайдено')
+
+  const { error } = await admin
+    .from('support_tickets')
+    .update({
+      status: 'closed',
+      closed_at: new Date().toISOString(),
+      last_message_at: new Date().toISOString(),
+    })
+    .eq('id', ticketId)
+  if (error) throw new Error(error.message)
+
+  await admin.from('support_messages').insert({
+    ticket_id: ticketId,
+    sender_type: 'system',
+    sender_user_id: user.id,
+    body: 'Звернення закрито менеджером.',
+  })
+
+  // Best-effort notify customer
+  try {
+    const api = createTelegramApiClient()
+    await api.sendMessage(
+      Number(ticket.telegram_chat_id),
+      'Ваше звернення закрито менеджером Zooprofi ✅ Якщо залишаться питання — просто напишіть нам знову або натисніть /support.'
+    )
+  } catch {
+    // Do not fail ticket closure if customer blocked bot
+  }
+
+  await auditLog(user.id, 'close_support_ticket', 'support_tickets', ticketId)
+  revalidatePath('/admin/support')
 }

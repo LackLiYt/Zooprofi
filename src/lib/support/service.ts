@@ -1,0 +1,541 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { dispatchPendingNotifications, resolveAdminChatIds } from '../notifications/dispatcher'
+import type { TelegramApiClient } from '../telegram/api'
+import { buildSupportLiveContext, looksLikeHumanEscalationRequest } from './context'
+import { buildSupportSystemPrompt, STORE_SUPPORT_PHONE } from './knowledge'
+import {
+  callOpenRouterSupport,
+  getOpenRouterConfig,
+  isSupportAiEnabled,
+  type OpenRouterChatMessage,
+} from './openrouter'
+
+export type SupportTicketStatus = 'ai_active' | 'waiting_human' | 'human_active' | 'closed'
+
+export interface SupportTicketRow {
+  id: string
+  telegram_chat_id: number
+  telegram_user_id: number
+  telegram_username: string | null
+  user_id: string | null
+  status: SupportTicketStatus
+  assigned_to: string | null
+  subject: string | null
+  escalation_reason: string | null
+  ai_turns: number
+  last_message_at: string
+  closed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface HandleSupportMessageResult {
+  ticketId: string
+  mode: 'ai_replied' | 'escalated' | 'forwarded_to_human' | 'rate_limited' | 'too_long'
+  replyText: string
+  needsEscalationButton: boolean
+}
+
+const MAX_MESSAGE_LENGTH = 600
+const HISTORY_LIMIT = 8
+const USER_MSG_NOTIFY_DEBOUNCE_MS = 2 * 60_000
+
+const RATE_LIMIT_LINKED = { tenMin: 10, day: 30 }
+const RATE_LIMIT_GUEST = { tenMin: 5, day: 15 }
+
+export async function getActiveSupportTicketByChat(
+  admin: SupabaseClient,
+  chatId: number
+): Promise<SupportTicketRow | null> {
+  const { data } = await admin
+    .from('support_tickets')
+    .select('*')
+    .eq('telegram_chat_id', chatId)
+    .in('status', ['ai_active', 'waiting_human', 'human_active'])
+    .order('last_message_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  return (data as SupportTicketRow | null) ?? null
+}
+
+export async function openOrGetActiveSupportTicket(
+  admin: SupabaseClient,
+  params: {
+    chatId: number
+    telegramUserId: number
+    telegramUsername: string | null
+    userId?: string | null
+    subject?: string | null
+    initialStatus?: SupportTicketStatus
+  }
+): Promise<SupportTicketRow> {
+  const existing = await getActiveSupportTicketByChat(admin, params.chatId)
+  if (existing) {
+    if (!existing.user_id && params.userId) {
+      await admin
+        .from('support_tickets')
+        .update({ user_id: params.userId })
+        .eq('id', existing.id)
+      return { ...existing, user_id: params.userId }
+    }
+    return existing
+  }
+
+  const { data, error } = await admin
+    .from('support_tickets')
+    .insert({
+      telegram_chat_id: params.chatId,
+      telegram_user_id: params.telegramUserId,
+      telegram_username: params.telegramUsername,
+      user_id: params.userId ?? null,
+      status: params.initialStatus ?? 'ai_active',
+      subject: params.subject?.trim().slice(0, 120) || null,
+      last_message_at: new Date().toISOString(),
+    })
+    .select('*')
+    .single()
+
+  if (error) {
+    // Handle concurrent insert hitting partial unique index
+    const retried = await getActiveSupportTicketByChat(admin, params.chatId)
+    if (retried) return retried
+    throw new Error(`support_tickets insert failed: ${error.message}`)
+  }
+
+  return data as SupportTicketRow
+}
+
+async function checkAiRateLimit(
+  admin: SupabaseClient,
+  telegramUserId: number,
+  isLinked: boolean
+): Promise<boolean> {
+  const limits = isLinked ? RATE_LIMIT_LINKED : RATE_LIMIT_GUEST
+  const now = Date.now()
+  const tenMinAgo = new Date(now - 10 * 60_000).toISOString()
+  const dayAgo = new Date(now - 24 * 60 * 60_000).toISOString()
+
+  const [recentRes, dayRes] = await Promise.all([
+    admin
+      .from('support_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('sender_type', 'ai')
+      .eq('telegram_user_id', telegramUserId)
+      .gte('created_at', tenMinAgo),
+    admin
+      .from('support_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('sender_type', 'ai')
+      .eq('telegram_user_id', telegramUserId)
+      .gte('created_at', dayAgo),
+  ])
+
+  const recentCount = recentRes.count ?? 0
+  const dayCount = dayRes.count ?? 0
+  return recentCount < limits.tenMin && dayCount < limits.day
+}
+
+async function enqueueSupportStaffAlert(
+  admin: SupabaseClient,
+  params: {
+    eventType: 'support_escalation' | 'support_user_message'
+    ticket: SupportTicketRow
+    message: string
+    reason?: string | null
+    dedupeBucket: string
+    api?: TelegramApiClient
+  }
+): Promise<void> {
+  try {
+    const chatIds = await resolveAdminChatIds(admin)
+    if (chatIds.length === 0) return
+
+    const rows = chatIds.map((chatId) => ({
+      channel: 'telegram',
+      event_type: params.eventType,
+      dedupe_key: `${params.eventType}:${params.ticket.id}:${params.dedupeBucket}:${chatId}`,
+      recipient_chat_id: chatId,
+      order_id: null,
+      payload: {
+        ticketId: params.ticket.id,
+        telegramUsername: params.ticket.telegram_username,
+        subject: params.ticket.subject,
+        message: params.message.slice(0, 600),
+        reason: params.reason ?? null,
+        status: params.ticket.status,
+      },
+      status: 'pending',
+    }))
+
+    await admin.from('notification_log').upsert(rows, {
+      onConflict: 'dedupe_key',
+      ignoreDuplicates: true,
+    })
+
+    await dispatchPendingNotifications(admin, { limit: 10, api: params.api })
+  } catch (err) {
+    console.error('enqueueSupportStaffAlert error:', err)
+  }
+}
+
+export async function escalateSupportTicket(
+  admin: SupabaseClient,
+  params: {
+    chatId: number
+    telegramUserId: number
+    telegramUsername: string | null
+    userId?: string | null
+    reason: string
+    lastUserMessage?: string
+    api?: TelegramApiClient
+  }
+): Promise<SupportTicketRow> {
+  const ticket = await openOrGetActiveSupportTicket(admin, {
+    chatId: params.chatId,
+    telegramUserId: params.telegramUserId,
+    telegramUsername: params.telegramUsername,
+    userId: params.userId,
+    subject: params.lastUserMessage ?? 'Запит на оператора',
+    initialStatus: 'waiting_human',
+  })
+
+  const { data: updated } = await admin
+    .from('support_tickets')
+    .update({
+      status: ticket.status === 'human_active' ? 'human_active' : 'waiting_human',
+      escalation_reason: params.reason.slice(0, 200),
+      last_message_at: new Date().toISOString(),
+    })
+    .eq('id', ticket.id)
+    .select('*')
+    .maybeSingle()
+
+  const nextTicket = (updated as SupportTicketRow | null) ?? {
+    ...ticket,
+    status: 'waiting_human',
+    escalation_reason: params.reason,
+  }
+
+  await admin.from('support_messages').insert({
+    ticket_id: nextTicket.id,
+    telegram_user_id: params.telegramUserId,
+    sender_type: 'system',
+    body: `Звернення передано менеджеру (${params.reason.slice(0, 160)})`,
+  })
+
+  await enqueueSupportStaffAlert(admin, {
+    eventType: 'support_escalation',
+    ticket: nextTicket,
+    message: params.lastUserMessage ?? nextTicket.subject ?? 'Клієнт просить живого оператора',
+    reason: params.reason,
+    dedupeBucket: 'esc',
+    api: params.api,
+  })
+
+  return nextTicket
+}
+
+export async function closeSupportTicketByUser(
+  admin: SupabaseClient,
+  chatId: number
+): Promise<boolean> {
+  const active = await getActiveSupportTicketByChat(admin, chatId)
+  if (!active) return false
+
+  await admin
+    .from('support_tickets')
+    .update({
+      status: 'closed',
+      closed_at: new Date().toISOString(),
+      last_message_at: new Date().toISOString(),
+    })
+    .eq('id', active.id)
+
+  await admin.from('support_messages').insert({
+    ticket_id: active.id,
+    telegram_user_id: active.telegram_user_id,
+    sender_type: 'system',
+    body: 'Діалог закрито клієнтом у Telegram.',
+  })
+
+  return true
+}
+
+export async function updateSupportTicketByStaff(
+  admin: SupabaseClient,
+  params: {
+    ticketId: string
+    actorId: string
+    action: 'take' | 'close'
+  }
+): Promise<{ ok: true; ticket: SupportTicketRow } | { ok: false; error: string }> {
+  const { data: ticket } = await admin
+    .from('support_tickets')
+    .select('*')
+    .eq('id', params.ticketId)
+    .maybeSingle()
+
+  if (!ticket) return { ok: false, error: 'Звернення не знайдено.' }
+
+  const patch =
+    params.action === 'take'
+      ? {
+          status: 'human_active',
+          assigned_to: params.actorId,
+          last_message_at: new Date().toISOString(),
+        }
+      : {
+          status: 'closed',
+          closed_at: new Date().toISOString(),
+          last_message_at: new Date().toISOString(),
+        }
+
+  const { data: updated, error } = await admin
+    .from('support_tickets')
+    .update(patch)
+    .eq('id', params.ticketId)
+    .select('*')
+    .single()
+
+  if (error) return { ok: false, error: error.message }
+
+  await admin.from('support_messages').insert({
+    ticket_id: params.ticketId,
+    sender_type: 'system',
+    sender_user_id: params.actorId,
+    body:
+      params.action === 'take'
+        ? 'Менеджер взяв звернення в роботу.'
+        : 'Звернення закрито менеджером.',
+  })
+
+  return { ok: true, ticket: updated as SupportTicketRow }
+}
+
+export async function handleSupportMessage(params: {
+  admin: SupabaseClient
+  api: TelegramApiClient
+  chatId: number
+  telegramUserId: number
+  telegramUsername: string | null
+  userId?: string | null
+  text: string
+  siteUrl: string
+}): Promise<HandleSupportMessageResult> {
+  const rawText = params.text.trim()
+  if (rawText.length > MAX_MESSAGE_LENGTH) {
+    const ticket = await openOrGetActiveSupportTicket(params.admin, {
+      chatId: params.chatId,
+      telegramUserId: params.telegramUserId,
+      telegramUsername: params.telegramUsername,
+      userId: params.userId,
+      subject: rawText.slice(0, 120),
+    })
+    return {
+      ticketId: ticket.id,
+      mode: 'too_long',
+      replyText: `Будь ласка, скоротіть питання до ${MAX_MESSAGE_LENGTH} символів — так я відповім швидше й точніше.`,
+      needsEscalationButton: true,
+    }
+  }
+
+  const ticket = await openOrGetActiveSupportTicket(params.admin, {
+    chatId: params.chatId,
+    telegramUserId: params.telegramUserId,
+    telegramUsername: params.telegramUsername,
+    userId: params.userId,
+    subject: rawText.slice(0, 120),
+  })
+
+  // Persist user message first so full history is never lost
+  await params.admin.from('support_messages').insert({
+    ticket_id: ticket.id,
+    telegram_user_id: params.telegramUserId,
+    sender_type: 'user',
+    sender_user_id: params.userId ?? null,
+    body: rawText,
+  })
+
+  const patchSubject = !ticket.subject ? { subject: rawText.slice(0, 120) } : {}
+  await params.admin
+    .from('support_tickets')
+    .update({
+      ...patchSubject,
+      last_message_at: new Date().toISOString(),
+    })
+    .eq('id', ticket.id)
+
+  // If ticket is already waiting for or handled by a human manager -> AI stays silent
+  if (ticket.status === 'waiting_human' || ticket.status === 'human_active') {
+    const bucket = String(Math.floor(Date.now() / USER_MSG_NOTIFY_DEBOUNCE_MS))
+    await enqueueSupportStaffAlert(params.admin, {
+      eventType: 'support_user_message',
+      ticket,
+      message: rawText,
+      dedupeBucket: bucket,
+      api: params.api,
+    })
+
+    return {
+      ticketId: ticket.id,
+      mode: 'forwarded_to_human',
+      replyText:
+        ticket.status === 'waiting_human'
+          ? `Ваше повідомлення додано до звернення. Очікуйте відповідь менеджера (також можете зателефонувати: ${STORE_SUPPORT_PHONE}).`
+          : 'Ваше повідомлення передано менеджеру.',
+      needsEscalationButton: false,
+    }
+  }
+
+  // Explicit request for a live manager / complaint / refund -> escalate immediately
+  if (looksLikeHumanEscalationRequest(rawText)) {
+    await escalateSupportTicket(params.admin, {
+      chatId: params.chatId,
+      telegramUserId: params.telegramUserId,
+      telegramUsername: params.telegramUsername,
+      userId: params.userId,
+      reason: 'Запит клієнта на живого менеджера або рекламація',
+      lastUserMessage: rawText,
+      api: params.api,
+    })
+    return {
+      ticketId: ticket.id,
+      mode: 'escalated',
+      replyText: `Зрозумів! Передав ваше звернення менеджеру Zooprofi. Він відповість просто сюди найближчим часом (робочі години: 09:00–20:00, тел. ${STORE_SUPPORT_PHONE}).`,
+      needsEscalationButton: false,
+    }
+  }
+
+  // Kill-switch or missing OPENROUTER_API_KEY -> route gracefully to human support
+  const config = isSupportAiEnabled() ? getOpenRouterConfig() : null
+  if (!config) {
+    await escalateSupportTicket(params.admin, {
+      chatId: params.chatId,
+      telegramUserId: params.telegramUserId,
+      telegramUsername: params.telegramUsername,
+      userId: params.userId,
+      reason: 'AI-помічник тимчасово вимкнений або не налаштований',
+      lastUserMessage: rawText,
+      api: params.api,
+    })
+    return {
+      ticketId: ticket.id,
+      mode: 'escalated',
+      replyText: `Зараз передав ваше питання менеджеру Zooprofi — він відповість сюди найближчим часом.\nТелефон підтримки: ${STORE_SUPPORT_PHONE}`,
+      needsEscalationButton: false,
+    }
+  }
+
+  // DB-backed rate limit check
+  const allowed = await checkAiRateLimit(
+    params.admin,
+    params.telegramUserId,
+    Boolean(params.userId)
+  )
+  if (!allowed) {
+    return {
+      ticketId: ticket.id,
+      mode: 'rate_limited',
+      replyText: `Ви надіслали багато повідомлень поспіль 🙂 Зачекайте кілька хвилин або натисніть «Покликати оператора», щоб звʼязатися з менеджером (${STORE_SUPPORT_PHONE}).`,
+      needsEscalationButton: true,
+    }
+  }
+
+  // Typing indicator before slow LLM call
+  await params.api.sendChatAction?.(params.chatId, 'typing').catch(() => {})
+
+  // Load recent conversation history + grounded live store/catalog/order context
+  const [{ data: historyRows }, liveContext] = await Promise.all([
+    params.admin
+      .from('support_messages')
+      .select('sender_type, body')
+      .eq('ticket_id', ticket.id)
+      .in('sender_type', ['user', 'ai', 'agent'])
+      .order('created_at', { ascending: false })
+      .limit(HISTORY_LIMIT),
+    buildSupportLiveContext({
+      admin: params.admin,
+      text: rawText,
+      userId: params.userId,
+      siteUrl: params.siteUrl,
+    }),
+  ])
+
+  const systemPrompt = buildSupportSystemPrompt(liveContext)
+  const historyMessages: OpenRouterChatMessage[] = (historyRows ?? [])
+    .slice()
+    .reverse()
+    .map((m) => ({
+      role: m.sender_type === 'user' ? 'user' : 'assistant',
+      content: String(m.body).slice(0, 800),
+    }))
+
+  const aiOutcome = await callOpenRouterSupport(
+    [{ role: 'system', content: systemPrompt }, ...historyMessages],
+    config
+  )
+
+  if (!aiOutcome.ok) {
+    console.error('OpenRouter support error:', aiOutcome.error)
+    await escalateSupportTicket(params.admin, {
+      chatId: params.chatId,
+      telegramUserId: params.telegramUserId,
+      telegramUsername: params.telegramUsername,
+      userId: params.userId,
+      reason: 'Тимчасова помилка AI-сервісу',
+      lastUserMessage: rawText,
+      api: params.api,
+    })
+    return {
+      ticketId: ticket.id,
+      mode: 'escalated',
+      replyText: `Не вдалося миттєво сформувати авто-відповідь — я вже передав ваше питання менеджеру Zooprofi. Також можете зателефонувати: ${STORE_SUPPORT_PHONE}.`,
+      needsEscalationButton: false,
+    }
+  }
+
+  const aiRes = aiOutcome.result
+  await params.admin.from('support_messages').insert({
+    ticket_id: ticket.id,
+    telegram_user_id: params.telegramUserId,
+    sender_type: 'ai',
+    body: aiRes.reply,
+    model: aiRes.model,
+    tokens_in: aiRes.tokensIn,
+    tokens_out: aiRes.tokensOut,
+  })
+
+  await params.admin
+    .from('support_tickets')
+    .update({
+      ai_turns: (ticket.ai_turns ?? 0) + 1,
+      last_message_at: new Date().toISOString(),
+    })
+    .eq('id', ticket.id)
+
+  if (aiRes.needsHuman) {
+    await escalateSupportTicket(params.admin, {
+      chatId: params.chatId,
+      telegramUserId: params.telegramUserId,
+      telegramUsername: params.telegramUsername,
+      userId: params.userId,
+      reason: aiRes.reason || 'AI визначив потребу в менеджері',
+      lastUserMessage: rawText,
+      api: params.api,
+    })
+    return {
+      ticketId: ticket.id,
+      mode: 'escalated',
+      replyText: `${aiRes.reply}\n\nПередав це звернення менеджеру Zooprofi — очікуйте відповідь сюди.`,
+      needsEscalationButton: false,
+    }
+  }
+
+  return {
+    ticketId: ticket.id,
+    mode: 'ai_replied',
+    replyText: aiRes.reply,
+    needsEscalationButton: true,
+  }
+}

@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ### Added
+- **Техпідтримка у Telegram-боті з ШІ-агентом через OpenRouter** (`20261225000001_telegram_support.sql`):
+  - Таблиці `public.support_tickets` (не більше 1 активного звернення на чат) і `public.support_messages` з покриваючими індексами, тригером `set_updated_at()` і RLS (лише `SELECT` для власника / staff; запис виключно через сервер).
+  - Беззалежний модуль `src/lib/support/` (`knowledge.ts`, `context.ts`, `openrouter.ts`, `service.ts`): live-контекст із `locations`, `search_products()` і знеособлених власних замовлень + ТТН (без PII), `AbortController` 8 с, optional fallback-модель, kill-switch `SUPPORT_AI_ENABLED`, DB-based rate-limit, автоескалація при скаргах / ветпитаннях / помилках API.
+  - Команда `/support`, кнопка `💬 Підтримка`, `sendChatAction('typing')`, inline-дії клієнта (`sup:escalate`, `sup:close`) і менеджера (`sup:take`, `sup:adm_close` із суворою перевіркою ролі в БД), алерти `support_escalation` / `support_user_message` у `notification_log`.
+  - Сторінка менеджерів `/admin/support` (`SupportInbox`) із фільтрами, повною історією (`Клієнт`, `AI` + модель/токени, `Менеджер`), призначенням, відповіддю прямо в Telegram і закриттям звернень.
+  - Юніт-тести `npm run test:support` і шаблон змінних `OPENROUTER_*` у `.env.example`.
 - **Повноцінна система відгуків на сторінках товарів** (`20261224000017_reviews_enhancement.sql`):
   - Поля `reviews.{pros,cons,is_verified_purchase,admin_reply,admin_reply_at,admin_replied_by}`, посилений тригер `protect_review_moderation()` та таблиця голосів `public.review_votes` (RLS + 1 голос на користувача на схвалений відгук).
   - На сторінці товару: зведення рейтингу з розподілом `5★..1★`, сортування (`Найновіші` / `Корисні` / `Висока` / `Низька`), фільтр «Тільки підтверджені покупки», бейдж **«Підтверджена покупка»** (автоперевірка `delivered`-замовлень), поля «Переваги / Недоліки», редагування зірок, блок **«Відповідь Zooprofi»** та голосування **«Корисно»** (`POST /api/reviews/[id]/vote`).
