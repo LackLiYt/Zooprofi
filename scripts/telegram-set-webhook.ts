@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { telegramSetWebhook } from '../src/lib/telegram/api'
+import { telegramSetMyCommands, telegramSetWebhook } from '../src/lib/telegram/api'
 
 function loadEnvLocal() {
   const envPath = path.resolve(process.cwd(), '.env.local')
@@ -38,7 +38,8 @@ async function main() {
 
   const webhookUrl = `${siteUrl}/api/telegram/webhook`
   await telegramSetWebhook({ botToken, url: webhookUrl, secretToken })
-  console.log(`Webhook registered: ${webhookUrl}`)
+  await telegramSetMyCommands(botToken)
+  console.log(`Webhook registered and commands synced: ${webhookUrl}`)
 }
 
 main()

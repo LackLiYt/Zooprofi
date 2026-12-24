@@ -13,20 +13,37 @@ import {
   sanitizeNextPath,
   timingSafeEqualString,
 } from '../tokens'
-import { handleTelegramUpdate, type TelegramHandlerDeps, type TelegramTokenRow } from '../handler'
+import {
+  handleTelegramUpdate,
+  type BotOrderSummary,
+  type LinkedProfileRow,
+  type TelegramHandlerDeps,
+  type TelegramTokenRow,
+} from '../handler'
 
 function createMockDeps() {
   const seenUpdates = new Set<number>()
   const tokens = new Map<string, { row: TelegramTokenRow; hash: string; patchHistory: Array<Record<string, unknown>> }>()
   const messages: Array<{ chatId: number; text: string }> = []
+  const callbackAnswers: Array<{ id: string; text?: string; showAlert?: boolean }> = []
+  const editedMessages: Array<{ chatId: number; messageId: number; text: string }> = []
+  const profiles = new Map<number, LinkedProfileRow>()
+  const orders = new Map<string, BotOrderSummary>()
   let linkedCount = 0
   let directRegCount = 0
+  let staffStatusChanges = 0
 
   const deps: TelegramHandlerDeps = {
     siteUrl: 'https://zooprofi.ua',
     api: {
       async sendMessage(chatId, text) {
         messages.push({ chatId, text })
+      },
+      async answerCallbackQuery(id, text, showAlert) {
+        callbackAnswers.push({ id, text, showAlert })
+      },
+      async editMessageText(chatId, messageId, text) {
+        editedMessages.push({ chatId, messageId, text })
       },
     },
     async claimUpdateId(id) {
@@ -64,14 +81,60 @@ function createMockDeps() {
       directRegCount += 1
       return { ok: true, created: true }
     },
+    async findProfileByTelegramUser(tgId) {
+      return profiles.get(tgId) ?? null
+    },
+    async listUserOrders(userId) {
+      return Array.from(orders.values()).filter((o) => o.user_id === userId)
+    },
+    async getOrderById(orderId) {
+      return orders.get(orderId) ?? null
+    },
+    async findUserOrderByShortId(userId, shortId) {
+      const clean = shortId.replace(/^#/, '').toLowerCase()
+      return (
+        Array.from(orders.values()).find(
+          (o) => o.user_id === userId && o.id.toLowerCase().startsWith(clean)
+        ) ?? null
+      )
+    },
+    async cancelOrderAsUser({ orderId, userId }) {
+      const order = orders.get(orderId)
+      if (!order || order.user_id !== userId) return { ok: false, error: 'Замовлення не знайдено.' }
+      if (order.status !== 'pending') return { ok: false, error: 'Не можна скасувати.' }
+      order.status = 'cancelled'
+      return { ok: true, order }
+    },
+    async updateOrderStatusAsStaff({ orderId, newStatus }) {
+      const order = orders.get(orderId)
+      if (!order) return { ok: false, error: 'Not found' }
+      const oldStatus = order.status ?? 'pending'
+      order.status = newStatus
+      staffStatusChanges += 1
+      return { ok: true, oldStatus, order }
+    },
+    async toggleNotificationPref({ userId, field }) {
+      for (const p of profiles.values()) {
+        if (p.id === userId) {
+          p[field] = !p[field]
+          return { ...p }
+        }
+      }
+      return null
+    },
   }
 
   return {
     deps,
     tokens,
     messages,
+    callbackAnswers,
+    editedMessages,
+    profiles,
+    orders,
     getLinkedCount: () => linkedCount,
     getDirectRegCount: () => directRegCount,
+    getStaffStatusChanges: () => staffStatusChanges,
   }
 }
 
@@ -214,4 +277,153 @@ test('completes verify_phone flow end-to-end and direct bot registration', async
   )
   assert.equal(directRes.reason, 'direct_registered')
   assert.equal(mock.getDirectRegCount(), 1)
+})
+
+test('handles /orders, customer cancel ownership check, and /notifications toggle', async () => {
+  const mock = createMockDeps()
+  const orderId = '11111111-2222-3333-4444-555555555555'
+  mock.profiles.set(1001, {
+    id: 'user-a',
+    role: 'customer',
+    full_name: 'Оксана',
+    phone: '+380501112233',
+    telegram_notifications_enabled: true,
+    telegram_promo_opt_in: false,
+    telegram_staff_alerts: false,
+  })
+  mock.profiles.set(1002, {
+    id: 'user-b',
+    role: 'customer',
+    full_name: 'Петро',
+    phone: '+380509998877',
+    telegram_notifications_enabled: true,
+    telegram_promo_opt_in: false,
+    telegram_staff_alerts: false,
+  })
+  mock.orders.set(orderId, {
+    id: orderId,
+    user_id: 'user-a',
+    status: 'pending',
+    total: 750,
+    currency: 'UAH',
+    created_at: new Date().toISOString(),
+  })
+
+  const listRes = await handleTelegramUpdate(
+    {
+      update_id: 200,
+      message: { message_id: 1, from: { id: 1001 }, chat: { id: 1001 }, text: '/orders' },
+    },
+    mock.deps
+  )
+  assert.equal(listRes.reason, 'orders_listed')
+
+  // User B must NOT be able to view or cancel User A's order
+  const forbiddenView = await handleTelegramUpdate(
+    {
+      update_id: 201,
+      callback_query: {
+        id: 'cq-1',
+        from: { id: 1002 },
+        message: { message_id: 5, chat: { id: 1002 } },
+        data: `ord:view:${orderId}`,
+      },
+    },
+    mock.deps
+  )
+  assert.equal(forbiddenView.reason, 'order_forbidden')
+
+  // User A confirms cancellation
+  const cancelRes = await handleTelegramUpdate(
+    {
+      update_id: 202,
+      callback_query: {
+        id: 'cq-2',
+        from: { id: 1001 },
+        message: { message_id: 6, chat: { id: 1001 } },
+        data: `ord:cancel_ok:${orderId}`,
+      },
+    },
+    mock.deps
+  )
+  assert.equal(cancelRes.reason, 'order_cancelled_by_customer')
+  assert.equal(mock.orders.get(orderId)?.status, 'cancelled')
+
+  // Notification toggle
+  const toggleRes = await handleTelegramUpdate(
+    {
+      update_id: 203,
+      callback_query: {
+        id: 'cq-3',
+        from: { id: 1001 },
+        message: { message_id: 7, chat: { id: 1001 } },
+        data: 'notif:toggle:promo',
+      },
+    },
+    mock.deps
+  )
+  assert.equal(toggleRes.reason, 'notif_toggled')
+  assert.equal(mock.profiles.get(1001)?.telegram_promo_opt_in, true)
+})
+
+test('blocks non-staff from admin inline status buttons and allows staff', async () => {
+  const mock = createMockDeps()
+  const orderId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  mock.orders.set(orderId, {
+    id: orderId,
+    user_id: 'user-a',
+    status: 'pending',
+    total: 900,
+    currency: 'UAH',
+    created_at: new Date().toISOString(),
+  })
+  mock.profiles.set(2001, {
+    id: 'cust-1',
+    role: 'customer',
+    full_name: 'Гість',
+    phone: null,
+    telegram_notifications_enabled: true,
+    telegram_promo_opt_in: false,
+    telegram_staff_alerts: false,
+  })
+  mock.profiles.set(2002, {
+    id: 'mgr-1',
+    role: 'manager',
+    full_name: 'Марія',
+    phone: null,
+    telegram_notifications_enabled: true,
+    telegram_promo_opt_in: false,
+    telegram_staff_alerts: true,
+  })
+
+  const denied = await handleTelegramUpdate(
+    {
+      update_id: 300,
+      callback_query: {
+        id: 'cq-adm-1',
+        from: { id: 2001 },
+        message: { message_id: 10, chat: { id: -1001 } },
+        data: `adm:st:${orderId}:confirmed`,
+      },
+    },
+    mock.deps
+  )
+  assert.equal(denied.reason, 'admin_status_forbidden')
+  assert.equal(mock.getStaffStatusChanges(), 0)
+
+  const allowed = await handleTelegramUpdate(
+    {
+      update_id: 301,
+      callback_query: {
+        id: 'cq-adm-2',
+        from: { id: 2002 },
+        message: { message_id: 10, chat: { id: -1001 } },
+        data: `adm:st:${orderId}:confirmed`,
+      },
+    },
+    mock.deps
+  )
+  assert.equal(allowed.reason, 'admin_status_updated')
+  assert.equal(mock.getStaffStatusChanges(), 1)
+  assert.equal(mock.orders.get(orderId)?.status, 'confirmed')
 })

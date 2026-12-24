@@ -7,7 +7,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createAdminClient } from '../src/lib/supabase/admin'
-import { createTelegramApiClient, telegramGetUpdates } from '../src/lib/telegram/api'
+import {
+  createTelegramApiClient,
+  telegramGetUpdates,
+  telegramSetMyCommands,
+} from '../src/lib/telegram/api'
 import { createSupabaseTelegramDeps, handleTelegramUpdate } from '../src/lib/telegram/handler'
 
 function loadEnvLocal() {
@@ -36,6 +40,13 @@ async function main() {
   const admin = createAdminClient()
   const api = createTelegramApiClient(botToken)
   const deps = createSupabaseTelegramDeps(admin, api)
+
+  try {
+    await telegramSetMyCommands(botToken)
+    console.log('[tg] bot menu commands synced')
+  } catch (err) {
+    console.warn('[tg] setMyCommands skipped:', err instanceof Error ? err.message : err)
+  }
 
   console.log('Zooprofi Telegram bot polling started. Press Ctrl+C to stop.')
   let offset: number | undefined
