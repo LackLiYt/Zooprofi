@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { formatKyivDateTime, formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { OrderStatusForm } from '@/components/admin/order-status-form'
+import { OrderShipmentForm } from '@/components/admin/order-shipment-form'
+import type { OrderShipmentRow } from '@/lib/admin/actions'
 import {
   notificationEventLabels,
   notificationStatusLabels,
@@ -18,12 +20,12 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   const { id } = await params
   const supabase = await createClient()
 
-  const [{ data: order }, { data: history }, { data: notifications }] = await Promise.all([
+  const [{ data: order }, { data: history }, { data: notifications }, { data: shipments }, { data: paymentTxs }] = await Promise.all([
     supabase
       .from('orders')
       .select(`
         id, user_id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
-        payment_status, payment_id, notes, created_at,
+        payment_status, payment_id, tracking_number, delivery_fee, notes, created_at,
         customer_name, customer_email, customer_phone,
         items:order_items(product_name, product_sku, qty, unit_price)
       `)
@@ -40,6 +42,19 @@ export default async function AdminOrderDetailPage({ params }: Props) {
       .eq('order_id', id)
       .order('created_at', { ascending: false })
       .limit(25),
+    supabase
+      .from('order_shipments')
+      .select('id, order_id, carrier, tracking_number, delivery_fee, status, shipped_at, delivered_at, notes, updated_at')
+      .eq('order_id', id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .returns<OrderShipmentRow[]>(),
+    supabase
+      .from('payment_transactions')
+      .select('id, provider, external_id, amount, currency, status, reason_code, created_at')
+      .eq('order_id', id)
+      .order('created_at', { ascending: false })
+      .limit(20),
   ])
 
   const { data: profile } = order?.user_id
@@ -180,6 +195,42 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <span>{formatPrice(order.total, order.currency)}</span>
             </div>
           </div>
+        </div>
+
+        <div className="rounded-lg border p-4 md:col-span-2">
+          <h2 className="mb-3 font-semibold">Доставка та ТТН</h2>
+          <OrderShipmentForm
+            orderId={order.id}
+            defaultCarrier={address?.delivery_method === 'pickup' ? 'pickup' : 'nova_poshta'}
+            shipment={shipments?.[0] ?? null}
+          />
+        </div>
+
+        <div className="rounded-lg border p-4 md:col-span-2">
+          <h2 className="mb-3 font-semibold">Транзакції оплати</h2>
+          {(paymentTxs ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Платіжних транзакцій ще не зафіксовано.</p>
+          ) : (
+            <div className="divide-y text-sm">
+              {(paymentTxs ?? []).map((tx) => (
+                <div key={tx.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <p className="font-medium">
+                      {tx.provider.toUpperCase()} · {formatPrice(Number(tx.amount), tx.currency)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatKyivDateTime(tx.created_at)}
+                      {tx.external_id ? ` · ID: ${tx.external_id}` : ''}
+                      {tx.reason_code ? ` · код: ${tx.reason_code}` : ''}
+                    </p>
+                  </div>
+                  <Badge variant={tx.status === 'approved' || tx.status === 'settled' ? 'default' : tx.status === 'declined' || tx.status === 'expired' ? 'destructive' : 'secondary'}>
+                    {tx.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="rounded-lg border p-4 md:col-span-2">

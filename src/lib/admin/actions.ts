@@ -696,6 +696,121 @@ export async function getProductPriceHistory(
   return data ?? []
 }
 
+export interface OrderShipmentRow {
+  id: number
+  order_id: string
+  carrier: 'nova_poshta' | 'pickup' | 'courier' | 'ukrposhta'
+  tracking_number: string | null
+  delivery_fee: number
+  status: 'preparing' | 'ready_for_pickup' | 'in_transit' | 'delivered' | 'returned' | 'cancelled'
+  shipped_at: string | null
+  delivered_at: string | null
+  notes: string | null
+  updated_at: string
+}
+
+const ALLOWED_CARRIERS = new Set(['nova_poshta', 'pickup', 'courier', 'ukrposhta'])
+const ALLOWED_SHIPMENT_STATUSES = new Set([
+  'preparing',
+  'ready_for_pickup',
+  'in_transit',
+  'delivered',
+  'returned',
+  'cancelled',
+])
+
+export async function upsertOrderShipment(
+  orderId: string,
+  input: {
+    carrier: string
+    status: string
+    trackingNumber?: string | null
+    deliveryFee?: number
+    notes?: string | null
+  }
+) {
+  const { supabase, user } = await requireStaff()
+  const carrier = input.carrier.trim()
+  const status = input.status.trim()
+  if (!ALLOWED_CARRIERS.has(carrier)) {
+    throw new Error('Некоректний перевізник')
+  }
+  if (!ALLOWED_SHIPMENT_STATUSES.has(status)) {
+    throw new Error('Некоректний статус відправлення')
+  }
+
+  const trackingNumber = input.trackingNumber?.trim() || null
+  if (trackingNumber && trackingNumber.length > 64) {
+    throw new Error('Номер ТТН занадто довгий')
+  }
+
+  const deliveryFee =
+    input.deliveryFee != null && Number.isFinite(Number(input.deliveryFee))
+      ? Math.max(0, Number(input.deliveryFee))
+      : 0
+  const notes = input.notes?.trim().slice(0, 500) || null
+
+  const { data: existing } = await supabase
+    .from('order_shipments')
+    .select('id, shipped_at, delivered_at')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  const nowIso = new Date().toISOString()
+  const shippedAt =
+    existing?.shipped_at ?? (status === 'in_transit' || status === 'delivered' ? nowIso : null)
+  const deliveredAt = existing?.delivered_at ?? (status === 'delivered' ? nowIso : null)
+
+  if (existing) {
+    const { error } = await supabase
+      .from('order_shipments')
+      .update({
+        carrier,
+        status,
+        tracking_number: trackingNumber,
+        delivery_fee: deliveryFee,
+        notes,
+        shipped_at: shippedAt,
+        delivered_at: deliveredAt,
+      })
+      .eq('id', existing.id)
+    if (error) throw new Error(error.message)
+  } else {
+    const { error } = await supabase.from('order_shipments').insert({
+      order_id: orderId,
+      carrier,
+      status,
+      tracking_number: trackingNumber,
+      delivery_fee: deliveryFee,
+      notes,
+      shipped_at: shippedAt,
+      delivered_at: deliveredAt,
+    })
+    if (error) throw new Error(error.message)
+  }
+
+  // Keep summary fields on orders synchronized for fast list & customer views
+  await supabase
+    .from('orders')
+    .update({
+      tracking_number: trackingNumber,
+      delivery_fee: deliveryFee,
+    })
+    .eq('id', orderId)
+
+  await auditLog(user.id, 'upsert_shipment', 'order_shipments', orderId, {
+    carrier,
+    status,
+    tracking_number: trackingNumber,
+    delivery_fee: deliveryFee,
+  })
+
+  revalidatePath(`/admin/orders/${orderId}`)
+  revalidatePath(`/orders/${orderId}`)
+}
+
 export async function deleteLocation(id: string) {
   const { supabase, user } = await requireStaff()
   const { error } = await supabase.from('locations').delete().eq('id', id)

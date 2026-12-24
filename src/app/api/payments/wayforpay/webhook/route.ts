@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 
   const { data: order } = await admin
     .from('orders')
-    .select('id, total, payment_status')
+    .select('id, total, currency, payment_status')
     .eq('id', orderId)
     .maybeSingle()
 
@@ -54,19 +54,52 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Order not found' }, { status: 404 })
   }
 
-  const paid =
-    body.transactionStatus === 'Approved' || body.transactionStatus === 'Settled'
-  const declined =
-    body.transactionStatus === 'Declined' || body.transactionStatus === 'Expired'
+  const rawStatus = (body.transactionStatus ?? '').trim()
+  const mappedTxStatus =
+    rawStatus === 'Approved'
+      ? 'approved'
+      : rawStatus === 'Settled'
+        ? 'settled'
+        : rawStatus === 'Declined'
+          ? 'declined'
+          : rawStatus === 'Expired'
+            ? 'expired'
+            : rawStatus === 'Refunded'
+              ? 'refunded'
+              : 'pending'
+
+  const externalId = body.transactionId ?? body.authCode ?? null
+  const amountNum = Number(body.amount)
+  const currency = (body.currency ?? order.currency ?? 'UAH').trim().toUpperCase()
+  const idempotencyKey = `wayforpay:${orderId}:${externalId ?? 'none'}:${mappedTxStatus}:${Number.isFinite(amountNum) ? amountNum.toFixed(2) : 'na'}`
+
+  await admin.from('payment_transactions').upsert(
+    {
+      order_id: orderId,
+      provider: 'wayforpay',
+      external_id: externalId,
+      idempotency_key: idempotencyKey,
+      amount: Number.isFinite(amountNum) && amountNum >= 0 ? amountNum : Number(order.total),
+      currency,
+      status: mappedTxStatus,
+      reason_code: body.reasonCode != null ? String(body.reasonCode) : null,
+      raw_payload: body as unknown as Record<string, unknown>,
+    },
+    { onConflict: 'idempotency_key', ignoreDuplicates: true }
+  )
+
+  const currencyMatches = currency === String(order.currency ?? 'UAH').toUpperCase()
+  const paid = rawStatus === 'Approved' || rawStatus === 'Settled'
+  const declined = rawStatus === 'Declined' || rawStatus === 'Expired'
 
   if (paid && order.payment_status !== 'paid') {
-    const amountMatches = Math.abs(Number(body.amount) - Number(order.total)) <= 0.01
-    if (amountMatches) {
+    const amountMatches = Math.abs(amountNum - Number(order.total)) <= 0.01
+    if (amountMatches && currencyMatches) {
       await admin
         .from('orders')
         .update({
           payment_status: 'paid',
-          payment_id: body.transactionId ?? body.authCode ?? orderId,
+          payment_id: externalId ?? orderId,
         })
         .eq('id', orderId)
       revalidatePath(`/orders/${orderId}`)
@@ -79,6 +112,14 @@ export async function POST(request: Request) {
       .update({ payment_status: 'failed' })
       .eq('id', orderId)
     revalidatePath(`/orders/${orderId}`)
+  } else if (rawStatus === 'Refunded' && order.payment_status === 'paid') {
+    await admin
+      .from('orders')
+      .update({ payment_status: 'refunded' })
+      .eq('id', orderId)
+    revalidatePath(`/orders/${orderId}`)
+    revalidatePath('/admin/orders')
+    revalidatePath(`/admin/orders/${orderId}`)
   }
 
   return NextResponse.json(buildWayForPayAck(orderId, secretKey))

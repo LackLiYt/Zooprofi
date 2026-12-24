@@ -585,6 +585,73 @@ export type Database = {
           },
         ]
       }
+      order_shipments: {
+        Row: {
+          carrier: string
+          city_ref: string | null
+          created_at: string
+          delivered_at: string | null
+          delivery_fee: number
+          id: number
+          notes: string | null
+          order_id: string
+          pickup_location_id: string | null
+          shipped_at: string | null
+          status: string
+          tracking_number: string | null
+          updated_at: string
+          warehouse_ref: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          carrier: string
+          city_ref?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          delivery_fee?: number
+          id?: never
+          notes?: string | null
+          order_id: string
+          pickup_location_id?: string | null
+          shipped_at?: string | null
+          status?: string
+          tracking_number?: string | null
+          updated_at?: string
+          warehouse_ref?: string | null
+        }
+        Update: {
+          carrier?: string
+          city_ref?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          delivery_fee?: number
+          id?: never
+          notes?: string | null
+          order_id?: string
+          pickup_location_id?: string | null
+          shipped_at?: string | null
+          status?: string
+          tracking_number?: string | null
+          updated_at?: string
+          warehouse_ref?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_shipments_pickup_location_id_fkey"
+            columns: ["pickup_location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_status_history: {
         Row: {
           changed_by: string | null
@@ -726,6 +793,57 @@ export type Database = {
             columns: ["promo_code_id"]
             isOneToOne: false
             referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_transactions: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          external_id: string | null
+          id: number
+          idempotency_key: string | null
+          order_id: string
+          provider: string
+          raw_payload: NonNullable<Json>
+          reason_code: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string
+          external_id?: string | null
+          id?: never
+          idempotency_key?: string | null
+          order_id: string
+          provider: string
+          raw_payload?: NonNullable<Json>
+          reason_code?: string | null
+          status: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          external_id?: string | null
+          id?: never
+          idempotency_key?: string | null
+          order_id?: string
+          provider?: string
+          raw_payload?: NonNullable<Json>
+          reason_code?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]

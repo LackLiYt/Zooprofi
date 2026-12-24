@@ -30,7 +30,7 @@ export default async function OrderPage({ params }: Props) {
     .from('orders')
     .select(`
       id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
-      payment_status, created_at, notes, user_id, guest_token,
+      payment_status, tracking_number, created_at, notes, user_id, guest_token,
       items:order_items(id, product_id, product_name, product_sku, qty, unit_price)
     `)
     .eq('id', id)
@@ -223,6 +223,12 @@ export default async function OrderPage({ params }: Props) {
               </>
             )}
           </p>
+          {order.tracking_number && (
+            <p className="mt-2 border-t pt-2 text-sm">
+              <span className="text-muted-foreground">ТТН:</span>{' '}
+              <span className="font-mono font-medium">{order.tracking_number}</span>
+            </p>
+          )}
           {order.notes && (
             <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
               Примітка: {order.notes}
