@@ -87,7 +87,7 @@ export default async function HomePage() {
         ))}
       </ProductCarousel>
 
-      <section id="benefits" className="bg-brand-light/40 py-12">
+      <section id="benefits" className="scroll-mt-4 bg-brand-light/40 py-12">
         <div className="mx-auto max-w-7xl px-4">
           <div className="grid gap-6 md:grid-cols-3">
             <div className="rounded-xl bg-white p-6 text-center shadow-sm">
@@ -143,7 +143,7 @@ export default async function HomePage() {
       )}
 
       {featuredBrands.length > 0 && (
-        <section id="brands" className="bg-gray-50 py-12">
+        <section id="brands" className="scroll-mt-4 bg-gray-50 py-12">
           <div className="mx-auto max-w-7xl px-4">
             <div className="mb-8 flex items-center justify-between">
               <h2 className="text-3xl font-bold text-gray-900">Популярні бренди</h2>

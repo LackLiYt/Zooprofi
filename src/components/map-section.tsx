@@ -216,7 +216,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
   const storeWord = ukPlural(locations.length, ['магазин', 'магазини', 'магазинів'])
 
   return (
-    <section id="stores" className="bg-gray-50 py-12">
+    <section id="stores" className="scroll-mt-4 bg-gray-50 py-12">
       <div className="mx-auto max-w-7xl px-4">
         <h2 className="mb-2 text-2xl font-bold text-gray-900 md:text-[28px]">
           Наші магазини
