@@ -66,6 +66,11 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
     }
     setBusy(false)
     setCancelOpen(false)
+    void fetch(`/api/orders/${orderId}/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'cancelled' }),
+    }).catch(() => {})
     router.refresh()
   }
 
@@ -92,6 +97,11 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
     }
     setBusy(false)
     setEditOpen(false)
+    void fetch(`/api/orders/${orderId}/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'updated' }),
+    }).catch(() => {})
     router.refresh()
   }
 

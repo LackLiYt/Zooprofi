@@ -1,46 +1,81 @@
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { formatPrice } from '@/lib/format'
+import { Badge } from '@/components/ui/badge'
 import { OrderStatusForm } from '@/components/admin/order-status-form'
+import { statusLabels } from '@/lib/order-labels'
 
 interface Props {
   params: Promise<{ id: string }>
 }
 
-const statusLabels: Record<string, string> = {
-  pending: 'Очікує підтвердження',
-  confirmed: 'Підтверджено',
-  processing: 'В обробці',
-  shipped: 'Відправлено',
-  delivered: 'Доставлено',
-  cancelled: 'Скасовано',
-  refunded: 'Повернено',
+const sourceLabels: Record<string, string> = {
+  web: 'Сайт',
+  admin: 'Адмінка',
+  telegram_bot: 'Telegram-бот',
+  system: 'Система',
+}
+
+const notificationStatusLabels: Record<string, string> = {
+  pending: 'В черзі',
+  sending: 'Надсилається',
+  sent: 'Надіслано',
+  failed: 'Помилка',
+  skipped: 'Пропущено',
 }
 
 export default async function AdminOrderDetailPage({ params }: Props) {
   const { id } = await params
   const supabase = await createClient()
 
-  const { data: order } = await supabase
-    .from('orders')
-    .select(`
-      id, user_id, status, total, currency, shipping_address, payment_provider,
-      payment_status, payment_id, notes, created_at,
-      customer_name, customer_email, customer_phone,
-      items:order_items(product_name, product_sku, qty, unit_price)
-    `)
-    .eq('id', id)
-    .single()
+  const [{ data: order }, { data: history }, { data: notifications }] = await Promise.all([
+    supabase
+      .from('orders')
+      .select(`
+        id, user_id, status, total, currency, shipping_address, payment_provider,
+        payment_status, payment_id, notes, created_at,
+        customer_name, customer_email, customer_phone,
+        items:order_items(product_name, product_sku, qty, unit_price)
+      `)
+      .eq('id', id)
+      .single(),
+    supabase
+      .from('order_status_history')
+      .select('id, old_status, new_status, changed_by, source, note, created_at')
+      .eq('order_id', id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('notification_log')
+      .select('id, channel, event_type, recipient_chat_id, status, attempts, last_error, created_at, sent_at')
+      .eq('order_id', id)
+      .order('created_at', { ascending: false })
+      .limit(25),
+  ])
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, phone')
-    .eq('id', order?.user_id)
-    .maybeSingle()
+  const { data: profile } = order?.user_id
+    ? await supabase
+        .from('profiles')
+        .select('full_name, phone')
+        .eq('id', order.user_id)
+        .maybeSingle()
+    : { data: null }
 
   if (!order) notFound()
 
   const address = order.shipping_address as Record<string, string> | null
+  const actorIds = Array.from(
+    new Set((history ?? []).map((h) => h.changed_by).filter(Boolean) as string[])
+  )
+  const actorMap = new Map<string, string>()
+  if (actorIds.length > 0) {
+    const { data: actors } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', actorIds)
+    for (const a of actors ?? []) {
+      if (a.full_name) actorMap.set(a.id, a.full_name)
+    }
+  }
 
   return (
     <div>
@@ -132,6 +167,63 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <span>{formatPrice(order.total, order.currency)}</span>
             </div>
           </div>
+        </div>
+
+        <div className="rounded-lg border p-4 md:col-span-2">
+          <h2 className="mb-3 font-semibold">Історія змін статусу</h2>
+          {(history ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Записів ще немає.</p>
+          ) : (
+            <div className="divide-y text-sm">
+              {(history ?? []).map((entry) => (
+                <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <p className="font-medium">
+                      {entry.old_status ? `${statusLabels[entry.old_status] ?? entry.old_status} → ` : ''}
+                      {statusLabels[entry.new_status] ?? entry.new_status}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {sourceLabels[entry.source] ?? entry.source}
+                      {entry.changed_by && actorMap.get(entry.changed_by)
+                        ? ` · ${actorMap.get(entry.changed_by)}`
+                        : ''}
+                      {entry.note ? ` · ${entry.note}` : ''}
+                    </p>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(entry.created_at).toLocaleString('uk-UA')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-lg border p-4 md:col-span-2">
+          <h2 className="mb-3 font-semibold">Лог сповіщень</h2>
+          {(notifications ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Сповіщень по цьому замовленню ще не було.</p>
+          ) : (
+            <div className="divide-y text-sm">
+              {(notifications ?? []).map((n) => (
+                <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <p className="font-medium">
+                      {n.event_type} <span className="text-xs text-muted-foreground">({n.channel})</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(n.sent_at ?? n.created_at).toLocaleString('uk-UA')} · спроб: {n.attempts}
+                      {n.recipient_chat_id ? ` · chat ${n.recipient_chat_id}` : ''}
+                      {n.last_error ? ` · ${n.last_error}` : ''}
+                    </p>
+                  </div>
+                  <Badge variant={n.status === 'sent' ? 'default' : n.status === 'failed' ? 'destructive' : 'secondary'}>
+                    {notificationStatusLabels[n.status] ?? n.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

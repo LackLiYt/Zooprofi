@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Unlink } from 'lucide-react'
+import { CheckCircle2, MessageSquare, Unlink } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { InlineEditable } from '@/components/inline-editable'
 import { Badge } from '@/components/ui/badge'
@@ -11,7 +11,8 @@ import {
   TelegramAuthButton,
   type TelegramCompletePayload,
 } from '@/components/telegram-auth-button'
-import { isSyntheticTelegramEmail } from '@/lib/telegram/phone'
+import { SmsAuthForm } from '@/components/sms-auth-form'
+import { isSyntheticEmail } from '@/lib/telegram/phone'
 
 type ContactsProps = {
   userId: string
@@ -49,13 +50,14 @@ export function Contacts({
   const [tgUsername, setTgUsername] = useState(telegramUsername ?? null)
   const [linkedTelegram, setLinkedTelegram] = useState(Boolean(hasTelegram))
   const [unlinking, setUnlinking] = useState(false)
+  const [showSmsVerify, setShowSmsVerify] = useState(false)
 
   const verifiedAtRef = useRef(verifiedAt)
   useEffect(() => {
     verifiedAtRef.current = verifiedAt
   }, [verifiedAt])
 
-  const syntheticEmail = isSyntheticTelegramEmail(email)
+  const syntheticEmail = isSyntheticEmail(email)
 
   useEffect(() => {
     let active = true
@@ -178,7 +180,7 @@ export function Contacts({
         hint={
           emailHint ||
           (syntheticEmail
-            ? 'Акаунт створено через Telegram — додайте реальний email, якщо потрібні листи про замовлення'
+            ? 'Акаунт створено через Telegram або SMS — додайте реальний email, якщо потрібні листи про замовлення'
             : 'Після зміни на нову пошту прийде лист підтвердження')
         }
         onSave={saveEmail}
@@ -196,7 +198,12 @@ export function Contacts({
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="default" className="gap-1 bg-emerald-600 hover:bg-emerald-600">
                 <CheckCircle2 size={12} />
-                Підтверджено{verifiedVia === 'telegram' ? ' через Telegram' : ''}
+                Підтверджено
+                {verifiedVia === 'telegram'
+                  ? ' через Telegram'
+                  : verifiedVia === 'sms'
+                    ? ' через SMS'
+                    : ''}
               </Badge>
               {tgUsername && (
                 <span className="text-xs text-muted-foreground">@{tgUsername}</span>
@@ -216,14 +223,43 @@ export function Contacts({
               )}
             </div>
           ) : (
-            <TelegramAuthButton
-              purpose="verify_phone"
-              redirectTo="/account"
-              variant="outline"
-              size="xs"
-              className="w-fit"
-              onCompleted={handleTelegramVerified}
-            />
+            <div className="w-full space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <TelegramAuthButton
+                  purpose="verify_phone"
+                  redirectTo="/account"
+                  variant="outline"
+                  size="xs"
+                  className="w-fit"
+                  onCompleted={handleTelegramVerified}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="w-fit gap-1.5"
+                  onClick={() => setShowSmsVerify((v) => !v)}
+                >
+                  <MessageSquare size={12} />
+                  Підтвердити по SMS
+                </Button>
+              </div>
+              {showSmsVerify && (
+                <SmsAuthForm
+                  purpose="verify_phone"
+                  initialPhone={currentPhone}
+                  onCancel={() => setShowSmsVerify(false)}
+                  compact
+                  onCompleted={(payload) => {
+                    if (payload.phone) setCurrentPhone(payload.phone)
+                    setVerifiedAt(payload.phoneVerifiedAt ?? new Date().toISOString())
+                    setVerifiedVia('sms')
+                    setShowSmsVerify(false)
+                    router.refresh()
+                  }}
+                />
+              )}
+            </div>
           )}
         </div>
       </div>
