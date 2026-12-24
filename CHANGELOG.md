@@ -36,6 +36,13 @@
   - Додано шаблон змінних середовища `.env.example` (без секретів).
 
 ### Fixed
+- Усунуто 6 знахідок фінального аудиту (`supabase/migrations/20261224000006_audit_hardening.sql`):
+  - `set_order_status_with_audit()` тепер перевіряє `p_expected_status` під `FOR UPDATE` (закрито TOCTOU-гонку у `cancelOrderAsUser`) та пише в `admin_audit_log` лише для верифікованих `admin`/`manager`.
+  - Додано атомарний `record_sms_otp_failure()` RPC (`service_role` only), що усуває гонку лічильника `attempts` у `/api/auth/sms/verify`.
+  - `/api/auth/sms/send` перевіряє зайнятість номера для `verify_phone` **до** відправки платної SMS.
+  - `parseSmsClubResponse()` у `src/lib/sms/providers.ts` відхиляє HTTP 200 відповіді SMSClub із помилковим JSON.
+  - `/api/orders/[id]/notify` передає оновлені ім'я, телефон і `shipping_address` при редагуванні замовлення клієнтом.
+  - Винесено спільні українські мапи `orderSourceLabels`, `notificationEventLabels`, `notificationStatusLabels` у `src/lib/order-labels.ts`, додано клікабельні посилання `#ID` у `/account/communications` та `revalidatePath('/account/orders')` у `updateOrderStatus`.
 - Захищено `editMessageText()` у `handleCallbackQuery()` та гарантовано виклик `answerCallbackQuery()` навіть при помилках редагування (`message is not modified` тощо), щоб анімація натиснутої кнопки в Telegram ніколи не зависала; додано per-update `try/catch` у `scripts/telegram-poll.ts`.
 - Прибрано непублічні URL-кнопки (`localhost`, `127.0.0.1`, `*.local`) із Telegram `inline_keyboard` через `isPublicTelegramButtonUrl()` / `optionalUrlButton()`, щоб локальна розробка не отримувала `Bad Request: inline keyboard button URL ... is invalid`.
 - Прибрано невикористаний `useRouter` warning у `src/app/login/page.tsx`.
