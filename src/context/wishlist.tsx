@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useRef,
   type ReactNode,
 } from 'react'
 
@@ -64,6 +65,9 @@ const WishlistContext = createContext<{
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(wishlistReducer, { ids: [], hydrated: false })
+  const isAuthRef = useRef(false)
+  const syncReadyRef = useRef(false)
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     let ids: number[] = []
@@ -74,12 +78,42 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     }
     dispatch({ type: 'HYDRATE', payload: ids })
 
+    let cancelled = false
+    fetch('/api/sync/wishlist')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(async (data: { authenticated?: boolean; ids?: number[] } | null) => {
+        if (cancelled || !data?.authenticated) return
+        isAuthRef.current = true
+        const merged = Array.from(new Set([...ids, ...(data.ids ?? [])]))
+        if (ids.length > 0) {
+          const mergeRes = await fetch('/api/sync/wishlist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: merged, mode: 'merge' }),
+          })
+          if (!cancelled && mergeRes.ok) {
+            const mergedData = (await mergeRes.json()) as { ids?: number[] }
+            dispatch({ type: 'HYDRATE', payload: parseWishlistIds(JSON.stringify(mergedData.ids ?? [])) })
+          }
+        } else if (Array.isArray(data.ids) && data.ids.length > 0) {
+          dispatch({ type: 'HYDRATE', payload: parseWishlistIds(JSON.stringify(data.ids)) })
+        }
+        syncReadyRef.current = true
+      })
+      .catch(() => {
+        // Offline / guest — localStorage remains source of truth
+      })
+
     function onStorage(e: StorageEvent) {
       if (e.key !== STORAGE_KEY) return
       dispatch({ type: 'HYDRATE', payload: parseWishlistIds(e.newValue) })
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    return () => {
+      cancelled = true
+      window.removeEventListener('storage', onStorage)
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    }
   }, [])
 
   useEffect(() => {
@@ -89,6 +123,17 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore quota / private browsing errors
     }
+    if (!isAuthRef.current || !syncReadyRef.current) return
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    syncTimerRef.current = setTimeout(() => {
+      fetch('/api/sync/wishlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: state.ids, mode: 'replace' }),
+      }).catch(() => {
+        /* ignore offline sync errors */
+      })
+    }, 350)
   }, [state.ids, state.hydrated])
 
   const isFavorite = (id: number) => state.ids.includes(id)

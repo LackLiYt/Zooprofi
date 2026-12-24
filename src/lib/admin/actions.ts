@@ -811,6 +811,42 @@ export async function upsertOrderShipment(
   revalidatePath(`/orders/${orderId}`)
 }
 
+export async function adjustUserBonus(
+  userId: string,
+  amount: number,
+  description: string,
+  orderId?: string | null
+) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) {
+    throw new Error('Некоректна сума бонусів')
+  }
+  const cleanDesc = description.trim().slice(0, 300)
+  if (!cleanDesc) {
+    throw new Error('Вкажіть причину нарахування або списання')
+  }
+
+  const txType = amount > 0 ? 'earn' : 'spend'
+  const { error } = await supabase.from('bonus_transactions').insert({
+    user_id: userId,
+    order_id: orderId ?? null,
+    tx_type: txType,
+    amount: Math.round(amount * 100) / 100,
+    description: cleanDesc,
+    created_by: user.id,
+  })
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, 'adjust_bonus', 'bonus_transactions', userId, {
+    amount,
+    tx_type: txType,
+    description: cleanDesc,
+    order_id: orderId ?? null,
+  })
+  revalidatePath('/account/promotions')
+  revalidatePath('/admin/users')
+}
+
 export async function deleteLocation(id: string) {
   const { supabase, user } = await requireStaff()
   const { error } = await supabase.from('locations').delete().eq('id', id)

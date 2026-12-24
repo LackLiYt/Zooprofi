@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { timingSafeEqualString } from '@/lib/telegram/tokens'
+import { hashAuthToken, timingSafeEqualString } from '@/lib/telegram/tokens'
 import { formatKyivDate, formatKyivDateTime, formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ export default async function OrderPage({ params }: Props) {
     .from('orders')
     .select(`
       id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
-      payment_status, tracking_number, created_at, notes, user_id, guest_token,
+      payment_status, tracking_number, created_at, notes, user_id, guest_token, guest_token_hash,
       items:order_items(id, product_id, product_name, product_sku, qty, unit_price)
     `)
     .eq('id', id)
@@ -42,9 +42,10 @@ export default async function OrderPage({ params }: Props) {
   const hasValidGuestCookie = Boolean(
     order &&
       order.user_id === null &&
-      order.guest_token &&
       guestToken &&
-      timingSafeEqualString(order.guest_token, guestToken)
+      ((order.guest_token_hash &&
+        timingSafeEqualString(order.guest_token_hash, hashAuthToken(guestToken))) ||
+        (order.guest_token && timingSafeEqualString(order.guest_token, guestToken)))
   )
 
   if (!order || (!isOwner && !hasValidGuestCookie)) notFound()

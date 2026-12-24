@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { evaluatePromoCode } from '@/lib/promos/validation'
 import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { normalizePhoneE164 } from '@/lib/telegram/phone'
+import { hashAuthToken } from '@/lib/telegram/tokens'
 import { getPaymentProvider } from '@/lib/payment/provider'
 import { isWayForPayConfigured } from '@/lib/payment/wayforpay'
 import {
@@ -243,12 +244,14 @@ export async function POST(request: Request) {
 
   const isGuest = !user
   const guestToken = isGuest ? crypto.randomUUID() : null
+  const guestTokenHash = guestToken ? hashAuthToken(guestToken) : null
 
   const { data: order, error } = await admin
     .from('orders')
     .insert({
       user_id: user?.id ?? null,
       guest_token: guestToken,
+      guest_token_hash: guestTokenHash,
       subtotal,
       discount_amount: discountAmount,
       total,

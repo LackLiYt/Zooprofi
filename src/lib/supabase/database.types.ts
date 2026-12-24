@@ -107,6 +107,51 @@ export type Database = {
         }
         Relationships: []
       }
+      bonus_transactions: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          description: string | null
+          expires_at: string | null
+          id: number
+          order_id: string | null
+          tx_type: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expires_at?: string | null
+          id?: never
+          order_id?: string | null
+          tx_type: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expires_at?: string | null
+          id?: never
+          order_id?: string | null
+          tx_type?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bonus_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brands: {
         Row: {
           created_at: string
@@ -705,6 +750,7 @@ export type Database = {
           delivery_fee: number
           discount_amount: number
           guest_token: string | null
+          guest_token_hash: string | null
           id: string
           notes: string | null
           payment_id: string | null
@@ -734,6 +780,7 @@ export type Database = {
           delivery_fee?: number
           discount_amount?: number
           guest_token?: string | null
+          guest_token_hash?: string | null
           id?: string
           notes?: string | null
           payment_id?: string | null
@@ -762,6 +809,7 @@ export type Database = {
           delivery_fee?: number
           discount_amount?: number
           guest_token?: string | null
+          guest_token_hash?: string | null
           id?: string
           notes?: string | null
           payment_id?: string | null
@@ -988,6 +1036,45 @@ export type Database = {
           },
           {
             foreignKeyName: "product_aliases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_images: {
+        Row: {
+          alt_text: string | null
+          created_at: string
+          id: number
+          is_primary: boolean
+          product_id: number
+          sort_order: number
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          alt_text?: string | null
+          created_at?: string
+          id?: never
+          is_primary?: boolean
+          product_id: number
+          sort_order?: number
+          url: string
+        }
+        Update: {
+          alt_text?: string | null
+          created_at?: string
+          id?: never
+          is_primary?: boolean
+          product_id?: number
+          sort_order?: number
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_images_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
@@ -1542,6 +1629,46 @@ export type Database = {
         }
         Relationships: []
       }
+      store_inventory: {
+        Row: {
+          location_id: string
+          product_id: number
+          qty: number
+          reserved_qty: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          location_id: string
+          product_id: number
+          qty?: number
+          reserved_qty?: number
+          updated_at?: string
+        }
+        Update: {
+          location_id?: string
+          product_id?: number
+          qty?: number
+          reserved_qty?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_inventory_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_inventory_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       suppliers: {
         Row: {
           code: string
@@ -1767,6 +1894,7 @@ export type Database = {
         Args: { p_product_id: number; p_qty: number }
         Returns: number
       }
+      get_user_bonus_balance: { Args: { p_user_id: string }; Returns: number }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
       recompute_product_prices: {

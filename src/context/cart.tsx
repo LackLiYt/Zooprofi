@@ -137,6 +137,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [appliedPromo, setAppliedPromoState] = useState<AppliedPromo | null>(null)
   const [toast, setToast] = useState<CartToast | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isAuthRef = useRef(false)
+  const syncReadyRef = useRef(false)
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Hydrate cart and promo strictly ONCE before enabling localStorage persistence
   useEffect(() => {
@@ -168,6 +171,41 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setAppliedPromoState(initialPromo)
       setHydrated(true)
     })
+
+    let cancelled = false
+    fetch('/api/sync/cart')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(async (data: { authenticated?: boolean; items?: CartItem[] } | null) => {
+        if (cancelled || !data?.authenticated) return
+        isAuthRef.current = true
+        if (initialItems.length > 0) {
+          const mergeRes = await fetch('/api/sync/cart', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              items: initialItems.map((i) => ({ productId: i.productId, qty: i.qty })),
+              mode: 'merge',
+            }),
+          })
+          if (!cancelled && mergeRes.ok) {
+            const merged = (await mergeRes.json()) as { items?: CartItem[] }
+            if (Array.isArray(merged.items)) {
+              dispatch({ type: 'HYDRATE', payload: merged.items })
+            }
+          }
+        } else if (Array.isArray(data.items) && data.items.length > 0) {
+          dispatch({ type: 'HYDRATE', payload: data.items })
+        }
+        syncReadyRef.current = true
+      })
+      .catch(() => {
+        /* ignore offline errors */
+      })
+
+    return () => {
+      cancelled = true
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    }
   }, [])
 
   // Persist cart only AFTER hydration (prevents wiping saved cart with [])
@@ -178,6 +216,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore quota/private-mode errors */
     }
+    if (!isAuthRef.current || !syncReadyRef.current) return
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    syncTimerRef.current = setTimeout(() => {
+      fetch('/api/sync/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: state.items.map((i) => ({ productId: i.productId, qty: i.qty })),
+          mode: 'replace',
+        }),
+      }).catch(() => {
+        /* ignore offline sync errors */
+      })
+    }, 400)
   }, [state.items, hydrated])
 
   useEffect(() => {

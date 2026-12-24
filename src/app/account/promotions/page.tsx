@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Tag } from 'lucide-react'
+import { Tag, Wallet } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile, getUserPersonalizedPromoCodes } from '@/lib/queries/profile'
 import { getCurrentPets } from '@/lib/queries/pets'
@@ -24,7 +24,11 @@ export default async function AccountPromotionsPage() {
   const enabled = Boolean(profile.personal_promo_enabled ?? true)
   const tags = (profile.promo_tags as string[] | null) ?? []
 
-  const promoCodes = await getUserPersonalizedPromoCodes(user.id, enabled, tags)
+  const [promoCodes, bonusRes] = await Promise.all([
+    getUserPersonalizedPromoCodes(user.id, enabled, tags),
+    supabase.rpc('get_user_bonus_balance', { p_user_id: user.id }),
+  ])
+  const bonusBalance = Number(bonusRes.data ?? 0)
 
   // Match discounted products to the user's pet species when personalized promos are enabled
   let petDeals: Awaited<ReturnType<typeof getActiveProducts>>['products'] = []
@@ -78,6 +82,16 @@ export default async function AccountPromotionsPage() {
             ))}
           </div>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/40 bg-brand-light/20 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <Wallet size={18} className="text-brand-dark" />
+          <span className="text-sm font-medium text-foreground">Бонусний баланс</span>
+        </div>
+        <span className="text-lg font-bold tabular-nums text-foreground">
+          {formatPrice(bonusBalance)}
+        </span>
       </div>
 
       <PersonalPromoToggle userId={profile.id} initialEnabled={enabled} />
