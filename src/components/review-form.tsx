@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { ReviewCardItem } from '@/components/review-card'
@@ -27,6 +28,8 @@ export function ReviewForm({
   const [rating, setRating] = useState(0)
   const [hover, setHover] = useState(0)
   const [comment, setComment] = useState('')
+  const [pros, setPros] = useState('')
+  const [cons, setCons] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -47,6 +50,8 @@ export function ReviewForm({
           product_id: productId,
           rating,
           comment: comment.trim(),
+          pros: pros.trim(),
+          cons: cons.trim(),
         }),
       })
       const json = await res.json().catch(() => ({}))
@@ -61,6 +66,8 @@ export function ReviewForm({
       }
       setRating(0)
       setComment('')
+      setPros('')
+      setCons('')
       router.refresh()
     } catch {
       setError('Помилка з’єднання. Спробуйте ще раз.')
@@ -133,13 +140,26 @@ export function ReviewForm({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Textarea
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder="Поділіться враженням про товар..."
-          rows={3}
-          maxLength={2000}
+      <Textarea
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder="Поділіться враженням про товар..."
+        rows={3}
+        maxLength={2000}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          value={pros}
+          onChange={(e) => setPros(e.target.value)}
+          placeholder="Переваги (опційно)"
+          maxLength={500}
+        />
+        <Input
+          value={cons}
+          onChange={(e) => setCons(e.target.value)}
+          placeholder="Недоліки (опційно)"
+          maxLength={500}
         />
       </div>
 

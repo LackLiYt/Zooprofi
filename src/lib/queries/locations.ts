@@ -11,6 +11,7 @@ export interface StoreLocation {
   lng: number
   rating: number
   reviewCount: number
+  googlePlaceId?: string | null
   hours: { open: string; close: string }
   features: string[]
 }
@@ -26,6 +27,7 @@ interface LocationRow {
   lng: number
   rating: number
   review_count: number
+  google_place_id: string | null
   hours_open: string
   hours_close: string
   features: string[]
@@ -37,7 +39,7 @@ export async function getLocations(): Promise<StoreLocation[]> {
   const { data } = await supabase
     .from('locations')
     .select(
-      'id, name, city, address, address_short, phone, lat, lng, rating, review_count, hours_open, hours_close, features'
+      'id, name, city, address, address_short, phone, lat, lng, rating, review_count, google_place_id, hours_open, hours_close, features'
     )
     .eq('is_active', true)
     .order('sort_order', { ascending: true })
@@ -54,6 +56,7 @@ export async function getLocations(): Promise<StoreLocation[]> {
     lng: row.lng,
     rating: row.rating,
     reviewCount: row.review_count,
+    googlePlaceId: row.google_place_id,
     hours: { open: row.hours_open, close: row.hours_close },
     features: row.features ?? [],
   }))

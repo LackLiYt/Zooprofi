@@ -173,7 +173,7 @@ export async function getProductBySlug(slug: string) {
       stock_qty, attributes, images, is_active, source, updated_at,
       category:categories(id, name, slug, pet_type),
       brand:brands(id, name, slug, logo_url),
-      reviews:reviews(id, rating, comment, is_edited, created_at, author_name)
+      reviews:reviews(id, rating, comment, pros, cons, is_verified_purchase, admin_reply, admin_reply_at, is_edited, created_at, author_name)
     `)
     .eq('slug', slug)
     .eq('is_active', true)
@@ -272,6 +272,11 @@ export interface ProductPublicReview {
   id: number
   rating: number
   comment: string | null
+  pros?: string | null
+  cons?: string | null
+  is_verified_purchase?: boolean
+  admin_reply?: string | null
+  admin_reply_at?: string | null
   is_edited: boolean
   created_at: string
   author_name: string | null

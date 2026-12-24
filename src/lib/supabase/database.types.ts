@@ -1535,41 +1535,89 @@ export type Database = {
           },
         ]
       }
+      review_votes: {
+        Row: {
+          created_at: string
+          review_id: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          review_id: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          review_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_votes_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reviews: {
         Row: {
+          admin_replied_by: string | null
+          admin_reply: string | null
+          admin_reply_at: string | null
           author_name: string | null
           comment: string | null
+          cons: string | null
           created_at: string
           id: number
           is_approved: boolean
           is_edited: boolean
+          is_verified_purchase: boolean
           product_id: number
+          pros: string | null
           rating: number
+          show_on_home: boolean
           updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          admin_replied_by?: string | null
+          admin_reply?: string | null
+          admin_reply_at?: string | null
           author_name?: string | null
           comment?: string | null
+          cons?: string | null
           created_at?: string
           id?: never
           is_approved?: boolean
           is_edited?: boolean
+          is_verified_purchase?: boolean
           product_id: number
+          pros?: string | null
           rating: number
+          show_on_home?: boolean
           updated_at?: string
           user_id: string
         }
         Update: {
+          admin_replied_by?: string | null
+          admin_reply?: string | null
+          admin_reply_at?: string | null
           author_name?: string | null
           comment?: string | null
+          cons?: string | null
           created_at?: string
           id?: never
           is_approved?: boolean
           is_edited?: boolean
+          is_verified_purchase?: boolean
           product_id?: number
+          pros?: string | null
           rating?: number
+          show_on_home?: boolean
           updated_at?: string
           user_id?: string
         }

@@ -847,6 +847,110 @@ export async function adjustUserBonus(
   revalidatePath('/admin/users')
 }
 
+export interface AdminReviewRow {
+  id: number
+  product_id: number
+  rating: number
+  comment: string | null
+  pros: string | null
+  cons: string | null
+  author_name: string | null
+  is_approved: boolean
+  is_verified_purchase: boolean
+  show_on_home: boolean
+  is_edited: boolean
+  admin_reply: string | null
+  admin_reply_at: string | null
+  created_at: string
+  product: { name: string; slug: string } | null
+}
+
+export async function getAdminReviews(): Promise<AdminReviewRow[]> {
+  const { supabase } = await requireStaff()
+  const { data } = await supabase
+    .from('reviews')
+    .select(
+      'id, product_id, rating, comment, pros, cons, author_name, is_approved, is_verified_purchase, show_on_home, is_edited, admin_reply, admin_reply_at, created_at, product:products(name, slug)'
+    )
+    .order('created_at', { ascending: false })
+    .limit(500)
+
+  return (data ?? []).map((row) => ({
+    ...row,
+    product: Array.isArray(row.product)
+      ? ((row.product[0] as { name: string; slug: string } | undefined) ?? null)
+      : ((row.product as { name: string; slug: string } | null) ?? null),
+  })) as AdminReviewRow[]
+}
+
+export async function moderateReview(reviewId: number, isApproved: boolean) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const { error } = await supabase
+    .from('reviews')
+    .update({ is_approved: Boolean(isApproved) })
+    .eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, isApproved ? 'approve_review' : 'hide_review', 'reviews', String(reviewId), {
+    is_approved: Boolean(isApproved),
+  })
+  revalidatePath('/admin/reviews')
+  revalidatePath('/products/[slug]', 'page')
+}
+
+export async function replyToReview(reviewId: number, reply: string) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const cleanReply = reply.trim().slice(0, 1500)
+  const { error } = await supabase
+    .from('reviews')
+    .update({
+      admin_reply: cleanReply || null,
+      admin_reply_at: cleanReply ? new Date().toISOString() : null,
+      admin_replied_by: cleanReply ? user.id : null,
+    })
+    .eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, 'reply_review', 'reviews', String(reviewId), {
+    has_reply: Boolean(cleanReply),
+  })
+  revalidatePath('/admin/reviews')
+  revalidatePath('/products/[slug]', 'page')
+}
+
+export async function toggleReviewOnHome(reviewId: number, showOnHome: boolean) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const { error } = await supabase
+    .from('reviews')
+    .update({ show_on_home: Boolean(showOnHome) })
+    .eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(
+    user.id,
+    showOnHome ? 'feature_review_home' : 'unfeature_review_home',
+    'reviews',
+    String(reviewId),
+    { show_on_home: Boolean(showOnHome) }
+  )
+  revalidatePath('/')
+  revalidatePath('/admin/reviews')
+}
+
+export async function deleteReviewAdmin(reviewId: number) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const { error } = await supabase.from('reviews').delete().eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, 'delete_review', 'reviews', String(reviewId))
+  revalidatePath('/admin/reviews')
+  revalidatePath('/products/[slug]', 'page')
+}
+
 export async function deleteLocation(id: string) {
   const { supabase, user } = await requireStaff()
   const { error } = await supabase.from('locations').delete().eq('id', id)

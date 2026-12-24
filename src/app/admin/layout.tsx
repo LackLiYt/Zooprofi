@@ -5,6 +5,7 @@ import { LogoutButton } from '@/components/logout-button'
 import {
   LayoutDashboard,
   MapPin,
+  MessageSquare,
   Package,
   ShoppingCart,
   Users,
@@ -19,6 +20,7 @@ const nav = [
   { href: '/admin/brands', label: 'Бренди', icon: Bookmark },
   { href: '/admin/promotions', label: 'Акції', icon: Tag },
   { href: '/admin/orders', label: 'Замовлення', icon: ShoppingCart },
+  { href: '/admin/reviews', label: 'Відгуки', icon: MessageSquare },
   { href: '/admin/locations', label: 'Магазини', icon: MapPin },
   { href: '/admin/users', label: 'Користувачі', icon: Users },
   { href: '/admin/sync', label: 'Синхронізація', icon: RefreshCw },

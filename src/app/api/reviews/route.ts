@@ -28,6 +28,7 @@ function revalidateProductReviewPaths(slug?: string | null) {
     revalidatePath('/products/[slug]', 'page')
   }
   revalidatePath('/account/communications')
+  revalidatePath('/admin/reviews')
 }
 
 export async function GET(request: Request) {
@@ -38,15 +39,42 @@ export async function GET(request: Request) {
   }
 
   const supabase = await createClient()
+  const admin = createAdminClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user) {
-    return NextResponse.json({ authenticated: false, myReviewId: null })
+  const { data: productReviews } = await admin
+    .from('reviews')
+    .select('id')
+    .eq('product_id', productId)
+    .eq('is_approved', true)
+
+  const reviewIds = (productReviews ?? []).map((r) => Number(r.id))
+  const voteCounts: Record<number, number> = {}
+  const myVotes: number[] = []
+
+  if (reviewIds.length > 0) {
+    const { data: votes } = await admin
+      .from('review_votes')
+      .select('review_id, user_id')
+      .in('review_id', reviewIds)
+    for (const v of votes ?? []) {
+      const rid = Number(v.review_id)
+      voteCounts[rid] = (voteCounts[rid] ?? 0) + 1
+      if (user && v.user_id === user.id) myVotes.push(rid)
+    }
   }
 
-  const admin = createAdminClient()
+  if (!user) {
+    return NextResponse.json({
+      authenticated: false,
+      myReviewId: null,
+      voteCounts,
+      myVotes: [],
+    })
+  }
+
   const { data: myReview } = await admin
     .from('reviews')
     .select('id')
@@ -57,6 +85,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     authenticated: true,
     myReviewId: myReview?.id ?? null,
+    voteCounts,
+    myVotes,
   })
 }
 
@@ -73,7 +103,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Забагато відгуків. Спробуйте пізніше.' }, { status: 429 })
   }
 
-  let body: { product_id?: unknown; rating?: unknown; comment?: unknown }
+  let body: {
+    product_id?: unknown
+    rating?: unknown
+    comment?: unknown
+    pros?: unknown
+    cons?: unknown
+  }
   try {
     body = await request.json()
   } catch {
@@ -83,6 +119,8 @@ export async function POST(request: Request) {
   const productId = Number(body.product_id)
   const rating = Number(body.rating)
   const rawComment = typeof body.comment === 'string' ? body.comment.trim() : ''
+  const rawPros = typeof body.pros === 'string' ? body.pros.trim() : ''
+  const rawCons = typeof body.cons === 'string' ? body.cons.trim() : ''
 
   if (!Number.isInteger(productId) || productId <= 0) {
     return NextResponse.json({ error: 'Некоректний товар' }, { status: 400 })
@@ -93,12 +131,23 @@ export async function POST(request: Request) {
   if (rawComment.length > 2000) {
     return NextResponse.json({ error: 'Коментар занадто довгий (макс. 2000 символів)' }, { status: 400 })
   }
+  if (rawPros.length > 500 || rawCons.length > 500) {
+    return NextResponse.json({ error: 'Переваги та недоліки — до 500 символів кожне поле' }, { status: 400 })
+  }
 
   const admin = createAdminClient()
 
-  const [{ data: product }, { data: profile }] = await Promise.all([
+  const [{ data: product }, { data: profile }, { data: deliveredPurchase }] = await Promise.all([
     admin.from('products').select('id, slug').eq('id', productId).eq('is_active', true).maybeSingle(),
     admin.from('profiles').select('full_name, first_name, last_name').eq('id', user.id).maybeSingle(),
+    admin
+      .from('order_items')
+      .select('id, orders!inner(user_id, status)')
+      .eq('product_id', productId)
+      .eq('orders.user_id', user.id)
+      .eq('orders.status', 'delivered')
+      .limit(1)
+      .maybeSingle(),
   ])
 
   if (!product) {
@@ -114,10 +163,15 @@ export async function POST(request: Request) {
       user_id: user.id,
       rating,
       comment: rawComment || null,
+      pros: rawPros || null,
+      cons: rawCons || null,
+      is_verified_purchase: Boolean(deliveredPurchase),
       is_approved: true,
       author_name: authorName,
     })
-    .select('id, rating, comment, is_edited, created_at, author_name')
+    .select(
+      'id, rating, comment, pros, cons, is_verified_purchase, admin_reply, admin_reply_at, is_edited, created_at, author_name'
+    )
     .single()
 
   if (error) {
@@ -141,7 +195,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  let body: { id?: unknown; comment?: unknown }
+  let body: {
+    id?: unknown
+    rating?: unknown
+    comment?: unknown
+    pros?: unknown
+    cons?: unknown
+  }
   try {
     body = await request.json()
   } catch {
@@ -149,13 +209,39 @@ export async function PATCH(request: Request) {
   }
 
   const reviewId = Number(body.id)
-  const rawComment = typeof body.comment === 'string' ? body.comment.trim() : ''
-
   if (!Number.isInteger(reviewId) || reviewId <= 0) {
     return NextResponse.json({ error: 'Некоректний відгук' }, { status: 400 })
   }
-  if (rawComment.length > 2000) {
-    return NextResponse.json({ error: 'Коментар занадто довгий (макс. 2000 символів)' }, { status: 400 })
+
+  const updatePatch: Record<string, unknown> = { is_edited: true }
+
+  if (body.rating !== undefined) {
+    const rating = Number(body.rating)
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return NextResponse.json({ error: 'Оберіть оцінку від 1 до 5 зірок' }, { status: 400 })
+    }
+    updatePatch.rating = rating
+  }
+  if (body.comment !== undefined) {
+    const rawComment = typeof body.comment === 'string' ? body.comment.trim() : ''
+    if (rawComment.length > 2000) {
+      return NextResponse.json({ error: 'Коментар занадто довгий (макс. 2000 символів)' }, { status: 400 })
+    }
+    updatePatch.comment = rawComment || null
+  }
+  if (body.pros !== undefined) {
+    const rawPros = typeof body.pros === 'string' ? body.pros.trim() : ''
+    if (rawPros.length > 500) {
+      return NextResponse.json({ error: 'Поле «Переваги» — макс. 500 символів' }, { status: 400 })
+    }
+    updatePatch.pros = rawPros || null
+  }
+  if (body.cons !== undefined) {
+    const rawCons = typeof body.cons === 'string' ? body.cons.trim() : ''
+    if (rawCons.length > 500) {
+      return NextResponse.json({ error: 'Поле «Недоліки» — макс. 500 символів' }, { status: 400 })
+    }
+    updatePatch.cons = rawCons || null
   }
 
   const admin = createAdminClient()
@@ -171,10 +257,12 @@ export async function PATCH(request: Request) {
 
   const { data: updated, error } = await admin
     .from('reviews')
-    .update({ comment: rawComment || null, is_edited: true })
+    .update(updatePatch)
     .eq('id', reviewId)
     .eq('user_id', user.id)
-    .select('id, rating, comment, is_edited, created_at, author_name')
+    .select(
+      'id, rating, comment, pros, cons, is_verified_purchase, admin_reply, admin_reply_at, is_edited, created_at, author_name'
+    )
     .single()
 
   if (error) {
