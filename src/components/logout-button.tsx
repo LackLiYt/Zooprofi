@@ -7,7 +7,13 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function LogoutButton({ className }: { className?: string }) {
+export function LogoutButton({
+  className,
+  variant = 'outline',
+}: {
+  className?: string
+  variant?: 'outline' | 'nav'
+}) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -24,13 +30,27 @@ export function LogoutButton({ className }: { className?: string }) {
 
   return (
     <>
-      <Button
-        variant="outline"
-        className={cn('w-full', className)}
-        onClick={() => setOpen(true)}
-      >
-        Вийти
-      </Button>
+      {variant === 'nav' ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cn(
+            'flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-destructive',
+            className
+          )}
+        >
+          <LogOut size={17} className="shrink-0" />
+          Вийти
+        </button>
+      ) : (
+        <Button
+          variant="outline"
+          className={cn('w-full', className)}
+          onClick={() => setOpen(true)}
+        >
+          Вийти
+        </Button>
+      )}
 
       {open && (
         <div
