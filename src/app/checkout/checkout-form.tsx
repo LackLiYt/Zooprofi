@@ -8,6 +8,7 @@ import { useCart } from '@/context/cart'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/format'
+import { isSyntheticEmail } from '@/lib/telegram/phone'
 import { Combobox } from '@/components/combobox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -100,7 +101,12 @@ function formatPhone(value: string): string {
   return `+${parts.filter(Boolean).join(' ')}`
 }
 
-function validate(key: FormKey, value: string, deliveryMethod: DeliveryMethod): string {
+function validate(
+  key: FormKey,
+  value: string,
+  deliveryMethod: DeliveryMethod,
+  emailOptional = false
+): string {
   const v = value.trim()
   switch (key) {
     case 'fullName':
@@ -110,6 +116,7 @@ function validate(key: FormKey, value: string, deliveryMethod: DeliveryMethod): 
       return digits.length >= 10 ? '' : 'Вкажіть коректний номер телефону'
     }
     case 'email':
+      if (!v && emailOptional) return ''
       return EMAIL_RE.test(v) ? '' : 'Вкажіть коректний email'
     case 'city':
       return deliveryMethod === 'nova_poshta' && v.length < 2 ? 'Вкажіть місто' : ''
@@ -121,26 +128,26 @@ function validate(key: FormKey, value: string, deliveryMethod: DeliveryMethod): 
 }
 
 export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
-  const { state, clearCart, removeItem } = useCart()
+  const { state, hydrated, clearCart, removeItem, updateQty, appliedPromo, clearPromo } = useCart()
   const router = useRouter()
   const supabase = createClient()
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<Partial<Record<FormKey, string>>>({})
-  const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('nova_poshta')
   const [storeId, setStoreId] = useState('')
   const [storeError, setStoreError] = useState('')
   const [userEmail, setUserEmail] = useState<string | null>(null)
+  const [isSyntheticUser, setIsSyntheticUser] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const ready = useRef(false)
 
   useEffect(() => {
-    if (state.items.length === 0) {
+    if (hydrated && state.items.length === 0) {
       router.replace('/cart')
     }
-  }, [state.items.length, router])
+  }, [hydrated, state.items.length, router])
 
   useEffect(() => {
     let cancelled = false
@@ -161,11 +168,14 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
 
       if (!user) {
         setUserEmail(null)
+        setIsSyntheticUser(false)
         setForm((prev) => ({ ...prev, ...draft }))
         ready.current = true
         return
       }
-      setUserEmail(user.email ?? null)
+      const synthetic = isSyntheticEmail(user.email)
+      setIsSyntheticUser(synthetic)
+      setUserEmail(synthetic ? null : (user.email ?? null))
 
       const [{ data: profile }, { data: lastOrder }] = await Promise.all([
         supabase.from('profiles').select('full_name, phone').eq('id', user.id).single(),
@@ -184,13 +194,15 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
         | null
         | undefined
       const metaName = user.user_metadata?.full_name as string | undefined
+      const realEmail = !synthetic && user.email ? user.email : ''
+      const cleanDraftEmail = draft.email && !isSyntheticEmail(draft.email) ? draft.email : ''
 
       setForm((prev) => ({
         ...prev,
         ...draft,
         fullName: prev.fullName || draft.fullName || profile?.full_name || metaName || '',
         phone: prev.phone || draft.phone || profile?.phone || '',
-        email: prev.email || draft.email || user.email || '',
+        email: prev.email || cleanDraftEmail || realEmail,
         city: prev.city || draft.city || addr?.city || '',
         npBranch: prev.npBranch || draft.npBranch || addr?.np_branch || '',
       }))
@@ -216,14 +228,17 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
     return () => clearTimeout(t)
   }, [form, deliveryMethod, storeId])
 
-  if (state.items.length === 0) {
+  if (!hydrated || state.items.length === 0) {
     return null
   }
 
   function updateField(key: FormKey, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }))
     if (errors[key]) {
-      setErrors((prev) => ({ ...prev, [key]: validate(key, value, deliveryMethod) }))
+      setErrors((prev) => ({
+        ...prev,
+        [key]: validate(key, value, deliveryMethod, isSyntheticUser),
+      }))
     }
   }
 
@@ -238,18 +253,21 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
   function handleBlur(key: FormKey) {
     const value = key === 'phone' ? formatPhone(form.phone) : form[key]
     setForm((prev) => ({ ...prev, [key]: value }))
-    setErrors((prev) => ({ ...prev, [key]: validate(key, value, deliveryMethod) }))
+    setErrors((prev) => ({
+      ...prev,
+      [key]: validate(key, value, deliveryMethod, isSyntheticUser),
+    }))
   }
 
   function validateAll(): boolean {
     const next: Partial<Record<FormKey, string>> = {}
     for (const field of FIELDS) {
-      const msg = validate(field.key, form[field.key], deliveryMethod)
+      const msg = validate(field.key, form[field.key], deliveryMethod, isSyntheticUser)
       if (msg) next[field.key] = msg
     }
     if (deliveryMethod === 'nova_poshta') {
       for (const key of ['city', 'npBranch'] as const) {
-        const msg = validate(key, form[key], deliveryMethod)
+        const msg = validate(key, form[key], deliveryMethod, isSyntheticUser)
         if (msg) next[key] = msg
       }
     }
@@ -268,17 +286,23 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
   }
 
   function getQty(productId: number): number {
-    return quantities[productId] ?? state.items.find((i) => i.productId === productId)?.qty ?? 0
+    return state.items.find((i) => i.productId === productId)?.qty ?? 0
   }
 
   function setQty(productId: number, qty: number) {
-    setQuantities((prev) => ({ ...prev, [productId]: qty }))
+    if (qty <= 0) {
+      removeItem(productId)
+      return
+    }
+    updateQty(productId, qty)
   }
 
-  const effectiveTotal = state.items.reduce(
+  const effectiveSubtotal = state.items.reduce(
     (s, i) => s + i.price * getQty(i.productId),
     0
   )
+  const promoDiscount = appliedPromo ? Math.min(effectiveSubtotal, appliedPromo.discountAmount) : 0
+  const effectiveTotal = Math.max(0, effectiveSubtotal - promoDiscount)
 
   const selectedStore = locations.find((l) => l.id === storeId)
   const storeOption = (l: StoreLocation) => `${l.name} — ${l.city}, ${l.addressShort}`
@@ -332,6 +356,8 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
         items,
         shipping_address: shippingAddress,
         payment_provider: 'wayforpay',
+        notes: form.notes.trim(),
+        promo_code: appliedPromo?.code ?? null,
       }),
     })
 
@@ -344,6 +370,7 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
     }
 
     localStorage.removeItem(DRAFT_KEY)
+    clearPromo()
     clearCart()
     router.push(`/orders/${data.orderId}`)
   }
@@ -382,7 +409,7 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
                 onChange={(e) => updateField(key, e.target.value)}
                 onBlur={() => handleBlur(key)}
                 aria-invalid={Boolean(errors[key])}
-                required
+                required={!(key === 'email' && isSyntheticUser)}
               />
               {errors[key] ? (
                 <p className="text-sm text-red-500">{errors[key]}</p>
@@ -556,7 +583,19 @@ export function CheckoutForm({ locations }: { locations: StoreLocation[] }) {
                 </div>
               )
             })}
-            <div className="border-t pt-3">
+            <div className="border-t pt-3 space-y-1.5">
+              {appliedPromo && promoDiscount > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <span>Сума товарів</span>
+                    <span>{formatPrice(effectiveSubtotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm text-brand-dark">
+                    <span>Промокод ({appliedPromo.code})</span>
+                    <span className="font-medium">−{formatPrice(promoDiscount)}</span>
+                  </div>
+                </>
+              )}
               <div className="flex items-center justify-between text-base text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <Truck className="size-4" />

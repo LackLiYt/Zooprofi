@@ -3,6 +3,7 @@ import type { AccountOrder } from '@/lib/queries/orders'
 import { Badge } from '@/components/ui/badge'
 import { formatPrice } from '@/lib/format'
 import { statusLabels, statusVariants } from '@/lib/order-labels'
+import { pluralizeProducts } from '@/lib/cart/utils'
 import { RepeatOrderButton } from '@/components/repeat-order-button'
 
 const deliveryLabels: Record<string, string> = {
@@ -10,14 +11,6 @@ const deliveryLabels: Record<string, string> = {
   nova_poshta: 'Нова Пошта',
   courier: 'Кур’єр',
   delivery: 'Доставка',
-}
-
-function plural(n: number) {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return 'товар'
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'товари'
-  return 'товарів'
 }
 
 export function OrdersSummary({
@@ -61,7 +54,7 @@ export function OrdersSummary({
                 </div>
               </div>
               <div className="mt-1 truncate text-xs text-muted-foreground">
-                {order.itemsCount} {plural(order.itemsCount)} · {names.slice(0, 3).join(', ')}
+                {order.itemsCount} {pluralizeProducts(order.itemsCount)} · {names.slice(0, 3).join(', ')}
                 {names.length > 3 ? '…' : ''}
                 {delivery ? ` · ${delivery}` : ''}
               </div>

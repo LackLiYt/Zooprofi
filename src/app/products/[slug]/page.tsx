@@ -123,6 +123,8 @@ export default async function ProductPage({ params }: Props) {
               slug={product.slug}
               name={product.name}
               price={product.price}
+              compareAtPrice={product.compare_at_price}
+              sku={product.sku}
               image={product.images[0] ?? null}
               stockQty={product.stock_qty}
             />
