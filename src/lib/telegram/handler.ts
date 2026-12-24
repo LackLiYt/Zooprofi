@@ -1,0 +1,950 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { formatPrice } from '../format'
+import { statusLabels } from '../order-labels'
+import {
+  dispatchPendingNotifications,
+  enqueueAdminOrderEventNotification,
+} from '../notifications/dispatcher'
+import {
+  buildAdminOrderKeyboard,
+  buildOrderCustomerKeyboard,
+  escapeHtml,
+  formatAdminNewOrderMessage,
+  formatDeliveryLine,
+  shortOrderId,
+  type OrderNotificationData,
+} from '../notifications/templates'
+import {
+  mainMenuKeyboard,
+  optionalUrlButton,
+  removeKeyboard,
+  requestContactKeyboard,
+  type TelegramApiClient,
+  type TelegramReplyMarkup,
+  type TelegramUpdate,
+} from './api'
+import { formatPhoneDisplay, normalizePhoneE164 } from './phone'
+import { ensureTelegramAccount } from './service'
+import { hashAuthToken } from './tokens'
+
+export interface TelegramTokenRow {
+  id: string
+  purpose: 'login' | 'signup' | 'verify_phone' | 'link_account'
+  user_id: string | null
+  status: string
+  expires_at: string
+  telegram_user_id: number | null
+}
+
+export interface LinkedProfileRow {
+  id: string
+  role: string
+  full_name: string | null
+  phone: string | null
+  telegram_notifications_enabled: boolean
+  telegram_promo_opt_in: boolean
+  telegram_staff_alerts: boolean
+}
+
+export interface BotOrderSummary extends OrderNotificationData {
+  user_id: string | null
+  created_at: string
+}
+
+const ALLOWED_ADMIN_STATUSES = new Set([
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled',
+])
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export interface TelegramHandlerDeps {
+  api: TelegramApiClient
+  claimUpdateId: (updateId: number) => Promise<boolean>
+  findActiveTokenByHash: (tokenHash: string) => Promise<TelegramTokenRow | null>
+  findAwaitingTokenByTelegramUser: (telegramUserId: number) => Promise<TelegramTokenRow | null>
+  updateToken: (id: string, patch: Record<string, unknown>) => Promise<void>
+  linkVerifiedPhoneToUser: (params: {
+    userId: string
+    phone: string
+    telegramUserId: number
+    telegramUsername: string | null
+  }) => Promise<{ ok: true } | { ok: false; error: string }>
+  registerDirectFromTelegram: (params: {
+    telegramUserId: number
+    telegramUsername: string | null
+    firstName: string | null
+    lastName: string | null
+    verifiedPhone: string
+  }) => Promise<{ ok: true; created: boolean } | { ok: false; error: string }>
+  findProfileByTelegramUser?: (telegramUserId: number) => Promise<LinkedProfileRow | null>
+  listUserOrders?: (userId: string, limit?: number) => Promise<BotOrderSummary[]>
+  getOrderById?: (orderId: string) => Promise<BotOrderSummary | null>
+  findUserOrderByShortId?: (userId: string, shortId: string) => Promise<BotOrderSummary | null>
+  cancelOrderAsUser?: (params: {
+    orderId: string
+    userId: string
+  }) => Promise<{ ok: true; order: BotOrderSummary } | { ok: false; error: string }>
+  updateOrderStatusAsStaff?: (params: {
+    orderId: string
+    actorId: string
+    newStatus: string
+  }) => Promise<{ ok: true; oldStatus: string; order: BotOrderSummary } | { ok: false; error: string }>
+  toggleNotificationPref?: (params: {
+    userId: string
+    field: 'telegram_notifications_enabled' | 'telegram_promo_opt_in'
+  }) => Promise<LinkedProfileRow | null>
+  siteUrl?: string
+}
+
+async function fetchFullOrder(
+  admin: SupabaseClient,
+  orderId: string
+): Promise<BotOrderSummary | null> {
+  const { data } = await admin
+    .from('orders')
+    .select(`
+      id, user_id, status, total, currency, payment_status, payment_provider,
+      customer_name, customer_phone, customer_email, shipping_address, notes, created_at,
+      items:order_items(product_name, qty, unit_price)
+    `)
+    .eq('id', orderId)
+    .maybeSingle()
+
+  if (!data) return null
+  return {
+    ...(data as unknown as BotOrderSummary),
+    total: Number(data.total),
+  }
+}
+
+export function createSupabaseTelegramDeps(
+  admin: SupabaseClient,
+  api: TelegramApiClient
+): TelegramHandlerDeps {
+  return {
+    api,
+    siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.ua').replace(/\/$/, ''),
+    async claimUpdateId(updateId) {
+      const { error } = await admin
+        .from('telegram_processed_updates')
+        .insert({ update_id: updateId })
+      if (error) {
+        // Unique violation means Telegram retried an update we already handled
+        if (error.code === '23505') return false
+        throw error
+      }
+      return true
+    },
+    async findActiveTokenByHash(tokenHash) {
+      const { data } = await admin
+        .from('telegram_auth_tokens')
+        .select('id, purpose, user_id, status, expires_at, telegram_user_id')
+        .eq('token_hash', tokenHash)
+        .in('status', ['pending', 'awaiting_contact'])
+        .gt('expires_at', new Date().toISOString())
+        .maybeSingle()
+      return (data as TelegramTokenRow | null) ?? null
+    },
+    async findAwaitingTokenByTelegramUser(telegramUserId) {
+      const { data } = await admin
+        .from('telegram_auth_tokens')
+        .select('id, purpose, user_id, status, expires_at, telegram_user_id')
+        .eq('telegram_user_id', telegramUserId)
+        .eq('status', 'awaiting_contact')
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      return (data as TelegramTokenRow | null) ?? null
+    },
+    async updateToken(id, patch) {
+      await admin.from('telegram_auth_tokens').update(patch).eq('id', id)
+    },
+    async linkVerifiedPhoneToUser({ userId, phone, telegramUserId, telegramUsername }) {
+      const { data: phoneConflict } = await admin
+        .from('profiles')
+        .select('id')
+        .eq('phone', phone)
+        .not('phone_verified_at', 'is', null)
+        .neq('id', userId)
+        .maybeSingle()
+
+      if (phoneConflict) {
+        return {
+          ok: false,
+          error: 'Цей номер телефону вже підтверджено в іншому акаунті Zooprofi.',
+        }
+      }
+
+      const { data: tgConflict } = await admin
+        .from('profiles')
+        .select('id')
+        .eq('telegram_user_id', telegramUserId)
+        .neq('id', userId)
+        .maybeSingle()
+
+      if (tgConflict) {
+        return {
+          ok: false,
+          error: 'Цей Telegram-акаунт уже привʼязаний до іншого профілю Zooprofi.',
+        }
+      }
+
+      const { error } = await admin
+        .from('profiles')
+        .update({
+          phone,
+          phone_verified_at: new Date().toISOString(),
+          phone_verified_via: 'telegram',
+          telegram_user_id: telegramUserId,
+          telegram_username: telegramUsername,
+        })
+        .eq('id', userId)
+
+      if (error) return { ok: false, error: error.message }
+      return { ok: true }
+    },
+    async registerDirectFromTelegram(params) {
+      const res = await ensureTelegramAccount(admin, params)
+      if (!res.ok) return res
+      return { ok: true, created: res.created }
+    },
+    async findProfileByTelegramUser(telegramUserId) {
+      const { data } = await admin
+        .from('profiles')
+        .select(
+          'id, role, full_name, phone, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+        )
+        .eq('telegram_user_id', telegramUserId)
+        .maybeSingle()
+      return (data as LinkedProfileRow | null) ?? null
+    },
+    async listUserOrders(userId, limit = 5) {
+      const { data } = await admin
+        .from('orders')
+        .select(`
+          id, user_id, status, total, currency, payment_status, payment_provider,
+          customer_name, customer_phone, customer_email, shipping_address, notes, created_at
+        `)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(limit)
+
+      return ((data ?? []) as unknown as BotOrderSummary[]).map((o) => ({
+        ...o,
+        total: Number(o.total),
+      }))
+    },
+    async getOrderById(orderId) {
+      if (!UUID_RE.test(orderId)) return null
+      return fetchFullOrder(admin, orderId)
+    },
+    async findUserOrderByShortId(userId, shortId) {
+      const clean = shortId.replace(/^#/, '').trim().toLowerCase()
+      if (!/^[0-9a-f]{4,36}$/.test(clean)) return null
+      const { data } = await admin
+        .from('orders')
+        .select('id')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+
+      const match = (data ?? []).find((row) => row.id.toLowerCase().startsWith(clean))
+      if (!match) return null
+      return fetchFullOrder(admin, match.id)
+    },
+    async cancelOrderAsUser({ orderId, userId }) {
+      const order = await fetchFullOrder(admin, orderId)
+      if (!order || order.user_id !== userId) {
+        return { ok: false, error: 'Замовлення не знайдено.' }
+      }
+      if (order.status !== 'pending') {
+        return { ok: false, error: 'Це замовлення вже не можна скасувати.' }
+      }
+
+      const { error } = await admin.rpc('set_order_status_with_audit', {
+        p_order_id: orderId,
+        p_new_status: 'cancelled',
+        p_source: 'telegram_bot',
+        p_actor_id: userId,
+        p_note: 'Скасовано клієнтом через Telegram-бот',
+        p_expected_status: 'pending',
+        p_log_admin_audit: false,
+      })
+      if (error) {
+        if (error.message.includes('invalid_status_transition')) {
+          return { ok: false, error: 'Замовлення вже взято в роботу — скасувати неможливо.' }
+        }
+        return { ok: false, error: error.message }
+      }
+
+      try {
+        await enqueueAdminOrderEventNotification(admin, {
+          eventType: 'admin_order_cancelled',
+          orderId,
+          dedupeSuffix: 'tg_customer',
+          payload: {
+            total: order.total,
+            currency: order.currency,
+            customer_name: order.customer_name,
+            customer_phone: order.customer_phone,
+            reason: 'Скасовано клієнтом через Telegram-бот',
+          },
+        })
+        await dispatchPendingNotifications(admin, { orderId, api })
+      } catch (err) {
+        console.error('cancelOrderAsUser notify error:', err)
+      }
+
+      const updated = (await fetchFullOrder(admin, orderId)) ?? { ...order, status: 'cancelled' }
+      return { ok: true, order: updated }
+    },
+    async updateOrderStatusAsStaff({ orderId, actorId, newStatus }) {
+      if (!ALLOWED_ADMIN_STATUSES.has(newStatus)) {
+        return { ok: false, error: 'Недозволений статус.' }
+      }
+      const { data, error } = await admin.rpc('set_order_status_with_audit', {
+        p_order_id: orderId,
+        p_new_status: newStatus,
+        p_source: 'telegram_bot',
+        p_actor_id: actorId,
+        p_note: 'Оновлено менеджером через Telegram-бот',
+        p_log_admin_audit: true,
+      })
+      if (error) return { ok: false, error: error.message }
+
+      try {
+        await dispatchPendingNotifications(admin, { orderId, api })
+      } catch (err) {
+        console.error('updateOrderStatusAsStaff notify error:', err)
+      }
+
+      const order = await fetchFullOrder(admin, orderId)
+      if (!order) return { ok: false, error: 'Замовлення не знайдено.' }
+      const oldStatus = String((data as { old_status?: string } | null)?.old_status ?? '')
+      return { ok: true, oldStatus, order }
+    },
+    async toggleNotificationPref({ userId, field }) {
+      const { data: current } = await admin
+        .from('profiles')
+        .select(
+          'id, role, full_name, phone, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+        )
+        .eq('id', userId)
+        .maybeSingle()
+
+      if (!current) return null
+      const nextVal = !Boolean((current as Record<string, unknown>)[field])
+
+      const { data: updated } = await admin
+        .from('profiles')
+        .update({ [field]: nextVal })
+        .eq('id', userId)
+        .select(
+          'id, role, full_name, phone, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+        )
+        .maybeSingle()
+
+      return (updated as LinkedProfileRow | null) ?? null
+    },
+  }
+}
+
+function buildNotificationsMessage(profile: LinkedProfileRow): {
+  text: string
+  replyMarkup: TelegramReplyMarkup
+} {
+  const orderState = profile.telegram_notifications_enabled ? '✅ Увімкнено' : '🔕 Вимкнено'
+  const promoState = profile.telegram_promo_opt_in ? '✅ Увімкнено' : '🔕 Вимкнено'
+
+  const text = [
+    '<b>🔔 Налаштування сповіщень Zooprofi</b>',
+    '',
+    `• Статуси моїх замовлень: <b>${orderState}</b>`,
+    `• Акції та спецпропозиції: <b>${promoState}</b>`,
+  ].join('\n')
+
+  return {
+    text,
+    replyMarkup: {
+      inline_keyboard: [
+        [
+          {
+            text: profile.telegram_notifications_enabled
+              ? '🔕 Вимкнути статуси замовлень'
+              : '🔔 Увімкнути статуси замовлень',
+            callback_data: 'notif:toggle:orders',
+          },
+        ],
+        [
+          {
+            text: profile.telegram_promo_opt_in
+              ? '🔕 Вимкнути акції'
+              : '🎁 Увімкнути акції',
+            callback_data: 'notif:toggle:promo',
+          },
+        ],
+      ],
+    },
+  }
+}
+
+function formatCustomerOrderDetail(order: BotOrderSummary): string {
+  const statusLabel = statusLabels[order.status ?? 'pending'] ?? order.status ?? 'pending'
+  const createdDate = new Date(order.created_at).toLocaleString('uk-UA', {
+    timeZone: 'Europe/Kyiv',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+
+  const lines = [
+    `📦 <b>Замовлення #${escapeHtml(shortOrderId(order.id))}</b>`,
+    `Статус: <b>${escapeHtml(statusLabel)}</b>`,
+    `Дата: ${escapeHtml(createdDate)}`,
+    `Сума: <b>${escapeHtml(formatPrice(order.total, order.currency ?? 'UAH'))}</b>`,
+  ]
+  if (order.shipping_address) {
+    lines.push(`Доставка: ${formatDeliveryLine(order.shipping_address)}`)
+  }
+  if (order.items && order.items.length > 0) {
+    lines.push('', '<b>Товари:</b>')
+    for (const item of order.items.slice(0, 10)) {
+      lines.push(
+        `• ${escapeHtml(item.product_name)} × ${item.qty} — ${escapeHtml(formatPrice(item.unit_price * item.qty, order.currency ?? 'UAH'))}`
+      )
+    }
+  }
+  if (order.notes) {
+    lines.push('', `Примітка: ${escapeHtml(order.notes)}`)
+  }
+  return lines.join('\n')
+}
+
+async function handleOrdersList(chatId: number, tgUserId: number, deps: TelegramHandlerDeps) {
+  const profile = await deps.findProfileByTelegramUser?.(tgUserId)
+  if (!profile) {
+    await deps.api.sendMessage(
+      chatId,
+      'Щоб переглядати замовлення, спочатку підтвердіть номер телефону кнопкою нижче 👇',
+      requestContactKeyboard()
+    )
+    return { handled: true, reason: 'orders_unlinked' }
+  }
+
+  const orders = (await deps.listUserOrders?.(profile.id, 5)) ?? []
+  const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
+
+  if (orders.length === 0) {
+    const catalogBtn = optionalUrlButton('🛒 Відкрити каталог', `${siteUrl}/search`)
+    await deps.api.sendMessage(
+      chatId,
+      'У вас поки немає замовлень 🐾\nЗазирніть у наш каталог!',
+      catalogBtn.length > 0 ? { inline_keyboard: [catalogBtn] } : undefined
+    )
+    return { handled: true, reason: 'orders_empty' }
+  }
+
+  const lines = ['<b>📦 Ваші останні замовлення:</b>', '']
+  const buttons: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
+
+  for (const order of orders) {
+    const label = statusLabels[order.status ?? 'pending'] ?? order.status ?? 'pending'
+    const date = new Date(order.created_at).toLocaleDateString('uk-UA')
+    lines.push(
+      `• <b>#${escapeHtml(shortOrderId(order.id))}</b> — ${escapeHtml(label)} · ${escapeHtml(formatPrice(order.total, order.currency ?? 'UAH'))} (${escapeHtml(date)})`
+    )
+    buttons.push([
+      {
+        text: `#${shortOrderId(order.id)} · ${label}`,
+        callback_data: `ord:view:${order.id}`,
+      },
+    ])
+  }
+
+  const allOrdersBtn = optionalUrlButton('🌐 Усі замовлення на сайті', `${siteUrl}/account/orders`)
+  if (allOrdersBtn.length > 0) {
+    buttons.push(allOrdersBtn)
+  }
+
+  await deps.api.sendMessage(chatId, lines.join('\n'), {
+    parseMode: 'HTML',
+    replyMarkup: { inline_keyboard: buttons },
+  })
+  return { handled: true, reason: 'orders_listed' }
+}
+
+async function handleCallbackQuery(
+  update: TelegramUpdate,
+  deps: TelegramHandlerDeps
+): Promise<{ handled: boolean; reason?: string }> {
+  const cq = update.callback_query
+  if (!cq) return { handled: false, reason: 'no_callback' }
+
+  const data = (cq.data ?? '').trim()
+  const chatId = cq.message?.chat.id
+  const messageId = cq.message?.message_id
+  const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
+
+  const answer = (text?: string, showAlert = false) =>
+    deps.api.answerCallbackQuery?.(cq.id, text, showAlert).catch((err) => {
+      console.error('telegram answerCallbackQuery error:', err)
+    }) ?? Promise.resolve()
+
+  const safeEdit = async (
+    targetChatId: number,
+    targetMessageId: number,
+    text: string,
+    options?: Parameters<NonNullable<TelegramApiClient['editMessageText']>>[3]
+  ) => {
+    try {
+      await deps.api.editMessageText?.(targetChatId, targetMessageId, text, options)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!msg.toLowerCase().includes('message is not modified')) {
+        console.error('telegram editMessageText error:', msg)
+      }
+    }
+  }
+
+  if (!chatId || !messageId) {
+    await answer()
+    return { handled: false, reason: 'callback_no_message' }
+  }
+
+  // 1. Notification toggles
+  if (data === 'notif:toggle:orders' || data === 'notif:toggle:promo') {
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    if (!profile) {
+      await answer('Спочатку авторизуйтесь через /start', true)
+      return { handled: true, reason: 'notif_unlinked' }
+    }
+    const field =
+      data === 'notif:toggle:orders'
+        ? 'telegram_notifications_enabled'
+        : 'telegram_promo_opt_in'
+    const updated = await deps.toggleNotificationPref?.({ userId: profile.id, field })
+    if (!updated) {
+      await answer('Не вдалося оновити налаштування', true)
+      return { handled: true, reason: 'notif_error' }
+    }
+    const rendered = buildNotificationsMessage(updated)
+    await safeEdit(chatId, messageId, rendered.text, {
+      parseMode: 'HTML',
+      replyMarkup: rendered.replyMarkup,
+    })
+    await answer('Збережено ✓')
+    return { handled: true, reason: 'notif_toggled' }
+  }
+
+  // 2. Customer order detail view
+  const viewMatch = data.match(/^ord:view:(.+)$/)
+  if (viewMatch) {
+    const orderId = viewMatch[1]
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    const order = await deps.getOrderById?.(orderId)
+    if (!profile || !order || order.user_id !== profile.id) {
+      await answer('Замовлення не знайдено або недоступне.', true)
+      return { handled: true, reason: 'order_forbidden' }
+    }
+
+    await safeEdit(chatId, messageId, formatCustomerOrderDetail(order), {
+      parseMode: 'HTML',
+      replyMarkup: buildOrderCustomerKeyboard(order.id, siteUrl, order.status === 'pending'),
+    })
+    await answer()
+    return { handled: true, reason: 'order_viewed' }
+  }
+
+  // 3. Customer cancel confirmation prompt
+  const cancelAskMatch = data.match(/^ord:cancel:(.+)$/)
+  if (cancelAskMatch) {
+    const orderId = cancelAskMatch[1]
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    const order = await deps.getOrderById?.(orderId)
+    if (!profile || !order || order.user_id !== profile.id) {
+      await answer('Замовлення не знайдено або недоступне.', true)
+      return { handled: true, reason: 'order_cancel_forbidden' }
+    }
+    if (order.status !== 'pending') {
+      await answer('Скасувати можна лише замовлення у статусі «Очікує підтвердження».', true)
+      return { handled: true, reason: 'order_cancel_disallowed' }
+    }
+
+    await safeEdit(
+      chatId,
+      messageId,
+      `❓ <b>Скасувати замовлення #${escapeHtml(shortOrderId(order.id))}?</b>\nЦю дію неможливо буде повернути.`,
+      {
+        parseMode: 'HTML',
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              { text: 'Так, скасувати', callback_data: `ord:cancel_ok:${order.id}` },
+              { text: 'Назад', callback_data: `ord:view:${order.id}` },
+            ],
+          ],
+        },
+      }
+    )
+    await answer()
+    return { handled: true, reason: 'order_cancel_prompt' }
+  }
+
+  // 4. Customer confirmed cancel
+  const cancelOkMatch = data.match(/^ord:cancel_ok:(.+)$/)
+  if (cancelOkMatch) {
+    const orderId = cancelOkMatch[1]
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    if (!profile) {
+      await answer('Спочатку авторизуйтесь через /start', true)
+      return { handled: true, reason: 'order_cancel_unlinked' }
+    }
+    const res = await deps.cancelOrderAsUser?.({ orderId, userId: profile.id })
+    if (!res || !res.ok) {
+      await answer(res?.error ?? 'Не вдалося скасувати замовлення.', true)
+      return { handled: true, reason: 'order_cancel_failed' }
+    }
+    await safeEdit(chatId, messageId, formatCustomerOrderDetail(res.order), {
+      parseMode: 'HTML',
+      replyMarkup: buildOrderCustomerKeyboard(res.order.id, siteUrl, false),
+    })
+    await answer('Замовлення скасовано')
+    return { handled: true, reason: 'order_cancelled_by_customer' }
+  }
+
+  // 5. Admin inline status change (STRICT DB role check!)
+  const adminStatusMatch = data.match(/^adm:st:([^:]+):([a-z_]+)$/)
+  if (adminStatusMatch) {
+    const [, orderId, nextStatus] = adminStatusMatch
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    if (!profile || !['admin', 'manager'].includes(profile.role)) {
+      await answer('⛔ Недостатньо прав для зміни статусу замовлення.', true)
+      return { handled: true, reason: 'admin_status_forbidden' }
+    }
+    if (!ALLOWED_ADMIN_STATUSES.has(nextStatus)) {
+      await answer('Непідтримуваний статус.', true)
+      return { handled: true, reason: 'admin_status_invalid' }
+    }
+
+    const res = await deps.updateOrderStatusAsStaff?.({
+      orderId,
+      actorId: profile.id,
+      newStatus: nextStatus,
+    })
+    if (!res || !res.ok) {
+      await answer(res?.error ?? 'Не вдалося оновити статус.', true)
+      return { handled: true, reason: 'admin_status_failed' }
+    }
+
+    const actorName = escapeHtml(profile.full_name ?? 'Менеджер')
+    const statusLabel = statusLabels[res.order.status ?? nextStatus] ?? nextStatus
+    const updatedText = [
+      formatAdminNewOrderMessage(res.order),
+      '',
+      `✏️ Статус змінено на <b>${escapeHtml(statusLabel)}</b> (${actorName} · Telegram)`,
+    ].join('\n')
+
+    await safeEdit(chatId, messageId, updatedText, {
+      parseMode: 'HTML',
+      replyMarkup: buildAdminOrderKeyboard(res.order.id, siteUrl, res.order.status),
+    })
+    await answer(`Статус: ${statusLabel} ✓`)
+    return { handled: true, reason: 'admin_status_updated' }
+  }
+
+  await answer()
+  return { handled: false, reason: 'unknown_callback' }
+}
+
+export async function handleTelegramUpdate(
+  update: TelegramUpdate,
+  deps: TelegramHandlerDeps
+): Promise<{ handled: boolean; reason?: string }> {
+  const isFresh = await deps.claimUpdateId(update.update_id)
+  if (!isFresh) {
+    return { handled: false, reason: 'duplicate_update' }
+  }
+
+  if (update.callback_query) {
+    return handleCallbackQuery(update, deps)
+  }
+
+  const msg = update.message
+  if (!msg || !msg.from) {
+    return { handled: false, reason: 'no_message' }
+  }
+
+  const chatId = msg.chat.id
+  const from = msg.from
+  const text = (msg.text ?? '').trim()
+  const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
+
+  // 1. /cancel command
+  if (/^\/cancel\b/i.test(text)) {
+    const existing = await deps.findAwaitingTokenByTelegramUser(from.id)
+    if (existing) {
+      await deps.updateToken(existing.id, { status: 'expired' })
+    }
+    await deps.api.sendMessage(chatId, 'Дію скасовано.', removeKeyboard())
+    return { handled: true, reason: 'cancelled' }
+  }
+
+  // 2. /start [token]
+  const startMatch = text.match(/^\/start(?:\s+(\S+))?/i)
+  if (startMatch) {
+    const rawToken = startMatch[1]?.trim()
+
+    if (rawToken) {
+      const tokenRow = await deps.findActiveTokenByHash(hashAuthToken(rawToken))
+      if (!tokenRow) {
+        await deps.api.sendMessage(
+          chatId,
+          'Посилання недійсне або його термін дії (10 хв) закінчився. Поверніться на сайт і спробуйте ще раз.',
+          removeKeyboard()
+        )
+        return { handled: true, reason: 'invalid_token' }
+      }
+
+      await deps.updateToken(tokenRow.id, {
+        status: 'awaiting_contact',
+        telegram_user_id: from.id,
+        telegram_username: from.username ?? null,
+        telegram_first_name: from.first_name ?? null,
+        telegram_last_name: from.last_name ?? null,
+      })
+
+      const prompt =
+        tokenRow.purpose === 'verify_phone' || tokenRow.purpose === 'link_account'
+          ? 'Щоб підтвердити номер телефону на Zooprofi, натисніть кнопку нижче 👇'
+          : 'Для швидкої реєстрації / входу на Zooprofi поділіться своїм номером телефону кнопкою нижче 👇'
+
+      await deps.api.sendMessage(chatId, prompt, requestContactKeyboard())
+      return { handled: true, reason: 'awaiting_contact' }
+    }
+
+    // Direct /start without token: show menu if already linked, otherwise request contact
+    const existingProfile = await deps.findProfileByTelegramUser?.(from.id)
+    if (existingProfile) {
+      await deps.api.sendMessage(
+        chatId,
+        `З поверненням${existingProfile.full_name ? `, ${existingProfile.full_name}` : ''}! 🐾\nОберіть дію в меню нижче.`,
+        mainMenuKeyboard()
+      )
+      return { handled: true, reason: 'direct_start_linked' }
+    }
+
+    await deps.api.sendMessage(
+      chatId,
+      'Вітаємо у Zooprofi! 🐾\nНатисніть кнопку нижче, щоб зареєструватися та підтвердити ваш номер телефону.',
+      requestContactKeyboard()
+    )
+    return { handled: true, reason: 'direct_start' }
+  }
+
+  // 3. Contact shared via native button
+  if (msg.contact) {
+    // CRITICAL security invariant: prevent spoofing by forwarding another person's contact card
+    if (!msg.contact.user_id || msg.contact.user_id !== from.id) {
+      await deps.api.sendMessage(
+        chatId,
+        '⚠️ Будь ласка, надішліть саме СВОЮ контактну картку через кнопку «📱 Поділитися номером телефону» нижче.',
+        requestContactKeyboard()
+      )
+      return { handled: true, reason: 'spoofed_contact_rejected' }
+    }
+
+    const phone = normalizePhoneE164(msg.contact.phone_number)
+    if (!phone) {
+      await deps.api.sendMessage(
+        chatId,
+        'Не вдалося розпізнати номер телефону. Спробуйте ще раз або зверніться у підтримку.',
+        removeKeyboard()
+      )
+      return { handled: true, reason: 'invalid_phone' }
+    }
+
+    const awaiting = await deps.findAwaitingTokenByTelegramUser(from.id)
+
+    if (awaiting) {
+      if (
+        (awaiting.purpose === 'verify_phone' || awaiting.purpose === 'link_account') &&
+        awaiting.user_id
+      ) {
+        const linked = await deps.linkVerifiedPhoneToUser({
+          userId: awaiting.user_id,
+          phone,
+          telegramUserId: from.id,
+          telegramUsername: from.username ?? null,
+        })
+
+        if (!linked.ok) {
+          await deps.updateToken(awaiting.id, {
+            status: 'failed',
+            error_message: linked.error,
+          })
+          await deps.api.sendMessage(chatId, `⚠️ ${linked.error}`, removeKeyboard())
+          return { handled: true, reason: 'link_conflict' }
+        }
+
+        await deps.updateToken(awaiting.id, {
+          status: 'completed',
+          verified_phone: phone,
+          telegram_user_id: from.id,
+          telegram_username: from.username ?? null,
+          telegram_first_name: from.first_name ?? msg.contact.first_name ?? null,
+          telegram_last_name: from.last_name ?? msg.contact.last_name ?? null,
+        })
+
+        await deps.api.sendMessage(
+          chatId,
+          `✅ Номер ${formatPhoneDisplay(phone)} підтверджено!\nПоверніться на сайт Zooprofi.`,
+          mainMenuKeyboard()
+        )
+        return { handled: true, reason: 'phone_verified' }
+      }
+
+      // login / signup flow — browser completes session creation atomically via /api/telegram/complete
+      await deps.updateToken(awaiting.id, {
+        status: 'completed',
+        verified_phone: phone,
+        telegram_user_id: from.id,
+        telegram_username: from.username ?? null,
+        telegram_first_name: from.first_name ?? msg.contact.first_name ?? null,
+        telegram_last_name: from.last_name ?? msg.contact.last_name ?? null,
+      })
+
+      await deps.api.sendMessage(
+        chatId,
+        `✅ Номер ${formatPhoneDisplay(phone)} підтверджено!\nПоверніться на сайт — вхід виконається автоматично.`,
+        mainMenuKeyboard()
+      )
+      return { handled: true, reason: 'auth_completed' }
+    }
+
+    // No website session token -> direct registration inside Telegram bot
+    const reg = await deps.registerDirectFromTelegram({
+      telegramUserId: from.id,
+      telegramUsername: from.username ?? null,
+      firstName: from.first_name ?? msg.contact.first_name ?? null,
+      lastName: from.last_name ?? msg.contact.last_name ?? null,
+      verifiedPhone: phone,
+    })
+
+    if (!reg.ok) {
+      await deps.api.sendMessage(chatId, `⚠️ ${reg.error}`, removeKeyboard())
+      return { handled: true, reason: 'direct_reg_conflict' }
+    }
+
+    const greeting = reg.created
+      ? `🎉 Реєстрацію завершено! Номер ${formatPhoneDisplay(phone)} підтверджено.`
+      : `✅ Номер ${formatPhoneDisplay(phone)} підтверджено та привʼязано до вашого акаунта.`
+
+    await deps.api.sendMessage(chatId, greeting, mainMenuKeyboard())
+    const siteBtn = optionalUrlButton('🛒 Відкрити Zooprofi', siteUrl)
+    if (siteBtn.length > 0) {
+      await deps.api.sendMessage(chatId, 'Перейти до магазину Zooprofi:', {
+        inline_keyboard: [siteBtn],
+      })
+    }
+    return { handled: true, reason: 'direct_registered' }
+  }
+
+  // 4. Customer order commands
+  if (/^\/orders\b/i.test(text) || text === '📦 Мої замовлення') {
+    return handleOrdersList(chatId, from.id, deps)
+  }
+
+  const orderLookupMatch = text.match(/^\/order\s+(\S+)/i)
+  if (orderLookupMatch) {
+    const profile = await deps.findProfileByTelegramUser?.(from.id)
+    if (!profile) {
+      await deps.api.sendMessage(
+        chatId,
+        'Спочатку авторизуйтесь кнопкою нижче 👇',
+        requestContactKeyboard()
+      )
+      return { handled: true, reason: 'order_lookup_unlinked' }
+    }
+    const order = await deps.findUserOrderByShortId?.(profile.id, orderLookupMatch[1])
+    if (!order) {
+      await deps.api.sendMessage(
+        chatId,
+        'Замовлення з таким номером не знайдено серед ваших замовлень.'
+      )
+      return { handled: true, reason: 'order_lookup_missing' }
+    }
+    await deps.api.sendMessage(chatId, formatCustomerOrderDetail(order), {
+      parseMode: 'HTML',
+      replyMarkup: buildOrderCustomerKeyboard(order.id, siteUrl, order.status === 'pending'),
+    })
+    return { handled: true, reason: 'order_lookup_found' }
+  }
+
+  // 5. Notification settings
+  if (/^\/notifications\b/i.test(text) || text === '🔔 Сповіщення') {
+    const profile = await deps.findProfileByTelegramUser?.(from.id)
+    if (!profile) {
+      await deps.api.sendMessage(
+        chatId,
+        'Спочатку авторизуйтесь через /start, щоб керувати сповіщеннями.',
+        requestContactKeyboard()
+      )
+      return { handled: true, reason: 'notif_unlinked' }
+    }
+    const rendered = buildNotificationsMessage(profile)
+    await deps.api.sendMessage(chatId, rendered.text, {
+      parseMode: 'HTML',
+      replyMarkup: rendered.replyMarkup,
+    })
+    return { handled: true, reason: 'notifications_shown' }
+  }
+
+  // 6. Help
+  if (/^\/help\b/i.test(text) || text === 'ℹ️ Допомога') {
+    const helpBtn = optionalUrlButton('🛒 Відкрити Zooprofi', siteUrl)
+    await deps.api.sendMessage(
+      chatId,
+      [
+        '<b>🐾 Zooprofi — допомога</b>',
+        '',
+        '• /orders — переглянути останні замовлення',
+        '• /order #ID — знайти замовлення за номером',
+        '• /notifications — налаштувати сповіщення',
+        '• /cancel — скасувати поточну дію',
+        '',
+        `Каталог та контакти магазинів: ${escapeHtml(siteUrl)}`,
+      ].join('\n'),
+      {
+        parseMode: 'HTML',
+        ...(helpBtn.length > 0 ? { replyMarkup: { inline_keyboard: [helpBtn] } } : {}),
+      }
+    )
+    return { handled: true, reason: 'help_shown' }
+  }
+
+  // 7. Plain text when user might try typing phone number manually
+  if (text) {
+    const linked = await deps.findProfileByTelegramUser?.(from.id)
+    if (linked) {
+      await deps.api.sendMessage(
+        chatId,
+        'Оберіть дію в меню нижче або скористайтесь командами /orders, /notifications, /help.',
+        mainMenuKeyboard()
+      )
+      return { handled: true, reason: 'menu_hint' }
+    }
+
+    await deps.api.sendMessage(
+      chatId,
+      'Для підтвердження номера не можна вводити текст вручну — натисніть кнопку «📱 Поділитися номером телефону» під полем вводу або надішліть /start.',
+      requestContactKeyboard()
+    )
+    return { handled: true, reason: 'plain_text_prompted' }
+  }
+
+  return { handled: false, reason: 'ignored' }
+}

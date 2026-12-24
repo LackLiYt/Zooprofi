@@ -30,3 +30,28 @@ export const speciesLabels: Record<string, string> = {
   dog: 'Собака',
   other: 'Інше',
 }
+
+export const orderSourceLabels: Record<string, string> = {
+  web: 'Сайт',
+  admin: 'Адмінка',
+  telegram_bot: 'Telegram-бот',
+  system: 'Система',
+}
+
+export const notificationEventLabels: Record<string, string> = {
+  order_created: 'Нове замовлення',
+  order_status_changed: 'Зміна статусу замовлення',
+  admin_new_order: 'Нове замовлення (адмін)',
+  admin_order_cancelled: 'Скасування замовлення (адмін)',
+  admin_order_updated: 'Зміна деталей замовлення (адмін)',
+  admin_low_stock: 'Низький залишок товару',
+  promo_broadcast: 'Акційна пропозиція',
+}
+
+export const notificationStatusLabels: Record<string, string> = {
+  pending: 'В черзі',
+  sending: 'Надсилається',
+  sent: 'Надіслано',
+  failed: 'Помилка',
+  skipped: 'Пропущено',
+}

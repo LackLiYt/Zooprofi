@@ -73,6 +73,14 @@ export default async function OrderPage({ params }: Props) {
     ]
   })
 
+  const { data: history } = user && order.user_id === user.id
+    ? await supabase
+        .from('order_status_history')
+        .select('id, old_status, new_status, source, note, created_at')
+        .eq('order_id', id)
+        .order('created_at', { ascending: false })
+    : { data: [] }
+
   const isGuest = !user || order.user_id === null
   const address = order.shipping_address as
     | Record<string, string>
@@ -178,6 +186,30 @@ export default async function OrderPage({ params }: Props) {
           <RepeatOrderButton items={repeatItems} />
         </div>
       </div>
+
+      {(history ?? []).length > 0 && (
+        <div className="rounded-lg border p-4">
+          <h2 className="mb-3 font-semibold">Історія замовлення</h2>
+          <div className="divide-y text-sm">
+            {(history ?? []).map((entry) => (
+              <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <p className="font-medium">
+                    {entry.old_status ? `${statusLabels[entry.old_status] ?? entry.old_status} → ` : ''}
+                    {statusLabels[entry.new_status] ?? entry.new_status}
+                  </p>
+                  {entry.note && (
+                    <p className="text-xs text-muted-foreground">{entry.note}</p>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {new Date(entry.created_at).toLocaleString('uk-UA')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

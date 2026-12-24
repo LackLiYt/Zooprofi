@@ -1,8 +1,10 @@
 'use client'
 
-import { Suspense, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Suspense } from 'react'
 import Link from 'next/link'
+import { MessageSquare } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +13,8 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
+import { TelegramAuthButton } from '@/components/telegram-auth-button'
+import { SmsAuthForm } from '@/components/sms-auth-form'
 
 function AuthForm({ initialTab }: { initialTab: string }) {
   const searchParams = useSearchParams()
@@ -26,7 +30,7 @@ function AuthForm({ initialTab }: { initialTab: string }) {
   const [success, setSuccess] = useState('')
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [forgot, setForgot] = useState(false)
-  const router = useRouter()
+  const [showSms, setShowSms] = useState(false)
   const redirect = searchParams.get('redirect') || '/'
   const supabase = createClient()
 
@@ -349,6 +353,34 @@ function AuthForm({ initialTab }: { initialTab: string }) {
             </svg>
             Продовжити з Google
           </Button>
+
+          <div className="mt-2.5">
+            <TelegramAuthButton
+              purpose={tab === 'signup' ? 'signup' : 'login'}
+              redirectTo={redirect}
+            />
+          </div>
+
+          <div className="mt-2.5">
+            {showSms ? (
+              <SmsAuthForm
+                purpose={tab === 'signup' ? 'signup' : 'login'}
+                redirectTo={redirect}
+                onCancel={() => setShowSms(false)}
+                compact
+              />
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full gap-2"
+                onClick={() => setShowSms(true)}
+              >
+                <MessageSquare size={16} />
+                {tab === 'signup' ? 'Реєстрація за SMS' : 'Увійти за SMS'}
+              </Button>
+            )}
+          </div>
           </>
           )}
         </CardContent>
