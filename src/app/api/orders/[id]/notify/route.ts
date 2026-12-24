@@ -35,13 +35,17 @@ export async function POST(request: Request, { params }: Props) {
 
   const { data: order } = await supabase
     .from('orders')
-    .select('id, user_id, status, total, currency, customer_name, customer_phone, notes')
+    .select('id, user_id, status, total, currency, customer_name, customer_phone, shipping_address, notes')
     .eq('id', id)
     .maybeSingle()
 
   if (!order || order.user_id !== user.id) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
+
+  const shippingAddress = (order.shipping_address as Record<string, string> | null) ?? null
+  const effectiveName = shippingAddress?.full_name?.trim() || order.customer_name
+  const effectivePhone = shippingAddress?.phone?.trim() || order.customer_phone
 
   try {
     const admin = createAdminClient()
@@ -53,8 +57,8 @@ export async function POST(request: Request, { params }: Props) {
         payload: {
           total: Number(order.total),
           currency: order.currency,
-          customer_name: order.customer_name,
-          customer_phone: order.customer_phone,
+          customer_name: effectiveName,
+          customer_phone: effectivePhone,
           reason: 'Скасовано клієнтом на сайті',
         },
       })
@@ -64,8 +68,9 @@ export async function POST(request: Request, { params }: Props) {
         orderId: order.id,
         dedupeSuffix: String(Date.now()),
         payload: {
-          customer_name: order.customer_name,
-          customer_phone: order.customer_phone,
+          customer_name: effectiveName,
+          customer_phone: effectivePhone,
+          shipping_address: shippingAddress,
           notes: order.notes,
         },
       })

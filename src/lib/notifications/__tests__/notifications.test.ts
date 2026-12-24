@@ -6,6 +6,7 @@ import {
   buildOrderCustomerKeyboard,
   escapeHtml,
   formatAdminNewOrderMessage,
+  formatAdminOrderUpdatedMessage,
   formatLowStockMessage,
   formatOrderCreatedCustomerMessage,
   formatOrderStatusCustomerMessage,
@@ -93,4 +94,18 @@ test('omits non-public localhost URL buttons while preserving callback buttons',
   const allButtons = (admLocal?.inline_keyboard ?? []).flat()
   assert.ok(allButtons.length > 0)
   assert.ok(allButtons.every((b) => !b.url && Boolean(b.callback_data)))
+})
+
+test('formats admin order updated message with edited shipping details', () => {
+  const msg = formatAdminOrderUpdatedMessage({
+    orderId: 'abcdef12-0000-0000-0000-000000000000',
+    customerName: 'Нове Імʼя <Test>',
+    customerPhone: '+380671112233',
+    shippingAddress: { city: 'Львів', address: 'вул. Городоцька, 10', post_code: '79000' },
+    notes: 'Передзвонити',
+  })
+  assert.match(msg, /Нове Імʼя &lt;Test&gt;/)
+  assert.match(msg, /\+380671112233/)
+  assert.match(msg, /Доставка: Львів, вул\. Городоцька, 10, 79000/)
+  assert.match(msg, /Передзвонити/)
 })

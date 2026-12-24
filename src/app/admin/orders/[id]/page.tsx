@@ -3,25 +3,15 @@ import { createClient } from '@/lib/supabase/server'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { OrderStatusForm } from '@/components/admin/order-status-form'
-import { statusLabels } from '@/lib/order-labels'
+import {
+  notificationEventLabels,
+  notificationStatusLabels,
+  orderSourceLabels,
+  statusLabels,
+} from '@/lib/order-labels'
 
 interface Props {
   params: Promise<{ id: string }>
-}
-
-const sourceLabels: Record<string, string> = {
-  web: 'Сайт',
-  admin: 'Адмінка',
-  telegram_bot: 'Telegram-бот',
-  system: 'Система',
-}
-
-const notificationStatusLabels: Record<string, string> = {
-  pending: 'В черзі',
-  sending: 'Надсилається',
-  sent: 'Надіслано',
-  failed: 'Помилка',
-  skipped: 'Пропущено',
 }
 
 export default async function AdminOrderDetailPage({ params }: Props) {
@@ -183,7 +173,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                       {statusLabels[entry.new_status] ?? entry.new_status}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {sourceLabels[entry.source] ?? entry.source}
+                      {orderSourceLabels[entry.source] ?? entry.source}
                       {entry.changed_by && actorMap.get(entry.changed_by)
                         ? ` · ${actorMap.get(entry.changed_by)}`
                         : ''}
@@ -209,7 +199,8 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                 <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div>
                     <p className="font-medium">
-                      {n.event_type} <span className="text-xs text-muted-foreground">({n.channel})</span>
+                      {notificationEventLabels[n.event_type] ?? n.event_type}{' '}
+                      <span className="text-xs text-muted-foreground">({n.channel.toUpperCase()})</span>
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {new Date(n.sent_at ?? n.created_at).toLocaleString('uk-UA')} · спроб: {n.attempts}

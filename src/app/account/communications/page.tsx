@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { getMyReviews } from '@/lib/queries/reviews'
 import { getCurrentProfile } from '@/lib/queries/profile'
 import { createClient } from '@/lib/supabase/server'
@@ -5,24 +6,7 @@ import { ReviewCard } from '@/components/review-card'
 import { NotificationPreferences } from '@/components/notification-preferences'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-
-const eventLabels: Record<string, string> = {
-  order_created: 'Нове замовлення',
-  order_status_changed: 'Зміна статусу замовлення',
-  admin_new_order: 'Нове замовлення (адмін)',
-  admin_order_cancelled: 'Скасування замовлення (адмін)',
-  admin_order_updated: 'Зміна деталей замовлення (адмін)',
-  admin_low_stock: 'Низький залишок товару',
-  promo_broadcast: 'Акційна пропозиція',
-}
-
-const deliveryStatusLabels: Record<string, string> = {
-  pending: 'В черзі',
-  sending: 'Надсилається',
-  sent: 'Надіслано',
-  failed: 'Помилка',
-  skipped: 'Пропущено',
-}
+import { notificationEventLabels, notificationStatusLabels } from '@/lib/order-labels'
 
 export default async function AccountCommunicationsPage() {
   const supabase = await createClient()
@@ -83,15 +67,25 @@ export default async function AccountCommunicationsPage() {
                 <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <div>
                     <p className="font-medium">
-                      {eventLabels[n.event_type] ?? n.event_type}
-                      {n.order_id ? ` #${n.order_id.slice(0, 8)}` : ''}
+                      {notificationEventLabels[n.event_type] ?? n.event_type}
+                      {n.order_id ? (
+                        <>
+                          {' '}
+                          <Link
+                            href={`/orders/${n.order_id}`}
+                            className="text-brand hover:underline"
+                          >
+                            #{n.order_id.slice(0, 8)}
+                          </Link>
+                        </>
+                      ) : null}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {new Date(n.sent_at ?? n.created_at).toLocaleString('uk-UA')} · {n.channel.toUpperCase()}
                     </p>
                   </div>
                   <Badge variant={n.status === 'sent' ? 'default' : n.status === 'failed' ? 'destructive' : 'secondary'}>
-                    {deliveryStatusLabels[n.status] ?? n.status}
+                    {notificationStatusLabels[n.status] ?? n.status}
                   </Badge>
                 </div>
               ))}

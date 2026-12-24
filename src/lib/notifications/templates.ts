@@ -210,12 +210,14 @@ export function formatAdminOrderUpdatedMessage(params: {
   orderId: string
   customerName?: string | null
   customerPhone?: string | null
+  shippingAddress?: Record<string, string> | null
   notes?: string | null
 }): string {
   return [
     `✏️ <b>Клієнт змінив деталі замовлення #${escapeHtml(shortOrderId(params.orderId))}</b>`,
     params.customerName ? `Клієнт: ${escapeHtml(params.customerName)}` : '',
     params.customerPhone ? `Телефон: ${escapeHtml(params.customerPhone)}` : '',
+    params.shippingAddress ? `Доставка: ${formatDeliveryLine(params.shippingAddress)}` : '',
     params.notes ? `Примітка: ${escapeHtml(params.notes)}` : '',
   ]
     .filter(Boolean)

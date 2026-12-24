@@ -206,6 +206,7 @@ export async function updateOrderStatus(orderId: string, status: string) {
   revalidatePath('/admin/orders')
   revalidatePath(`/admin/orders/${orderId}`)
   revalidatePath(`/orders/${orderId}`)
+  revalidatePath('/account/orders')
   refresh()
 }
 

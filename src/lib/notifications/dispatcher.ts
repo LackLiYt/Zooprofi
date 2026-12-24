@@ -189,6 +189,7 @@ function renderNotification(
           orderId: row.order_id,
           customerName: typeof p.customer_name === 'string' ? p.customer_name : null,
           customerPhone: typeof p.customer_phone === 'string' ? p.customer_phone : null,
+          shippingAddress: (p.shipping_address as Record<string, string> | null | undefined) ?? null,
           notes: typeof p.notes === 'string' ? p.notes : null,
         }),
         replyMarkup: buildAdminOrderKeyboard(row.order_id, siteUrl, 'pending'),
