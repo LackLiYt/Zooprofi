@@ -46,6 +46,7 @@ export const notificationEventLabels: Record<string, string> = {
   admin_order_updated: 'Зміна деталей замовлення (адмін)',
   admin_low_stock: 'Низький залишок товару',
   promo_broadcast: 'Акційна пропозиція',
+  personal_promo_granted: 'Нова персональна акція / бонус',
 }
 
 export const notificationStatusLabels: Record<string, string> = {

@@ -4,12 +4,14 @@ import { isPublicTelegramButtonUrl } from '../../telegram/api'
 import {
   buildAdminOrderKeyboard,
   buildOrderCustomerKeyboard,
+  buildPersonalPromoKeyboard,
   escapeHtml,
   formatAdminNewOrderMessage,
   formatAdminOrderUpdatedMessage,
   formatLowStockMessage,
   formatOrderCreatedCustomerMessage,
   formatOrderStatusCustomerMessage,
+  formatPersonalPromoMessage,
   parseAdminChatIds,
 } from '../templates'
 
@@ -108,4 +110,40 @@ test('formats admin order updated message with edited shipping details', () => {
   assert.match(msg, /\+380671112233/)
   assert.match(msg, /Доставка: Львів, вул\. Городоцька, 10, 79000/)
   assert.match(msg, /Передзвонити/)
+})
+
+test('formats personal promo notification safely and guards localhost URL', () => {
+  const msg = formatPersonalPromoMessage({
+    promoId: 7,
+    code: 'VIP15',
+    discountType: 'percent',
+    discountValue: 15,
+    minOrderTotal: 500,
+    expiresAt: '2026-12-31T21:59:59.000Z',
+    description: 'Спеціальний бонус <VIP> & Co',
+  })
+  assert.match(msg, /<code>VIP15<\/code>/)
+  assert.match(msg, /−15%/)
+  assert.match(msg, /500/)
+  assert.match(msg, /&lt;VIP&gt; &amp; Co/)
+
+  const fixedMsg = formatPersonalPromoMessage({
+    promoId: 8,
+    code: 'GIFT100',
+    discountType: 'fixed',
+    discountValue: 100,
+  })
+  assert.match(fixedMsg, /<code>GIFT100<\/code>/)
+  assert.match(fixedMsg, /−100/)
+
+  const localKb = buildPersonalPromoKeyboard('http://localhost:3000')
+  assert.equal(localKb.inline_keyboard?.length, 1)
+  assert.equal(localKb.inline_keyboard?.[0]?.[0]?.callback_data, 'promo:list')
+
+  const prodKb = buildPersonalPromoKeyboard('https://zooprofi.ua/')
+  assert.equal(prodKb.inline_keyboard?.length, 2)
+  assert.equal(
+    prodKb.inline_keyboard?.[1]?.[0]?.url,
+    'https://zooprofi.ua/account/promotions'
+  )
 })

@@ -470,3 +470,100 @@ test('still calls answerCallbackQuery when editMessageText fails', async () => {
   assert.equal(mock.callbackAnswers.length, 1)
   assert.equal(mock.callbackAnswers[0]?.id, 'cq-fail-edit')
 })
+
+test('handles /promos, promo:list callback, and personal_promo_enabled toggle', async () => {
+  const mock = createMockDeps()
+  mock.profiles.set(4001, {
+    id: 'vip-user',
+    role: 'customer',
+    full_name: 'Аліна',
+    phone: '+380501234567',
+    pet_tier: 'VIP',
+    progress: 80,
+    telegram_notifications_enabled: true,
+    telegram_promo_opt_in: true,
+    telegram_staff_alerts: false,
+    personal_promo_enabled: true,
+    promo_tags: ['vip'],
+  })
+  mock.deps.listUserPersonalPromos = async (profile) =>
+    profile.personal_promo_enabled === false
+      ? []
+      : [
+          {
+            id: 1,
+            code: 'VIP15',
+            discount_type: 'percent',
+            discount_value: 15,
+            min_order_total: 500,
+            expires_at: null,
+            description: 'Бонус для VIP',
+          },
+        ]
+  mock.deps.listPetSaleHighlights = async () => [
+    {
+      name: 'Farmina Cat',
+      slug: 'farmina-cat',
+      price: 400,
+      compare_at_price: 500,
+      currency: 'UAH',
+    },
+  ]
+  mock.deps.countUserStats = async () => ({ ordersCount: 4, petsCount: 1 })
+
+  // Unlinked user
+  const unlinked = await handleTelegramUpdate(
+    {
+      update_id: 500,
+      message: { message_id: 1, from: { id: 9999 }, chat: { id: 9999 }, text: '/promos' },
+    },
+    mock.deps
+  )
+  assert.equal(unlinked.reason, 'promos_unlinked')
+
+  // Linked user sees code and pet sale highlight
+  const listed = await handleTelegramUpdate(
+    {
+      update_id: 501,
+      message: { message_id: 2, from: { id: 4001 }, chat: { id: 4001 }, text: '🎁 Мої акції' },
+    },
+    mock.deps
+  )
+  assert.equal(listed.reason, 'promos_listed')
+  const lastMsg = mock.messages[mock.messages.length - 1]?.text ?? ''
+  assert.match(lastMsg, /<code>VIP15<\/code>/)
+  assert.match(lastMsg, /Farmina Cat/)
+
+  // Toggle personal_promo_enabled off via callback
+  const toggled = await handleTelegramUpdate(
+    {
+      update_id: 502,
+      callback_query: {
+        id: 'cq-personal',
+        from: { id: 4001 },
+        message: { message_id: 3, chat: { id: 4001 } },
+        data: 'notif:toggle:personal',
+      },
+    },
+    mock.deps
+  )
+  assert.equal(toggled.reason, 'notif_toggled')
+  assert.equal(mock.profiles.get(4001)?.personal_promo_enabled, false)
+
+  // Refresh via promo:list callback shows disabled message
+  const refreshed = await handleTelegramUpdate(
+    {
+      update_id: 503,
+      callback_query: {
+        id: 'cq-promo-list',
+        from: { id: 4001 },
+        message: { message_id: 4, chat: { id: 4001 } },
+        data: 'promo:list',
+      },
+    },
+    mock.deps
+  )
+  assert.equal(refreshed.reason, 'promos_listed')
+  const lastEdit = mock.editedMessages[mock.editedMessages.length - 1]?.text ?? ''
+  assert.match(lastEdit, /вимкнені/)
+})

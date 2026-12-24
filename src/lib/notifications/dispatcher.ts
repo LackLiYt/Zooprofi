@@ -3,15 +3,18 @@ import { createTelegramApiClient, type TelegramApiClient } from '../telegram/api
 import {
   buildAdminOrderKeyboard,
   buildOrderCustomerKeyboard,
+  buildPersonalPromoKeyboard,
   formatAdminNewOrderMessage,
   formatAdminOrderCancelledMessage,
   formatAdminOrderUpdatedMessage,
   formatLowStockMessage,
   formatOrderCreatedCustomerMessage,
   formatOrderStatusCustomerMessage,
+  formatPersonalPromoMessage,
   parseAdminChatIds,
   type LowStockItem,
   type OrderNotificationData,
+  type PersonalPromoNotificationData,
 } from './templates'
 
 interface NotificationRow {
@@ -116,6 +119,49 @@ export async function enqueueAdminOrderEventNotification(
   })
 }
 
+export async function enqueuePersonalPromoNotification(
+  admin: SupabaseClient,
+  params: PersonalPromoNotificationData & { userId: string }
+): Promise<boolean> {
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('telegram_user_id, telegram_promo_opt_in, personal_promo_enabled')
+    .eq('id', params.userId)
+    .maybeSingle()
+
+  if (
+    !profile?.telegram_user_id ||
+    profile.personal_promo_enabled === false ||
+    profile.telegram_promo_opt_in === false
+  ) {
+    return false
+  }
+
+  const { error } = await admin.from('notification_log').upsert(
+    {
+      channel: 'telegram',
+      event_type: 'personal_promo_granted',
+      dedupe_key: `personal_promo:${params.promoId}:${params.userId}`,
+      recipient_user_id: params.userId,
+      recipient_chat_id: Number(profile.telegram_user_id),
+      order_id: null,
+      payload: {
+        promoId: params.promoId,
+        code: params.code,
+        discountType: params.discountType,
+        discountValue: params.discountValue,
+        minOrderTotal: params.minOrderTotal ?? null,
+        expiresAt: params.expiresAt ?? null,
+        description: params.description ?? null,
+      },
+      status: 'pending',
+    },
+    { onConflict: 'dedupe_key', ignoreDuplicates: true }
+  )
+
+  return !error
+}
+
 function renderNotification(
   row: NotificationRow,
   siteUrl: string
@@ -200,6 +246,21 @@ function renderNotification(
       if (items.length === 0) return null
       return { text: formatLowStockMessage(items) }
     }
+    case 'personal_promo_granted': {
+      if (typeof p.code !== 'string' || !p.code) return null
+      return {
+        text: formatPersonalPromoMessage({
+          promoId: Number(p.promoId ?? 0),
+          code: p.code,
+          discountType: String(p.discountType ?? 'percent'),
+          discountValue: Number(p.discountValue ?? 0),
+          minOrderTotal: typeof p.minOrderTotal === 'number' ? p.minOrderTotal : null,
+          expiresAt: typeof p.expiresAt === 'string' ? p.expiresAt : null,
+          description: typeof p.description === 'string' ? p.description : null,
+        }),
+        replyMarkup: buildPersonalPromoKeyboard(siteUrl),
+      }
+    }
     default:
       return null
   }
@@ -214,7 +275,12 @@ export interface DispatchSummary {
 
 export async function dispatchPendingNotifications(
   admin: SupabaseClient,
-  options?: { limit?: number; orderId?: string; api?: TelegramApiClient }
+  options?: {
+    limit?: number
+    orderId?: string
+    recipientUserId?: string
+    api?: TelegramApiClient
+  }
 ): Promise<DispatchSummary> {
   const limit = options?.limit ?? 25
   const summary: DispatchSummary = { claimed: 0, sent: 0, failed: 0, skipped: 0 }
@@ -238,6 +304,9 @@ export async function dispatchPendingNotifications(
 
   if (options?.orderId) {
     query = query.eq('order_id', options.orderId)
+  }
+  if (options?.recipientUserId) {
+    query = query.eq('recipient_user_id', options.recipientUserId)
   }
 
   const { data: candidates, error } = await query

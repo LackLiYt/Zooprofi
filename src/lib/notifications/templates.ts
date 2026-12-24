@@ -234,6 +234,56 @@ export function formatLowStockMessage(items: LowStockItem[]): string {
   return lines.join('\n')
 }
 
+export interface PersonalPromoNotificationData {
+  promoId: number
+  code: string
+  discountType: string
+  discountValue: number
+  minOrderTotal?: number | null
+  expiresAt?: string | null
+  description?: string | null
+}
+
+export function buildPersonalPromoKeyboard(siteUrl: string): TelegramReplyMarkup {
+  const cleanUrl = siteUrl.replace(/\/$/, '')
+  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = [
+    [{ text: '🎁 Усі мої акції та бонуси', callback_data: 'promo:list' }],
+  ]
+  const webBtn = optionalUrlButton('🛒 Відкрити на сайті', `${cleanUrl}/account/promotions`)
+  if (webBtn.length > 0) {
+    rows.push(webBtn)
+  }
+  return { inline_keyboard: rows }
+}
+
+export function formatPersonalPromoMessage(promo: PersonalPromoNotificationData): string {
+  const discountLabel =
+    promo.discountType === 'percent'
+      ? `−${promo.discountValue}%`
+      : `−${formatPrice(promo.discountValue)}`
+
+  const lines = [
+    '🎁 <b>Новий персональний бонус від Zooprofi!</b>',
+    '',
+    `Промокод: <code>${escapeHtml(promo.code)}</code>`,
+    `Знижка: <b>${escapeHtml(discountLabel)}</b>`,
+  ]
+  if (promo.minOrderTotal != null && promo.minOrderTotal > 0) {
+    lines.push(`Мін. сума замовлення: <b>${escapeHtml(formatPrice(promo.minOrderTotal))}</b>`)
+  }
+  if (promo.expiresAt) {
+    const expStr = new Date(promo.expiresAt).toLocaleDateString('uk-UA', {
+      timeZone: 'Europe/Kyiv',
+    })
+    lines.push(`Діє до: <b>${escapeHtml(expStr)}</b>`)
+  }
+  if (promo.description) {
+    lines.push('', escapeHtml(promo.description))
+  }
+  lines.push('', 'Натисніть на код, щоб скопіювати, та введіть його у кошику.')
+  return lines.join('\n')
+}
+
 export function parseAdminChatIds(raw: string | undefined | null): number[] {
   if (!raw) return []
   const ids = new Set<number>()

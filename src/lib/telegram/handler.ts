@@ -41,9 +41,31 @@ export interface LinkedProfileRow {
   role: string
   full_name: string | null
   phone: string | null
+  pet_tier?: string | null
+  progress?: number | null
   telegram_notifications_enabled: boolean
   telegram_promo_opt_in: boolean
   telegram_staff_alerts: boolean
+  personal_promo_enabled?: boolean
+  promo_tags?: string[] | null
+}
+
+export interface BotPersonalPromo {
+  id: number
+  code: string
+  discount_type: string
+  discount_value: number
+  min_order_total: number | null
+  expires_at: string | null
+  description: string | null
+}
+
+export interface BotSaleHighlight {
+  name: string
+  price: number
+  compare_at_price: number
+  currency: string
+  slug: string
 }
 
 export interface BotOrderSummary extends OrderNotificationData {
@@ -95,8 +117,11 @@ export interface TelegramHandlerDeps {
   }) => Promise<{ ok: true; oldStatus: string; order: BotOrderSummary } | { ok: false; error: string }>
   toggleNotificationPref?: (params: {
     userId: string
-    field: 'telegram_notifications_enabled' | 'telegram_promo_opt_in'
+    field: 'telegram_notifications_enabled' | 'telegram_promo_opt_in' | 'personal_promo_enabled'
   }) => Promise<LinkedProfileRow | null>
+  listUserPersonalPromos?: (profile: LinkedProfileRow) => Promise<BotPersonalPromo[]>
+  listPetSaleHighlights?: (userId: string) => Promise<BotSaleHighlight[]>
+  countUserStats?: (userId: string) => Promise<{ ordersCount: number; petsCount: number }>
   siteUrl?: string
 }
 
@@ -217,7 +242,7 @@ export function createSupabaseTelegramDeps(
       const { data } = await admin
         .from('profiles')
         .select(
-          'id, role, full_name, phone, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+          'id, role, full_name, phone, pet_tier, progress, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts, personal_promo_enabled, promo_tags'
         )
         .eq('telegram_user_id', telegramUserId)
         .maybeSingle()
@@ -332,7 +357,7 @@ export function createSupabaseTelegramDeps(
       const { data: current } = await admin
         .from('profiles')
         .select(
-          'id, role, full_name, phone, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+          'id, role, full_name, phone, pet_tier, progress, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts, personal_promo_enabled, promo_tags'
         )
         .eq('id', userId)
         .maybeSingle()
@@ -345,11 +370,107 @@ export function createSupabaseTelegramDeps(
         .update({ [field]: nextVal })
         .eq('id', userId)
         .select(
-          'id, role, full_name, phone, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+          'id, role, full_name, phone, pet_tier, progress, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts, personal_promo_enabled, promo_tags'
         )
         .maybeSingle()
 
       return (updated as LinkedProfileRow | null) ?? null
+    },
+    async listUserPersonalPromos(profile) {
+      if (profile.personal_promo_enabled === false) return []
+      const [{ data: codes }, { data: usages }] = await Promise.all([
+        admin
+          .from('promo_codes')
+          .select(
+            'id, code, discount_type, discount_value, min_order_total, expires_at, description, target_user_id, target_tag, max_uses, used_count'
+          )
+          .eq('is_active', true)
+          .eq('is_personalized', true)
+          .order('created_at', { ascending: false }),
+        admin
+          .from('promo_code_usages')
+          .select('promo_code_id')
+          .eq('user_id', profile.id),
+      ])
+
+      const usedIds = new Set((usages ?? []).map((u) => u.promo_code_id))
+      const tagSet = new Set(profile.promo_tags ?? [])
+      const now = Date.now()
+
+      return (codes ?? [])
+        .filter((c) => !c.expires_at || new Date(c.expires_at).getTime() > now)
+        .filter((c) => c.max_uses == null || c.used_count < c.max_uses)
+        .filter((c) => !usedIds.has(c.id))
+        .filter((c) => {
+          if (c.target_user_id && c.target_user_id !== profile.id) return false
+          if (c.target_tag && !tagSet.has(c.target_tag)) return false
+          return true
+        })
+        .map((c) => ({
+          id: c.id,
+          code: c.code,
+          discount_type: c.discount_type,
+          discount_value: Number(c.discount_value),
+          min_order_total: c.min_order_total != null ? Number(c.min_order_total) : null,
+          expires_at: c.expires_at,
+          description: c.description,
+        }))
+    },
+    async listPetSaleHighlights(userId) {
+      const { data: pets } = await admin
+        .from('pets')
+        .select('species')
+        .eq('user_id', userId)
+
+      const species = Array.from(
+        new Set((pets ?? []).map((p) => p.species).filter((s) => s === 'cat' || s === 'dog'))
+      )
+
+      const baseSelect =
+        'name, slug, price, compare_at_price, currency, category:categories(pet_type)'
+
+      const { data: products } = await admin
+        .from('products')
+        .select(baseSelect)
+        .eq('is_active', true)
+        .gt('stock_qty', 0)
+        .not('compare_at_price', 'is', null)
+        .gt('compare_at_price', 0)
+        .order('updated_at', { ascending: false })
+        .limit(20)
+
+      const valid = (products ?? [])
+        .filter((p) => p.compare_at_price != null && Number(p.compare_at_price) > Number(p.price))
+        .map((p) => {
+          const cat = Array.isArray(p.category) ? p.category[0] : p.category
+          return {
+            name: p.name,
+            slug: p.slug,
+            price: Number(p.price),
+            compare_at_price: Number(p.compare_at_price),
+            currency: p.currency ?? 'UAH',
+            petType: (cat as { pet_type?: string } | null)?.pet_type ?? null,
+          }
+        })
+
+      const matched =
+        species.length > 0 ? valid.filter((p) => p.petType && species.includes(p.petType)) : []
+      const chosen = (matched.length > 0 ? matched : valid).slice(0, 3)
+
+      return chosen.map(({ name, slug, price, compare_at_price, currency }) => ({
+        name,
+        slug,
+        price,
+        compare_at_price,
+        currency,
+      }))
+    },
+    async countUserStats(userId) {
+      const [ordersRes, petsRes] = await Promise.all([
+        admin.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+        admin.from('pets').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+      ])
+      return { ordersCount: ordersRes.count ?? 0, petsCount: petsRes.count ?? 0 }
     },
   }
 }
@@ -360,12 +481,15 @@ function buildNotificationsMessage(profile: LinkedProfileRow): {
 } {
   const orderState = profile.telegram_notifications_enabled ? '✅ Увімкнено' : '🔕 Вимкнено'
   const promoState = profile.telegram_promo_opt_in ? '✅ Увімкнено' : '🔕 Вимкнено'
+  const personalState =
+    profile.personal_promo_enabled !== false ? '✅ Увімкнено' : '🔕 Вимкнено'
 
   const text = [
     '<b>🔔 Налаштування сповіщень Zooprofi</b>',
     '',
     `• Статуси моїх замовлень: <b>${orderState}</b>`,
-    `• Акції та спецпропозиції: <b>${promoState}</b>`,
+    `• Акції у Telegram: <b>${promoState}</b>`,
+    `• Персоналізовані акції та бонуси: <b>${personalState}</b>`,
   ].join('\n')
 
   return {
@@ -383,14 +507,102 @@ function buildNotificationsMessage(profile: LinkedProfileRow): {
         [
           {
             text: profile.telegram_promo_opt_in
-              ? '🔕 Вимкнути акції'
-              : '🎁 Увімкнути акції',
+              ? '🔕 Вимкнути акції у Telegram'
+              : '🎁 Увімкнути акції у Telegram',
             callback_data: 'notif:toggle:promo',
+          },
+        ],
+        [
+          {
+            text:
+              profile.personal_promo_enabled !== false
+                ? '🔕 Вимкнути персональні акції'
+                : '✨ Увімкнути персональні акції',
+            callback_data: 'notif:toggle:personal',
           },
         ],
       ],
     },
   }
+}
+
+async function buildPromosView(
+  profile: LinkedProfileRow,
+  deps: TelegramHandlerDeps
+): Promise<{ text: string; replyMarkup?: TelegramReplyMarkup }> {
+  const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
+  const tier = escapeHtml(profile.pet_tier?.trim() || 'Novice')
+  const progress = Math.max(0, Math.min(100, profile.progress ?? 50))
+  const stats = (await deps.countUserStats?.(profile.id)) ?? null
+
+  const lines = [
+    '<b>🎁 Мої акції та бонуси</b>',
+    `Рівень акаунта: <b>${tier}</b> (${progress}%)`,
+  ]
+  if (stats) {
+    lines.push(`Замовлень: <b>${stats.ordersCount}</b> · Улюбленців: <b>${stats.petsCount}</b>`)
+  }
+
+  if (profile.personal_promo_enabled === false) {
+    lines.push(
+      '',
+      'Персоналізовані акції зараз вимкнені. Увімкніть їх кнопкою нижче, щоб отримувати особисті промокоди та знижки.'
+    )
+    const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = [
+      [{ text: '✨ Увімкнути персональні акції', callback_data: 'notif:toggle:personal' }],
+    ]
+    const webBtn = optionalUrlButton('🌐 Відкрити на сайті', `${siteUrl}/account/promotions`)
+    if (webBtn.length > 0) rows.push(webBtn)
+    return { text: lines.join('\n'), replyMarkup: { inline_keyboard: rows } }
+  }
+
+  const promos = (await deps.listUserPersonalPromos?.(profile)) ?? []
+  const highlights = (await deps.listPetSaleHighlights?.(profile.id)) ?? []
+
+  lines.push('')
+  if (promos.length === 0) {
+    lines.push('<b>Промокоди:</b> активних персональних промокодів поки немає.')
+  } else {
+    lines.push('<b>Ваші персональні промокоди:</b>')
+    for (const p of promos.slice(0, 6)) {
+      const discount =
+        p.discount_type === 'percent'
+          ? `−${p.discount_value}%`
+          : `−${formatPrice(p.discount_value)}`
+      const details: string[] = [discount]
+      if (p.min_order_total != null && p.min_order_total > 0) {
+        details.push(`від ${formatPrice(p.min_order_total)}`)
+      }
+      if (p.expires_at) {
+        details.push(
+          `до ${new Date(p.expires_at).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' })}`
+        )
+      }
+      lines.push(`• <code>${escapeHtml(p.code)}</code> — <b>${escapeHtml(details.join(', '))}</b>`)
+      if (p.description) {
+        lines.push(`  <i>${escapeHtml(p.description)}</i>`)
+      }
+    }
+    lines.push('', 'Натисніть на промокод, щоб скопіювати його для кошика.')
+  }
+
+  if (highlights.length > 0) {
+    lines.push('', '<b>🔥 Підібрані акційні товари:</b>')
+    for (const item of highlights.slice(0, 3)) {
+      const pct = Math.round((1 - item.price / item.compare_at_price) * 100)
+      lines.push(
+        `• ${escapeHtml(item.name)} — <b>${escapeHtml(formatPrice(item.price, item.currency))}</b> (−${pct}%)`
+      )
+    }
+  }
+
+  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = [
+    [{ text: '🔄 Оновити список', callback_data: 'promo:list' }],
+  ]
+  const webBtn = optionalUrlButton('🛒 Усі акції на сайті', `${siteUrl}/account/promotions`)
+  if (webBtn.length > 0) rows.push(webBtn)
+
+  return { text: lines.join('\n'), replyMarkup: { inline_keyboard: rows } }
 }
 
 function formatCustomerOrderDetail(order: BotOrderSummary): string {
@@ -515,8 +727,12 @@ async function handleCallbackQuery(
     return { handled: false, reason: 'callback_no_message' }
   }
 
-  // 1. Notification toggles
-  if (data === 'notif:toggle:orders' || data === 'notif:toggle:promo') {
+  // 1. Notification & personalized promo toggles
+  if (
+    data === 'notif:toggle:orders' ||
+    data === 'notif:toggle:promo' ||
+    data === 'notif:toggle:personal'
+  ) {
     const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
     if (!profile) {
       await answer('Спочатку авторизуйтесь через /start', true)
@@ -525,7 +741,9 @@ async function handleCallbackQuery(
     const field =
       data === 'notif:toggle:orders'
         ? 'telegram_notifications_enabled'
-        : 'telegram_promo_opt_in'
+        : data === 'notif:toggle:promo'
+          ? 'telegram_promo_opt_in'
+          : 'personal_promo_enabled'
     const updated = await deps.toggleNotificationPref?.({ userId: profile.id, field })
     if (!updated) {
       await answer('Не вдалося оновити налаштування', true)
@@ -538,6 +756,22 @@ async function handleCallbackQuery(
     })
     await answer('Збережено ✓')
     return { handled: true, reason: 'notif_toggled' }
+  }
+
+  // 1b. Personalized promotions & bonuses list
+  if (data === 'promo:list') {
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    if (!profile) {
+      await answer('Спочатку авторизуйтесь через /start', true)
+      return { handled: true, reason: 'promos_unlinked' }
+    }
+    const view = await buildPromosView(profile, deps)
+    await safeEdit(chatId, messageId, view.text, {
+      parseMode: 'HTML',
+      replyMarkup: view.replyMarkup,
+    })
+    await answer()
+    return { handled: true, reason: 'promos_listed' }
   }
 
   // 2. Customer order detail view
@@ -884,6 +1118,25 @@ export async function handleTelegramUpdate(
     return { handled: true, reason: 'order_lookup_found' }
   }
 
+  // 4b. Personalized promotions & bonuses
+  if (/^\/(promos|bonuses)\b/i.test(text) || text === '🎁 Мої акції') {
+    const profile = await deps.findProfileByTelegramUser?.(from.id)
+    if (!profile) {
+      await deps.api.sendMessage(
+        chatId,
+        'Щоб переглянути персональні акції та бонуси, підтвердіть номер телефону кнопкою нижче 👇',
+        requestContactKeyboard()
+      )
+      return { handled: true, reason: 'promos_unlinked' }
+    }
+    const view = await buildPromosView(profile, deps)
+    await deps.api.sendMessage(chatId, view.text, {
+      parseMode: 'HTML',
+      replyMarkup: view.replyMarkup,
+    })
+    return { handled: true, reason: 'promos_listed' }
+  }
+
   // 5. Notification settings
   if (/^\/notifications\b/i.test(text) || text === '🔔 Сповіщення') {
     const profile = await deps.findProfileByTelegramUser?.(from.id)
@@ -913,6 +1166,7 @@ export async function handleTelegramUpdate(
         '',
         '• /orders — переглянути останні замовлення',
         '• /order #ID — знайти замовлення за номером',
+        '• /promos — мої персональні акції та бонуси',
         '• /notifications — налаштувати сповіщення',
         '• /cancel — скасувати поточну дію',
         '',

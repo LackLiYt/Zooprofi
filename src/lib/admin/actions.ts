@@ -312,6 +312,15 @@ export async function updateUserPromoTags(userId: string, tags: string[]) {
     )
   ).slice(0, 12)
 
+  const { data: before } = await supabase
+    .from('profiles')
+    .select('promo_tags')
+    .eq('id', userId)
+    .maybeSingle()
+
+  const prevSet = new Set(((before?.promo_tags as string[] | null) ?? []))
+  const addedTags = cleanTags.filter((t) => !prevSet.has(t))
+
   const { error } = await supabase
     .from('profiles')
     .update({ promo_tags: cleanTags })
@@ -320,6 +329,62 @@ export async function updateUserPromoTags(userId: string, tags: string[]) {
   if (error) throw new Error(error.message)
 
   await auditLog('update_promo_tags', 'profiles', userId, { promo_tags: cleanTags })
+
+  // Best-effort Telegram notifications for any newly unlocked tag-based promo codes
+  if (addedTags.length > 0) {
+    try {
+      const { createAdminClient } = await import('@/lib/supabase/admin')
+      const {
+        dispatchPendingNotifications,
+        enqueuePersonalPromoNotification,
+      } = await import('@/lib/notifications/dispatcher')
+      const admin = createAdminClient()
+
+      const [{ data: tagPromos }, { data: usages }] = await Promise.all([
+        admin
+          .from('promo_codes')
+          .select(
+            'id, code, discount_type, discount_value, min_order_total, expires_at, description, max_uses, used_count'
+          )
+          .eq('is_active', true)
+          .eq('is_personalized', true)
+          .in('target_tag', addedTags),
+        admin
+          .from('promo_code_usages')
+          .select('promo_code_id')
+          .eq('user_id', userId),
+      ])
+
+      const usedIds = new Set((usages ?? []).map((u) => u.promo_code_id))
+      const now = Date.now()
+      let queued = 0
+
+      for (const p of tagPromos ?? []) {
+        if (usedIds.has(p.id)) continue
+        if (p.max_uses != null && p.used_count >= p.max_uses) continue
+        if (p.expires_at && new Date(p.expires_at).getTime() <= now) continue
+
+        const ok = await enqueuePersonalPromoNotification(admin, {
+          userId,
+          promoId: p.id,
+          code: p.code,
+          discountType: p.discount_type,
+          discountValue: Number(p.discount_value),
+          minOrderTotal: p.min_order_total != null ? Number(p.min_order_total) : null,
+          expiresAt: p.expires_at,
+          description: p.description,
+        })
+        if (ok) queued += 1
+      }
+
+      if (queued > 0) {
+        await dispatchPendingNotifications(admin, { recipientUserId: userId })
+      }
+    } catch (err) {
+      console.error('updateUserPromoTags notification error:', err)
+    }
+  }
+
   revalidatePath('/admin/users')
   revalidatePath('/account/promotions')
 }
@@ -374,6 +439,33 @@ export async function issuePersonalPromoCode(input: {
     discount_type: input.discountType,
     discount_value: input.discountValue,
   })
+
+  // Best-effort instant Telegram notification to the customer
+  try {
+    const { createAdminClient } = await import('@/lib/supabase/admin')
+    const {
+      dispatchPendingNotifications,
+      enqueuePersonalPromoNotification,
+    } = await import('@/lib/notifications/dispatcher')
+    const admin = createAdminClient()
+
+    const queued = await enqueuePersonalPromoNotification(admin, {
+      userId: input.userId,
+      promoId: data.id,
+      code: data.code,
+      discountType: input.discountType,
+      discountValue: input.discountValue,
+      minOrderTotal: input.minOrderTotal ?? null,
+      expiresAt: input.expiresAt || null,
+      description: input.description?.trim() || null,
+    })
+    if (queued) {
+      await dispatchPendingNotifications(admin, { recipientUserId: input.userId })
+    }
+  } catch (err) {
+    console.error('issuePersonalPromoCode notification error:', err)
+  }
+
   revalidatePath('/admin/users')
   revalidatePath('/account/promotions')
   return data

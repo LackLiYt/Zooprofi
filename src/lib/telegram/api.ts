@@ -84,8 +84,8 @@ export function requestContactKeyboard(): TelegramReplyMarkup {
 export function mainMenuKeyboard(): TelegramReplyMarkup {
   return {
     keyboard: [
-      [{ text: '📦 Мої замовлення' }, { text: '🔔 Сповіщення' }],
-      [{ text: 'ℹ️ Допомога' }],
+      [{ text: '📦 Мої замовлення' }, { text: '🎁 Мої акції' }],
+      [{ text: '🔔 Сповіщення' }, { text: 'ℹ️ Допомога' }],
     ],
     resize_keyboard: true,
   }
@@ -223,6 +223,7 @@ export async function telegramSetMyCommands(botToken: string) {
   return callTelegramApi(botToken, 'setMyCommands', {
     commands: [
       { command: 'orders', description: 'Мої замовлення' },
+      { command: 'promos', description: 'Мої акції та бонуси' },
       { command: 'notifications', description: 'Налаштування сповіщень' },
       { command: 'help', description: 'Контакти та допомога' },
       { command: 'start', description: 'Почати / увійти' },
