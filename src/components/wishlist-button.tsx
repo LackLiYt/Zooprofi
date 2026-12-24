@@ -24,7 +24,7 @@ export function WishlistButton({ productId }: { productId: number }) {
         size={16}
         className={cn(
           'transition-all duration-150 group-hover:scale-110 group-hover:text-pink-400',
-          active ? 'fill-red-500 text-red-500' : 'text-gray-500'
+          active ? 'fill-red-500 text-red-500' : 'text-muted-foreground'
         )}
       />
     </button>

@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 async def sync_inbound_task() -> dict[str, int]:
     """Full inbound sync: Excel → DB.
-    Call from Celery or a background thread.
+    Run as a Temporal activity (tasks are wrapped in app/temporal/activities.py).
     """
     async with async_session_factory() as db:
         try:
@@ -130,7 +130,7 @@ async def sync_inbound_task() -> dict[str, int]:
 
 async def sync_outbound_task(sku: str, stock_qty: int) -> bool:
     """Outbound sync: DB → Excel for a single SKU stock update.
-    Call from a Postgres trigger handler or admin action.
+    Run as a Temporal activity (tasks are wrapped in app/temporal/activities.py).
     """
     try:
         success = await update_excel_cell(sku, "stock_qty", stock_qty)

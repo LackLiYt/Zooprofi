@@ -10,7 +10,7 @@ export function WishlistLink() {
   return (
     <Link
       href="/wishlist"
-      className="relative p-1.5 hover:text-text-on-brand/70 transition-colors"
+      className="relative p-1.5 hover:text-text-on-brand/70 dark:hover:text-foreground/70 transition-colors"
       aria-label="Обране"
       title="Обране"
     >

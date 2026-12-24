@@ -20,7 +20,7 @@ import {
 const StoreMap = dynamic(() => import('@/components/store-map'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[450px] items-center justify-center bg-gray-100 text-sm text-gray-400">
+    <div className="flex h-[450px] items-center justify-center bg-muted text-sm text-muted-foreground">
       Завантаження карти…
     </div>
   ),
@@ -33,7 +33,7 @@ function StarRating({ rating }: { rating: number }) {
         <IconStar
           key={i}
           size={14}
-          className={i < Math.round(rating) ? 'text-star' : 'text-gray-200'}
+          className={i < Math.round(rating) ? 'text-star' : 'text-muted-foreground/40'}
         />
       ))}
     </div>
@@ -62,42 +62,42 @@ function LocationCard({
       onClick={onSelect}
       className={`w-full rounded-xl border p-4 text-left transition-all ${
         isActive
-          ? 'border-brand bg-brand-light/20 shadow-sm'
-          : 'border-gray-200 bg-white hover:border-brand/40 hover:shadow-sm'
+          ? 'border-brand bg-brand-light/20 shadow-sm dark:bg-brand/10'
+          : 'border-border bg-card hover:border-brand/40 hover:shadow-sm'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="font-semibold text-gray-900">{loc.name}</h3>
-            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
+            <h3 className="font-semibold text-foreground">{loc.name}</h3>
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {loc.city}
             </span>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                 isOpen
-                  ? 'bg-green-100 text-green-700'
-                  : 'bg-gray-100 text-gray-500'
+                  ? 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400'
+                  : 'bg-muted text-muted-foreground'
               }`}
             >
               {isOpen ? 'Відчинено' : 'Зачинено'}
             </span>
           </div>
 
-          <div className="mt-1 flex items-center gap-2 text-sm text-gray-500">
+          <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <StarRating rating={loc.rating} />
             <span>
               {loc.rating.toFixed(1)}({loc.reviewCount})
             </span>
           </div>
 
-          <p className="mt-1.5 flex items-center gap-1.5 text-sm text-gray-600">
+          <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <IconMapPin size={14} className="shrink-0 text-brand" />
             <span>{loc.addressShort}</span>
           </p>
 
           {loc.phone && (
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600">
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
               <IconPhone size={14} className="shrink-0 text-brand" />
               <a
                 href={`tel:${loc.phone.replace(/\s/g, '')}`}
@@ -109,7 +109,7 @@ function LocationCard({
             </p>
           )}
 
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600">
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
             <IconClock size={14} className="shrink-0 text-brand" />
             <span>
               {loc.hours.open}–{loc.hours.close}
@@ -135,7 +135,7 @@ function LocationCard({
             href={mapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="shrink-0 rounded-lg border border-gray-200 p-2 text-gray-400 hover:border-brand hover:text-brand transition-colors"
+            className="shrink-0 rounded-lg border border-border p-2 text-muted-foreground hover:border-brand hover:text-brand transition-colors"
             onClick={(e) => e.stopPropagation()}
             title="Відкрити в Google Maps"
           >
@@ -174,12 +174,12 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
   if (locations.length === 0) return null
 
   return (
-    <section className="bg-gray-50 py-12">
+    <section id="stores" className="bg-muted/40 py-12">
       <div className="mx-auto max-w-7xl px-4">
-        <h2 className="mb-2 text-2xl font-bold text-gray-900 md:text-[28px]">
+        <h2 className="mb-2 text-2xl font-bold text-foreground md:text-[28px]">
           Наші магазини
         </h2>
-        <p className="mb-6 text-gray-500">
+        <p className="mb-6 text-muted-foreground">
           {locations.length} магазин{locations.length === 1 ? '' : 'и'} у{' '}
           {cities.length <= 2 ? locations[0].city : 'кількох містах'}
         </p>
@@ -194,7 +194,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                 className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
                   city === c
                     ? 'bg-brand text-white'
-                    : 'border border-gray-200 bg-white text-gray-600 hover:border-brand/40'
+                    : 'border border-border bg-card text-muted-foreground hover:border-brand/40'
                 }`}
               >
                 {c === 'all' ? 'Всі міста' : c}
@@ -215,10 +215,10 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
             ))}
           </div>
 
-          <div className="order-1 overflow-hidden rounded-xl border border-gray-200 shadow-sm lg:order-2 lg:col-span-3">
+          <div className="order-1 overflow-hidden rounded-xl border border-border shadow-sm lg:order-2 lg:col-span-3">
             <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
             {activeLoc && isValidCoords(activeLoc.lat, activeLoc.lng) && (
-              <div className="flex flex-col items-center gap-1 border-t border-gray-200 bg-white px-4 py-2 text-center text-xs text-gray-400 sm:flex-row sm:justify-center sm:gap-3">
+              <div className="flex flex-col items-center gap-1 border-t border-border bg-card px-4 py-2 text-center text-xs text-muted-foreground sm:flex-row sm:justify-center sm:gap-3">
                 <a
                   href={openStreetMapUrl(activeLoc.lat, activeLoc.lng)}
                   target="_blank"
@@ -227,7 +227,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                 >
                   Відкрити на OpenStreetMap
                 </a>
-                <span className="hidden text-gray-300 sm:inline">·</span>
+                <span className="hidden text-muted-foreground/60 sm:inline">·</span>
                 <a
                   href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng, `${activeLoc.name}, ${activeLoc.addressShort}`)}
                   target="_blank"
@@ -236,7 +236,7 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                 >
                   Відкрити в Google Maps
                 </a>
-                <span className="hidden text-gray-300 sm:inline">·</span>
+                <span className="hidden text-muted-foreground/60 sm:inline">·</span>
                 <a
                   href={googleMapsDirectionsUrl(activeLoc.lat, activeLoc.lng)}
                   target="_blank"

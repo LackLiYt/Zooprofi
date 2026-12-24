@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/password-input'
@@ -144,14 +145,11 @@ function AuthForm({ initialTab }: { initialTab: string }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-light/30 via-white to-brand-light/20 px-4 py-12">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-light/30 via-background to-brand-light/20 px-4 py-12">
       <Card size="sm" className="w-full max-w-md">
         <CardHeader className="text-center">
-          <Link href="/" className="mx-auto mb-2">
-            <svg width="48" height="48" viewBox="0 0 320 100" className="h-12 w-auto">
-              <rect width="320" height="100" fill="#F7A823" rx="12"/>
-              <path fill="#fff" d="M49.88 16.153c2.26-1.308 5.98-1.308 8.24 0l16.53 9.544c2.26 1.305 4.12 4.504 4.12 7.118v19.088c0 2.613-1.86 5.813-4.12 7.118l-16.53 9.544c-2.26 1.305-5.98 1.305-8.24 0l-16.53-9.544c-2.26-1.305-4.12-4.505-4.12-7.118V32.815c0-2.614 1.86-5.813 4.12-7.118l16.53-9.544z"/>
-            </svg>
+          <Link href="/" className="mx-auto mb-2 block">
+            <Logo className="h-12 w-auto" />
           </Link>
           <CardTitle className="text-2xl">Ласкаво просимо!</CardTitle>
           <p className="text-sm text-muted-foreground">Увійдіть або створіть акаунт</p>

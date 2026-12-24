@@ -62,7 +62,7 @@ export function UpdatePasswordForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-light/30 via-white to-brand-light/20 px-4 py-12">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-light/30 via-background to-brand-light/20 px-4 py-12">
       <Card size="sm" className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl">Новий пароль</CardTitle>

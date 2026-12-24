@@ -24,7 +24,7 @@ from app.services.sync_service import (
     get_excel_rows,
     renew_webhook_subscription,
 )
-from tasks.sync_tasks import sync_inbound_task, sync_outbound_task
+from app.temporal.client import start_inbound_sync, start_outbound_sync
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -69,6 +69,11 @@ async def graph_webhook(request: Request, db: AsyncSession = Depends(get_db)):
             continue
 
         logger.info("Excel file changed: %s", resource)
+        # Trigger durable inbound sync via Temporal; dedupe if one is already running
+        try:
+            await start_inbound_sync()
+        except Exception as e:
+            logger.warning("Inbound sync not started: %s", e)
 
     await db.commit()
     return {"status": "ok"}
@@ -81,13 +86,14 @@ async def trigger_inbound_sync(
     admin: Profile = Depends(require_admin),
 ):
     try:
-        result = await sync_inbound_task()
+        workflow_id = await start_inbound_sync()
         return SyncTriggerResponse(
             success=True,
-            message=f"Created {result['created']}, updated {result['updated']}, errors {result['errors']}",
+            task_id=workflow_id,
+            message="Inbound sync started",
         )
     except Exception as e:
-        logger.error("Inbound sync failed: %s", e)
+        logger.error("Failed to start inbound sync: %s", e)
         return SyncTriggerResponse(
             success=False,
             message=str(e),
@@ -101,12 +107,14 @@ async def trigger_outbound_sync(
     admin: Profile = Depends(require_admin),
 ):
     try:
-        success = await sync_outbound_task(sku, stock_qty)
+        workflow_id = await start_outbound_sync(sku, stock_qty)
         return SyncTriggerResponse(
-            success=success,
-            message="Stock updated in Excel" if success else "Failed to update Excel",
+            success=True,
+            task_id=workflow_id,
+            message="Stock update queued for Excel",
         )
     except Exception as e:
+        logger.error("Failed to start outbound sync for %s: %s", sku, e)
         return SyncTriggerResponse(
             success=False,
             message=str(e),

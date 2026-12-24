@@ -56,7 +56,7 @@ export function ProductCard({ product }: ProductCardProps) {
         )}
       </div>
 
-      <p className="mb-1 text-xs text-gray-400">Артикул {articleId}</p>
+      <p className="mb-1 text-xs text-muted-foreground">Артикул {articleId}</p>
 
       <div className="mb-1.5 flex items-center gap-0.5">
         {Array.from({ length: 5 }).map((_, j) => (
@@ -69,21 +69,21 @@ export function ProductCard({ product }: ProductCardProps) {
             fill={j < Math.floor(rating) ? 'currentColor' : 'none'}
             stroke="currentColor"
             strokeWidth="2"
-            className={j < Math.floor(rating) ? 'text-star' : 'text-gray-300'}
+            className={j < Math.floor(rating) ? 'text-star' : 'text-muted-foreground/40'}
           >
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
           </svg>
         ))}
       </div>
 
-      <h3 className="mb-2 text-base font-medium leading-snug line-clamp-2 text-gray-900">{product.name}</h3>
+      <h3 className="mb-2 text-base font-medium leading-snug line-clamp-2 text-foreground">{product.name}</h3>
 
       <div className="flex items-center gap-2">
-        <span className="text-lg font-bold text-gray-900">
+        <span className="text-lg font-bold text-foreground">
           {formatPrice(product.price, product.currency)}
         </span>
         {hasDiscount && (
-          <span className="text-sm text-gray-400 line-through">
+          <span className="text-sm text-muted-foreground line-through">
             {formatPrice(product.compare_at_price!, product.currency)}
           </span>
         )}

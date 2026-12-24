@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # Redis
     redis_url: str = "redis://localhost:6379/0"
 
+    # Temporal
+    temporal_host: str = "localhost:7233"
+    temporal_task_queue: str = "sync-tasks"
+
     # Rate limiting
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 30

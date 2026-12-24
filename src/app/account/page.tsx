@@ -7,10 +7,9 @@ import { Contacts } from '@/components/contacts'
 import { OrdersSummary } from '@/components/orders-summary'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ProgressBar } from '@/components/ui/progress-bar'
+import { PetsManager } from '@/components/pets-manager'
 import { Button } from '@/components/ui/button'
 import { userRoleLabels } from '@/lib/user-role-labels'
-import { PetsManager } from '@/components/pets-manager'
 
 import { getCurrentOrders } from '@/lib/queries/orders'
 
@@ -35,8 +34,6 @@ export default async function AccountOverviewPage() {
           <Badge variant="outline">{userRoleLabels[profile.role] ?? profile.role}</Badge>
         )}
       </div>
-
-      <ProgressBar progress={profile.progress ?? 50} label="Novice" />
 
       <Card>
         <CardHeader>
@@ -72,27 +69,6 @@ export default async function AccountOverviewPage() {
           />
         </CardContent>
       </Card>
-
-      <div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Бейди</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {pets && pets.length > 0 ? (
-              <div className="grid grid-cols-2 gap-2">
-                {pets.map((pet: { id: string; species: string }) => (
-                  <Badge key={pet.id} variant="outline">
-                    {({ cat: 'кіт', dog: 'собака' } as Record<string, string>)[pet.species] ?? 'піт'}
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Додайте улюбленця, щоб отримати бейд</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
 
       <PetsManager initialPets={pets} userId={profile.id} />
     </div>
