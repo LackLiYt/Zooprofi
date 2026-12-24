@@ -154,14 +154,25 @@ export function parsePromoBlockHeader(
             year += 1
           }
         }
-        endCondition = 'date'
-        endsAt = kyivEndOfDayIso(year, month, day)
-        blockTitle = `Акція -${discountPercent}% до ${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`
-        warnings.push({
-          code: 'missing_year',
-          message: `Рік не вказано («до ${shortDateMatch[1]}.${shortDateMatch[2]}») — запропоновано ${year}, підтвердьте дату`,
-          severity: 'blocking',
-        })
+        if (!isValidCalendarDate(year, month, day)) {
+          endCondition = 'date'
+          endsAt = null
+          blockTitle = `Акція -${discountPercent}% (${tail})`
+          warnings.push({
+            code: 'expired_date',
+            message: `Некоректна календарна дата для ${year} року: ${shortDateMatch[1]}.${shortDateMatch[2]}.${year}`,
+            severity: 'blocking',
+          })
+        } else {
+          endCondition = 'date'
+          endsAt = kyivEndOfDayIso(year, month, day)
+          blockTitle = `Акція -${discountPercent}% до ${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`
+          warnings.push({
+            code: 'missing_year',
+            message: `Рік не вказано («до ${shortDateMatch[1]}.${shortDateMatch[2]}») — запропоновано ${year}, підтвердьте дату`,
+            severity: 'blocking',
+          })
+        }
       }
     } else if (tail) {
       blockTitle = `Акція -${discountPercent}% (${tail})`
@@ -264,9 +275,12 @@ export function parsePromotionsWorkbook(
     }
   }
 
+  const MAX_PROMO_ROWS = 20_000
   const entries: Array<{ rowIndex: number; rawText: string; isHeaderHint?: boolean }> = []
-  for (let r = 1; r <= sheet.rowCount; r++) {
-    const row = sheet.getRow(r)
+  let processedRows = 0
+  sheet.eachRow({ includeEmpty: false }, (row, r) => {
+    if (processedRows >= MAX_PROMO_ROWS) return
+    processedRows += 1
     const parts: string[] = []
     let isYellowHeader = false
 
@@ -291,7 +305,7 @@ export function parsePromotionsWorkbook(
         isHeaderHint: isYellowHeader,
       })
     }
-  }
+  })
 
   return parsePromoLines(entries, 'promotions', options)
 }

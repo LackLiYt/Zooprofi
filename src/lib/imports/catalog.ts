@@ -14,25 +14,49 @@ export function revalidateCatalogPaths() {
   revalidatePath('/admin/promotions/import')
 }
 
+async function fetchPaged<T>(
+  queryBuilder: (from: number, to: number) => PromiseLike<{ data: unknown[] | null }>
+): Promise<T[]> {
+  const out: T[] = []
+  let from = 0
+  const pageSize = 1000
+  while (true) {
+    const { data } = await queryBuilder(from, from + pageSize - 1)
+    if (!data || data.length === 0) break
+    out.push(...(data as T[]))
+    if (data.length < pageSize) break
+    from += pageSize
+  }
+  return out
+}
+
 export async function loadCatalogIndex(supabase: SupabaseClient): Promise<CatalogIndex> {
-  const [{ data: products }, { data: brands }, { data: aliases }] = await Promise.all([
-    supabase
-      .from('products')
-      .select(
-        'id, sku, barcode, name, price, base_price, compare_at_price, stock_qty, unit, brand_id, category_id, external_group, active_promotion_id, is_active'
-      )
-      .order('id', { ascending: true }),
-    supabase.from('brands').select('id, name, slug').order('name', { ascending: true }),
-    supabase
-      .from('product_aliases')
-      .select('entity_type, raw_text, brand_id, product_id'),
+  const [products, brands, aliases] = await Promise.all([
+    fetchPaged<CatalogProduct>((from, to) =>
+      supabase
+        .from('products')
+        .select(
+          'id, sku, barcode, name, price, base_price, compare_at_price, stock_qty, unit, brand_id, category_id, external_group, active_promotion_id, is_active'
+        )
+        .order('id', { ascending: true })
+        .range(from, to)
+    ),
+    fetchPaged<CatalogBrand>((from, to) =>
+      supabase
+        .from('brands')
+        .select('id, name, slug')
+        .order('name', { ascending: true })
+        .range(from, to)
+    ),
+    fetchPaged<CatalogAlias>((from, to) =>
+      supabase
+        .from('product_aliases')
+        .select('entity_type, raw_text, brand_id, product_id')
+        .range(from, to)
+    ),
   ])
 
-  return {
-    products: (products ?? []) as CatalogProduct[],
-    brands: (brands ?? []) as CatalogBrand[],
-    aliases: (aliases ?? []) as CatalogAlias[],
-  }
+  return { products, brands, aliases }
 }
 
 export interface ActivePromoSnapshot {
@@ -79,8 +103,15 @@ export function computeBatchSummary(
     if (row.approved) approved += 1
 
     const warnings = row.warnings ?? []
-    const hasConflict = warnings.some((w) => w.code === 'promo_overlap' || w.code === 'duplicate_barcode' || w.code === 'price_jump_high')
-    const hasBlocking = warnings.some((w) => w.severity === 'blocking' || w.code === 'unit_weight_mismatch')
+    const hasConflict = warnings.some(
+      (w) =>
+        w.code === 'promo_overlap' ||
+        w.code === 'duplicate_barcode' ||
+        w.code === 'price_jump_high'
+    )
+    const hasBlocking = warnings.some(
+      (w) => w.severity === 'blocking' || w.code === 'unit_weight_mismatch'
+    )
 
     if (row.match_status === 'unmatched') {
       unmatched += 1

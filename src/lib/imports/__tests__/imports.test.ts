@@ -17,6 +17,7 @@ import {
   type CatalogIndex,
 } from '../index'
 import { buildImportHref, resolveImportReturnTarget, sanitizeImportFrom } from '../navigation'
+import { kyivEndOfDayFromInput } from '../../format'
 
 function buildSamplePriceListWorkbook(): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook()
@@ -208,9 +209,19 @@ test('detects workbook formats accurately', () => {
 test('parses localized prices and validates EAN-13', () => {
   assert.equal(parsePriceCell('1,563.00 грн'), 1563)
   assert.equal(parsePriceCell('1 563,50 грн'), 1563.5)
+  assert.equal(parsePriceCell('1,563'), 1563)
+  assert.equal(parsePriceCell('12,345,678'), 12345678)
+  assert.equal(parsePriceCell('0,500'), 0.5)
   assert.equal(parsePriceCell(931), 931)
   assert.equal(isValidEan('8010276044921'), true)
   assert.equal(isValidEan('12345'), false)
+})
+
+test('kyivEndOfDayFromInput rejects invalid calendar dates and accepts leap day', () => {
+  assert.throws(() => kyivEndOfDayFromInput('2027-02-31'))
+  assert.throws(() => kyivEndOfDayFromInput('2027-02-29'))
+  assert.ok(kyivEndOfDayFromInput('2028-02-29').startsWith('2028-02-29T21:59:59'))
+  assert.ok(kyivEndOfDayFromInput('2027-07-15').startsWith('2027-07-15T20:59:59'))
 })
 
 test('parses hierarchical 1C price list and flags real anomalies', () => {

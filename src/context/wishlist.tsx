@@ -5,12 +5,12 @@ import {
   useContext,
   useEffect,
   useReducer,
-  useState,
   type ReactNode,
 } from 'react'
 
 interface WishlistState {
   ids: number[]
+  hydrated: boolean
 }
 
 type WishlistAction =
@@ -39,15 +39,16 @@ function wishlistReducer(state: WishlistState, action: WishlistAction): Wishlist
     case 'TOGGLE': {
       const has = state.ids.includes(action.payload)
       return {
+        ...state,
         ids: has
           ? state.ids.filter((id) => id !== action.payload)
           : [...state.ids, action.payload],
       }
     }
     case 'HYDRATE':
-      return { ids: action.payload }
+      return { ids: action.payload, hydrated: true }
     case 'CLEAR':
-      return { ids: [] }
+      return { ...state, ids: [] }
     default:
       return state
   }
@@ -62,19 +63,16 @@ const WishlistContext = createContext<{
 } | null>(null)
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(wishlistReducer, { ids: [] })
-  const [hydrated, setHydrated] = useState(false)
+  const [state, dispatch] = useReducer(wishlistReducer, { ids: [], hydrated: false })
 
   useEffect(() => {
+    let ids: number[] = []
     try {
-      const ids = parseWishlistIds(window.localStorage.getItem(STORAGE_KEY))
-      if (ids.length > 0) {
-        dispatch({ type: 'HYDRATE', payload: ids })
-      }
+      ids = parseWishlistIds(window.localStorage.getItem(STORAGE_KEY))
     } catch {
       // Ignore storage access errors in restricted browsing contexts
     }
-    setHydrated(true)
+    dispatch({ type: 'HYDRATE', payload: ids })
 
     function onStorage(e: StorageEvent) {
       if (e.key !== STORAGE_KEY) return
@@ -85,13 +83,13 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!hydrated) return
+    if (!state.hydrated) return
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.ids))
     } catch {
       // Ignore quota / private browsing errors
     }
-  }, [state.ids, hydrated])
+  }, [state.ids, state.hydrated])
 
   const isFavorite = (id: number) => state.ids.includes(id)
   const toggle = (id: number) => {
@@ -102,7 +100,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
 
   return (
     <WishlistContext.Provider
-      value={{ ids: state.ids, hydrated, isFavorite, toggle, count }}
+      value={{ ids: state.ids, hydrated: state.hydrated, isFavorite, toggle, count }}
     >
       {children}
     </WishlistContext.Provider>

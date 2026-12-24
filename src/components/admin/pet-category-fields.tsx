@@ -22,7 +22,7 @@ export function PetCategoryFields({ categories, initialCategoryId }: { categorie
   return <>
     <div className="space-y-2">
       <label htmlFor="pet_type" className="text-sm font-medium">Для кого товар</label>
-      <select id="pet_type" name="pet_type" required className={selectClass} value={pet} onChange={e => choosePet(e.target.value)}>
+      <select id="pet_type" name="pet_type" className={selectClass} value={pet} onChange={e => choosePet(e.target.value)}>
         <option value="">Оберіть тварину</option>
         {PET_CATEGORIES.map(p => <option key={p.petType} value={p.petType}>{p.label}</option>)}
       </select>

@@ -1,8 +1,5 @@
-import {
-  getAdminLocations,
-  createLocation,
-  deleteLocation,
-} from '@/lib/admin/actions'
+import { getAdminLocations, createLocation } from '@/lib/admin/actions'
+import { DeleteLocationButton } from '@/components/admin/delete-location-button'
 import { googleMapsPlaceUrl, isValidCoords } from '@/lib/maps'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -34,11 +31,19 @@ export default async function AdminLocationsPage() {
       throw new Error('Невірні координати: широта −90…90, довгота −180…180, не 0,0')
     }
 
+    const name = get('name')
+    const city = get('city')
+    const address = get('address')
+    const addressShort = get('addressShort')
+    if (!name || !city || !address || !addressShort) {
+      throw new Error('Заповніть назву, місто та адресу магазину')
+    }
+
     await createLocation({
-      name: get('name'),
-      city: get('city'),
-      address: get('address'),
-      address_short: get('addressShort'),
+      name,
+      city,
+      address,
+      address_short: addressShort,
       phone: get('phone'),
       lat,
       lng,
@@ -50,11 +55,6 @@ export default async function AdminLocationsPage() {
         .filter(Boolean),
       sort_order: parseInt(get('sortOrder') || '0', 10) || 0,
     })
-  }
-
-  async function handleDelete(formData: FormData) {
-    'use server'
-    await deleteLocation(String(formData.get('id')))
   }
 
   return (
@@ -181,17 +181,7 @@ export default async function AdminLocationsPage() {
                 </a>
               </TableCell>
               <TableCell>
-                <form action={handleDelete}>
-                  <input type="hidden" name="id" value={l.id} />
-                  <Button
-                    type="submit"
-                    size="xs"
-                    variant="outline"
-                    className="text-red-600 hover:text-red-700"
-                  >
-                    Видалити
-                  </Button>
-                </form>
+                <DeleteLocationButton id={l.id} name={`${l.name} (${l.address_short})`} />
               </TableCell>
             </TableRow>
           ))}

@@ -97,6 +97,27 @@ export function PromotionDrawer({ open, onClose, brands, categories, products }:
     )
   }
 
+  function resetForm() {
+    setTitle('')
+    setDiscountPercent(15)
+    setEndCondition('date')
+    setEndsAt('')
+    setTargetType('brand')
+    setBrandId(null)
+    setCategoryId(null)
+    setSelectedProductIds([])
+    setProductSearch('')
+    setIncludeText('')
+    setExcludeText('')
+    setError(null)
+    setPreview(null)
+  }
+
+  function handleClose() {
+    resetForm()
+    onClose()
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
@@ -140,6 +161,7 @@ export function PromotionDrawer({ open, onClose, brands, categories, products }:
         includeTerms,
         excludeTerms,
       })
+      resetForm()
       onClose()
       router.refresh()
     } catch (err) {
@@ -157,7 +179,7 @@ export function PromotionDrawer({ open, onClose, brands, categories, products }:
             <Sparkles size={18} className="text-amber-500" />
             <h2 className="text-lg font-semibold">Нова акція</h2>
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Закрити">
+          <Button variant="ghost" size="icon-sm" onClick={handleClose} aria-label="Закрити">
             <X size={16} />
           </Button>
         </div>
@@ -373,7 +395,7 @@ export function PromotionDrawer({ open, onClose, brands, categories, products }:
           )}
 
           <div className="flex justify-end gap-2 border-t pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={busy}>
               Скасувати
             </Button>
             <Button type="submit" disabled={busy}>

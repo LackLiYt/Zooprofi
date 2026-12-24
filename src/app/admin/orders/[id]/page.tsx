@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { formatPrice } from '@/lib/format'
+import { formatKyivDateTime, formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { OrderStatusForm } from '@/components/admin/order-status-form'
 import {
@@ -22,7 +22,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     supabase
       .from('orders')
       .select(`
-        id, user_id, status, total, currency, shipping_address, payment_provider,
+        id, user_id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
         payment_status, payment_id, notes, created_at,
         customer_name, customer_email, customer_phone,
         items:order_items(product_name, product_sku, qty, unit_price)
@@ -73,7 +73,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         Замовлення #{order.id.slice(0, 8)}
       </h1>
       <p className="mb-6 text-sm text-muted-foreground">
-        {new Date(order.created_at).toLocaleString('uk-UA')}
+        {formatKyivDateTime(order.created_at)}
       </p>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -90,6 +90,12 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <span className="text-muted-foreground">Провайдер:</span>
               <span>{order.payment_provider?.toUpperCase() ?? '—'}</span>
             </div>
+            {order.payment_id && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">ID платежу:</span>
+                <span className="font-mono text-xs">{order.payment_id}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -135,6 +141,11 @@ export default async function AdminOrderDetailPage({ params }: Props) {
                   {address.post_code && <p>{address.post_code}</p>}
                 </>
               )}
+              {order.notes && (
+                <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                  Примітка клієнта: {order.notes}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -145,12 +156,24 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             {(order.items as { product_name: string; qty: number; unit_price: number }[]).map(
               (item, idx) => (
                 <div key={idx} className="flex justify-between text-sm">
-                  <span>{item.product_name} x{item.qty}</span>
+                  <span>{item.product_name} × {item.qty}</span>
                   <span>{formatPrice(item.unit_price * item.qty)}</span>
                 </div>
               )
             )}
           </div>
+          {Number(order.discount_amount ?? 0) > 0 && (
+            <div className="mt-3 space-y-1 border-t pt-2 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Сума товарів:</span>
+                <span>{formatPrice(Number(order.subtotal ?? order.total), order.currency)}</span>
+              </div>
+              <div className="flex justify-between text-brand-dark">
+                <span>Знижка за промокодом:</span>
+                <span>−{formatPrice(Number(order.discount_amount), order.currency)}</span>
+              </div>
+            </div>
+          )}
           <div className="mt-4 border-t pt-3 text-lg font-bold">
             <div className="flex justify-between">
               <span>Всього:</span>

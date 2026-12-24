@@ -45,6 +45,29 @@ export interface ImportBatchSummaryRow {
   created_at: string
 }
 
+async function fetchAllProducts<T>(
+  supabase: Awaited<ReturnType<typeof requireStaff>>['supabase'],
+  columns: string,
+  orderCol: 'name' | 'id' = 'name'
+): Promise<{ data: T[]; error: { code?: string; message?: string } | null }> {
+  const all: T[] = []
+  let from = 0
+  const pageSize = 1000
+  while (true) {
+    const { data, error } = await supabase
+      .from('products')
+      .select(columns)
+      .order(orderCol, { ascending: true })
+      .range(from, from + pageSize - 1)
+    if (error) return { data: [], error }
+    if (!data || data.length === 0) break
+    all.push(...(data as unknown as T[]))
+    if (data.length < pageSize) break
+    from += pageSize
+  }
+  return { data: all, error: null }
+}
+
 export async function getPromotionsOverview() {
   const { supabase } = await requireStaff()
 
@@ -58,20 +81,42 @@ export async function getPromotionsOverview() {
   ] = await Promise.all([
     supabase
       .from('promotions')
-      .select('id, title, description, discount_percent, status, end_condition, starts_at, ends_at, priority, source, source_batch_id, created_at')
+      .select(
+        'id, title, description, discount_percent, status, end_condition, starts_at, ends_at, priority, source, source_batch_id, created_at'
+      )
       .order('created_at', { ascending: false }),
     supabase
       .from('promotion_rules')
-      .select('id, promotion_id, target_type, brand_id, category_id, product_id, include_terms, exclude_terms, excluded_product_ids, raw_source_text'),
-    supabase
-      .from('products')
-      .select('id, sku, barcode, name, slug, price, base_price, compare_at_price, stock_qty, is_active, brand_id, category_id, active_promotion_id, unit')
-      .order('name', { ascending: true }),
+      .select(
+        'id, promotion_id, target_type, brand_id, category_id, product_id, include_terms, exclude_terms, excluded_product_ids, raw_source_text'
+      ),
+    fetchAllProducts<{
+      id: number
+      sku: string
+      barcode: string | null
+      name: string
+      slug: string
+      price: number
+      base_price: number | null
+      compare_at_price: number | null
+      stock_qty: number
+      is_active: boolean
+      brand_id: number | null
+      category_id: number | null
+      active_promotion_id: number | null
+      unit: string | null
+    }>(
+      supabase,
+      'id, sku, barcode, name, slug, price, base_price, compare_at_price, stock_qty, is_active, brand_id, category_id, active_promotion_id, unit',
+      'name'
+    ),
     supabase.from('brands').select('id, name, slug').order('name', { ascending: true }),
     supabase.from('categories').select('id, name, slug').order('name', { ascending: true }),
     supabase
       .from('import_batches')
-      .select('id, kind, filename, source_date, status, summary, published_at, rolled_back_at, created_at')
+      .select(
+        'id, kind, filename, source_date, status, summary, published_at, rolled_back_at, created_at'
+      )
       .neq('status', 'discarded')
       .order('created_at', { ascending: false })
       .limit(25),
@@ -91,7 +136,9 @@ export async function getPromotionsOverview() {
   if (isMissingSchema(promoErr) || isMissingSchema(prodErr)) {
     const { data: legacyProducts } = await supabase
       .from('products')
-      .select('id, sku, name, slug, price, compare_at_price, stock_qty, is_active, brand_id, category_id')
+      .select(
+        'id, sku, name, slug, price, compare_at_price, stock_qty, is_active, brand_id, category_id'
+      )
       .order('name', { ascending: true })
 
     return {
@@ -178,15 +225,28 @@ export async function previewCampaignMatches(input: {
   excludeTerms?: string[]
 }) {
   const { supabase } = await requireStaff()
-  const { data: products } = await supabase
-    .from('products')
-    .select('id, sku, name, price, base_price, brand_id, category_id, stock_qty, active_promotion_id, external_group')
+  const { data: products } = await fetchAllProducts<{
+    id: number
+    sku: string
+    name: string
+    price: number
+    base_price: number | null
+    brand_id: number | null
+    category_id: number | null
+    stock_qty: number
+    active_promotion_id: number | null
+    external_group: string | null
+  }>(
+    supabase,
+    'id, sku, name, price, base_price, brand_id, category_id, stock_qty, active_promotion_id, external_group',
+    'id'
+  )
 
   const includeTerms = (input.includeTerms ?? []).map((t) => t.trim()).filter(Boolean)
   const excludeTerms = (input.excludeTerms ?? []).map((t) => t.trim()).filter(Boolean)
   const productIdSet = new Set(input.productIds ?? [])
 
-  const matched = (products ?? []).filter((p) => {
+  const matched = products.filter((p) => {
     if (input.targetType === 'product') {
       return productIdSet.has(p.id)
     }
@@ -229,11 +289,39 @@ export async function createPromotionCampaign(input: CreateCampaignInput) {
   const { supabase, user } = await requireStaff()
 
   if (!input.title.trim()) throw new Error('Вкажіть назву акції')
-  if (!Number.isFinite(input.discountPercent) || input.discountPercent <= 0 || input.discountPercent > 95) {
+  if (
+    !Number.isFinite(input.discountPercent) ||
+    input.discountPercent <= 0 ||
+    input.discountPercent > 95
+  ) {
     throw new Error('Знижка має бути від 1% до 95%')
   }
 
-  const endsAt = input.endCondition === 'date' && input.endsAt ? new Date(input.endsAt).toISOString() : null
+  const includeTerms = (input.includeTerms ?? []).map((t) => t.trim()).filter(Boolean)
+  const excludeTerms = (input.excludeTerms ?? []).map((t) => t.trim()).filter(Boolean)
+
+  if (input.targetType === 'brand' && !input.brandId) {
+    throw new Error('Оберіть бренд для акції')
+  }
+  if (input.targetType === 'category' && !input.categoryId) {
+    throw new Error('Оберіть категорію для акції')
+  }
+  if (input.targetType === 'product' && (!input.productIds || input.productIds.length === 0)) {
+    throw new Error('Оберіть хоча б один товар для акції')
+  }
+  if (input.targetType === 'query_pattern' && includeTerms.length === 0) {
+    throw new Error('Вкажіть ключові слова для відбору товарів')
+  }
+
+  let endsAt: string | null = null
+  if (input.endCondition === 'date') {
+    if (!input.endsAt) throw new Error('Вкажіть дату закінчення акції')
+    const parsed = new Date(input.endsAt)
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+      throw new Error('Дата закінчення акції має бути в майбутньому')
+    }
+    endsAt = parsed.toISOString()
+  }
 
   const { data: promo, error: promoErr } = await supabase
     .from('promotions')
@@ -253,11 +341,12 @@ export async function createPromotionCampaign(input: CreateCampaignInput) {
 
   if (promoErr || !promo) throw new Error(promoErr?.message ?? 'Не вдалося створити акцію')
 
-  const includeTerms = (input.includeTerms ?? []).map((t) => t.trim()).filter(Boolean)
-  const excludeTerms = (input.excludeTerms ?? []).map((t) => t.trim()).filter(Boolean)
+  const cleanupOrphanPromo = async () => {
+    await supabase.from('promotions').delete().eq('id', promo.id)
+  }
 
-  if (input.targetType === 'product' && input.productIds?.length) {
-    const ruleRows = input.productIds.map((productId) => ({
+  if (input.targetType === 'product') {
+    const ruleRows = (input.productIds ?? []).map((productId) => ({
       promotion_id: promo.id,
       target_type: 'product',
       product_id: productId,
@@ -265,7 +354,10 @@ export async function createPromotionCampaign(input: CreateCampaignInput) {
       exclude_terms: excludeTerms,
     }))
     const { error } = await supabase.from('promotion_rules').insert(ruleRows)
-    if (error) throw new Error(error.message)
+    if (error) {
+      await cleanupOrphanPromo()
+      throw new Error(error.message)
+    }
   } else {
     const { error } = await supabase.from('promotion_rules').insert({
       promotion_id: promo.id,
@@ -276,21 +368,31 @@ export async function createPromotionCampaign(input: CreateCampaignInput) {
       include_terms: includeTerms,
       exclude_terms: excludeTerms,
     })
-    if (error) throw new Error(error.message)
+    if (error) {
+      await cleanupOrphanPromo()
+      throw new Error(error.message)
+    }
   }
 
-  await supabase.rpc('recompute_product_prices', {
+  const { error: recomputeErr } = await supabase.rpc('recompute_product_prices', {
     p_product_ids: null,
     p_rounding: 'integer',
     p_conflict_mode: 'highest_discount',
   })
+  if (recomputeErr) {
+    throw new Error(`Акцію створено, але перерахунок цін не вдався: ${recomputeErr.message}`)
+  }
 
   await supabase.from('admin_audit_log').insert({
     actor_id: user.id,
     action: 'create_promotion',
     target_table: 'promotions',
     target_id: String(promo.id),
-    details: { title: input.title, discountPercent: input.discountPercent, endCondition: input.endCondition },
+    details: {
+      title: input.title,
+      discountPercent: input.discountPercent,
+      endCondition: input.endCondition,
+    },
   })
 
   revalidateCatalogPaths()
@@ -303,18 +405,35 @@ export async function updatePromotionStatus(
 ) {
   const { supabase, user } = await requireStaff()
 
-  const { error } = await supabase
-    .from('promotions')
-    .update({ status })
-    .eq('id', id)
+  if (status === 'active') {
+    const { data: current } = await supabase
+      .from('promotions')
+      .select('end_condition, ends_at')
+      .eq('id', id)
+      .maybeSingle()
 
+    if (
+      current?.end_condition === 'date' &&
+      current.ends_at &&
+      new Date(current.ends_at).getTime() <= Date.now()
+    ) {
+      throw new Error(
+        'Термін дії цієї акції вже минув. Скористайтесь кнопкою «Продовжити дату».'
+      )
+    }
+  }
+
+  const { error } = await supabase.from('promotions').update({ status }).eq('id', id)
   if (error) throw new Error(error.message)
 
-  await supabase.rpc('recompute_product_prices', {
+  const { error: recomputeErr } = await supabase.rpc('recompute_product_prices', {
     p_product_ids: null,
     p_rounding: 'integer',
     p_conflict_mode: 'highest_discount',
   })
+  if (recomputeErr) {
+    throw new Error(`Помилка перерахунку цін: ${recomputeErr.message}`)
+  }
 
   await supabase.from('admin_audit_log').insert({
     actor_id: user.id,
@@ -329,7 +448,11 @@ export async function updatePromotionStatus(
 
 export async function extendPromotionDate(id: number, newEndsAt: string) {
   const { supabase, user } = await requireStaff()
-  const iso = new Date(newEndsAt).toISOString()
+  const parsed = new Date(newEndsAt)
+  if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+    throw new Error('Нова дата закінчення має бути в майбутньому')
+  }
+  const iso = parsed.toISOString()
 
   const { error } = await supabase
     .from('promotions')
@@ -342,11 +465,14 @@ export async function extendPromotionDate(id: number, newEndsAt: string) {
 
   if (error) throw new Error(error.message)
 
-  await supabase.rpc('recompute_product_prices', {
+  const { error: recomputeErr } = await supabase.rpc('recompute_product_prices', {
     p_product_ids: null,
     p_rounding: 'integer',
     p_conflict_mode: 'highest_discount',
   })
+  if (recomputeErr) {
+    throw new Error(`Помилка перерахунку цін: ${recomputeErr.message}`)
+  }
 
   await supabase.from('admin_audit_log').insert({
     actor_id: user.id,

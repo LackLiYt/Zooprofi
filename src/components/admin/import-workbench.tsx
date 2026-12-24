@@ -392,9 +392,14 @@ export function ImportWorkbench() {
     if (!batch) return
     if (!window.confirm('Видалити цю чернетку? Бойовий каталог не буде змінено.')) return
     setBusy(true)
+    setError(null)
     try {
-      await fetch(`/api/admin/imports/${batch.id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/admin/imports/${batch.id}`, { method: 'DELETE' })
+      const json = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) throw new Error(json.error ?? 'Помилка видалення чернетки')
       router.push(resetImportHref)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Помилка видалення чернетки')
     } finally {
       setBusy(false)
     }

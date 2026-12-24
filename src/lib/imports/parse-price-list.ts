@@ -113,8 +113,10 @@ function detectColumns(sheet: ExcelJS.Worksheet): ColumnMap {
     if (isSubHeader) headerEndRow += 1
   }
 
-  return { headerEndRow: foundHeader ? headerEndRow : 1, nameCol, barcodeCol, priceCol, unitCol, petCol }
+  return { headerEndRow: foundHeader ? headerEndRow : 0, nameCol, barcodeCol, priceCol, unitCol, petCol }
 }
+
+const MAX_SHEET_ROWS = 20_000
 
 export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceListResult {
   const sheet = workbook.worksheets[0]
@@ -136,13 +138,17 @@ export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceL
 
   // Stack of hierarchy levels sorted by indent (and/or gray shade darkness)
   const hierarchyStack: Array<{ levelKey: number; label: string }> = []
+  let processedRows = 0
 
-  for (let r = cols.headerEndRow + 1; r <= sheet.rowCount; r++) {
-    const row = sheet.getRow(r)
+  sheet.eachRow({ includeEmpty: false }, (row, r) => {
+    if (r <= cols.headerEndRow) return
+    if (processedRows >= MAX_SHEET_ROWS) return
+    processedRows += 1
+
     const nameCell = row.getCell(cols.nameCol)
     const rawName = extractCellText(nameCell.value)
     const name = cleanSpaces(rawName)
-    if (!name) continue
+    if (!name) return
 
     const barcodeRaw = cols.barcodeCol ? row.getCell(cols.barcodeCol).value : null
     const priceRaw = cols.priceCol ? row.getCell(cols.priceCol).value : null
@@ -154,7 +160,15 @@ export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceL
 
     const bgHex = getCellBgHex(nameCell)
     const isGrayGroup = isGrayHex(bgHex)
-    const isHeaderRow = !barcode && price === null && (isGrayGroup || countLeadingSpaces(rawName) <= 12)
+    const looksLikeProduct = Boolean(
+      unit ||
+        extractBarcodeSuffix(name) ||
+        /\d+(?:[.,]\d+)?\s*(?:кг|г|гр|мл|л|kg|g|ml|l|шт)(?!\p{L})/iu.test(name)
+    )
+    const isHeaderRow =
+      !barcode &&
+      price === null &&
+      (isGrayGroup || (!looksLikeProduct && countLeadingSpaces(rawName) <= 12))
 
     if (isHeaderRow) {
       const indent = countLeadingSpaces(rawName)
@@ -166,7 +180,7 @@ export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceL
         hierarchyStack.pop()
       }
       hierarchyStack.push({ levelKey, label: name })
-      continue
+      return
     }
 
     const warnings: ImportWarning[] = extractTextWarnings(rawName)
@@ -223,7 +237,7 @@ export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceL
       petInference: inferredPet,
       warnings,
     })
-  }
+  })
 
   // Flag duplicate barcodes across rows
   for (const [barcode, rowNums] of barcodeRows.entries()) {

@@ -2,6 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isPublicTelegramButtonUrl } from '../../telegram/api'
 import {
+  buildWayForPayAck,
+  signWayForPayFields,
+  verifyWayForPayWebhookSignature,
+} from '../../payment/wayforpay'
+import {
   buildAdminOrderKeyboard,
   buildOrderCustomerKeyboard,
   buildPersonalPromoKeyboard,
@@ -146,4 +151,56 @@ test('formats personal promo notification safely and guards localhost URL', () =
     prodKb.inline_keyboard?.[1]?.[0]?.url,
     'https://zooprofi.ua/account/promotions'
   )
+})
+
+test('shows Delivered button for shipped orders in admin Telegram keyboard', () => {
+  const kb = buildAdminOrderKeyboard('ord-ship', 'https://zooprofi.ua', 'shipped')
+  const callbacks = (kb?.inline_keyboard ?? []).flat().map((b) => b.callback_data)
+  assert.ok(callbacks.includes('adm:st:ord-ship:delivered'))
+  assert.ok(!callbacks.includes('adm:st:ord-ship:shipped'))
+})
+
+test('signs and verifies WayForPay webhook HMAC-MD5 signatures and ACK payload', () => {
+  const secret = 'test-merchant-secret'
+  const fields = ['test_merch', 'ord-123', 450, 'UAH', '123456', '41****1111', 'Approved', 1100]
+  const sig = signWayForPayFields(fields, secret)
+
+  assert.equal(
+    verifyWayForPayWebhookSignature(
+      {
+        merchantAccount: 'test_merch',
+        orderReference: 'ord-123',
+        amount: 450,
+        currency: 'UAH',
+        authCode: '123456',
+        cardPan: '41****1111',
+        transactionStatus: 'Approved',
+        reasonCode: 1100,
+        merchantSignature: sig,
+      },
+      secret
+    ),
+    true
+  )
+  assert.equal(
+    verifyWayForPayWebhookSignature(
+      {
+        merchantAccount: 'test_merch',
+        orderReference: 'ord-123',
+        amount: 450,
+        currency: 'UAH',
+        authCode: '123456',
+        cardPan: '41****1111',
+        transactionStatus: 'Approved',
+        reasonCode: 1100,
+        merchantSignature: '0'.repeat(32),
+      },
+      secret
+    ),
+    false
+  )
+
+  const ack = buildWayForPayAck('ord-123', secret, 1700000000)
+  assert.equal(ack.status, 'accept')
+  assert.equal(ack.signature, signWayForPayFields(['ord-123', 'accept', 1700000000], secret))
 })

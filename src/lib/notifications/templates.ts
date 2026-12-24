@@ -93,11 +93,17 @@ export function buildAdminOrderKeyboard(
     )
   }
 
-  if (currentStatus !== 'cancelled' && currentStatus !== 'delivered') {
-    rows.push([
-      { text: '🚚 Відправлено', callback_data: `adm:st:${orderId}:shipped` },
-      { text: '❌ Скасувати', callback_data: `adm:st:${orderId}:cancelled` },
-    ])
+  const secondRow: Array<{ text: string; callback_data: string }> = []
+  if (currentStatus !== 'cancelled' && currentStatus !== 'delivered' && currentStatus !== 'refunded') {
+    if (currentStatus === 'shipped') {
+      secondRow.push({ text: '📦 Доставлено', callback_data: `adm:st:${orderId}:delivered` })
+    } else {
+      secondRow.push({ text: '🚚 Відправлено', callback_data: `adm:st:${orderId}:shipped` })
+    }
+    secondRow.push({ text: '❌ Скасувати', callback_data: `adm:st:${orderId}:cancelled` })
+  }
+  if (secondRow.length > 0) {
+    rows.push(secondRow)
   }
 
   const adminBtn = optionalUrlButton('🔗 Відкрити в адмінці', `${cleanUrl}/admin/orders/${orderId}`)

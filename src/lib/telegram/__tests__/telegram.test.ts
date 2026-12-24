@@ -13,6 +13,8 @@ import {
   sanitizeNextPath,
   timingSafeEqualString,
 } from '../tokens'
+import { sanitizeRedirectPath } from '../../security/redirect'
+import { sanitizePostgrestSearch } from '../../queries/products'
 import {
   handleTelegramUpdate,
   type BotOrderSummary,
@@ -164,6 +166,12 @@ test('generates safe Telegram tokens and prevents open redirects', () => {
   assert.equal(sanitizeNextPath('/account'), '/account')
   assert.equal(sanitizeNextPath('//evil.com'), '/')
   assert.equal(sanitizeNextPath('https://evil.com'), '/')
+  assert.equal(sanitizeRedirectPath('/account/orders?page=2#top'), '/account/orders?page=2#top')
+  assert.equal(sanitizeRedirectPath('javascript:alert(1)', '/account'), '/account')
+  assert.equal(sanitizeRedirectPath('//evil.com', '/account'), '/account')
+  assert.equal(sanitizeRedirectPath('/\\evil.com', '/account'), '/account')
+  assert.equal(sanitizeRedirectPath('/ok\r\nSet-Cookie: a=1', '/'), '/')
+  assert.equal(sanitizePostgrestSearch('корм, (2кг)%_*\\'), 'корм 2кг \\%\\_')
 })
 
 test('rejects spoofed forwarded contacts and plain-text phone numbers', async () => {

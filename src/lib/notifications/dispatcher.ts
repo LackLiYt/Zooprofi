@@ -273,6 +273,17 @@ export interface DispatchSummary {
   skipped: number
 }
 
+function isPermanentTelegramError(message: string): boolean {
+  const lower = message.toLowerCase()
+  return (
+    lower.includes('403') ||
+    lower.includes('bot was blocked') ||
+    lower.includes('user is deactivated') ||
+    lower.includes('chat not found') ||
+    lower.includes('bot can\'t initiate conversation')
+  )
+}
+
 export async function dispatchPendingNotifications(
   admin: SupabaseClient,
   options?: {
@@ -292,6 +303,15 @@ export async function dispatchPendingNotifications(
     console.warn('dispatchPendingNotifications skipped:', err instanceof Error ? err.message : err)
     return summary
   }
+
+  // Reclaim stale 'sending' rows stuck >5 min due to worker crash/timeout
+  const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString()
+  await admin
+    .from('notification_log')
+    .update({ status: 'failed', last_error: 'Reclaimed after stale sending timeout' })
+    .eq('status', 'sending')
+    .lt('claimed_at', staleBefore)
+    .lt('attempts', 3)
 
   let query = admin
     .from('notification_log')
@@ -321,7 +341,11 @@ export async function dispatchPendingNotifications(
     // Atomically claim row to avoid duplicate sends across concurrent invocations
     const { data: claimed } = await admin
       .from('notification_log')
-      .update({ status: 'sending', attempts: row.attempts + 1 })
+      .update({
+        status: 'sending',
+        attempts: row.attempts + 1,
+        claimed_at: new Date().toISOString(),
+      })
       .eq('id', row.id)
       .in('status', ['pending', 'failed'])
       .select('id')
@@ -367,14 +391,19 @@ export async function dispatchPendingNotifications(
       summary.sent += 1
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
+      const permanent = isPermanentTelegramError(message)
       await admin
         .from('notification_log')
         .update({
-          status: 'failed',
+          status: permanent ? 'skipped' : 'failed',
           last_error: message.slice(0, 500),
         })
         .eq('id', row.id)
-      summary.failed += 1
+      if (permanent) {
+        summary.skipped += 1
+      } else {
+        summary.failed += 1
+      }
     }
   }
 

@@ -187,7 +187,10 @@ export function createSupabaseTelegramDeps(
       return (data as TelegramTokenRow | null) ?? null
     },
     async updateToken(id, patch) {
-      await admin.from('telegram_auth_tokens').update(patch).eq('id', id)
+      const { error } = await admin.from('telegram_auth_tokens').update(patch).eq('id', id)
+      if (error) {
+        throw new Error(`telegram_auth_tokens update failed: ${error.message}`)
+      }
     },
     async linkVerifiedPhoneToUser({ userId, phone, telegramUserId, telegramUsername }) {
       const { data: phoneConflict } = await admin
@@ -665,7 +668,9 @@ async function handleOrdersList(chatId: number, tgUserId: number, deps: Telegram
 
   for (const order of orders) {
     const label = statusLabels[order.status ?? 'pending'] ?? order.status ?? 'pending'
-    const date = new Date(order.created_at).toLocaleDateString('uk-UA')
+    const date = new Date(order.created_at).toLocaleDateString('uk-UA', {
+      timeZone: 'Europe/Kyiv',
+    })
     lines.push(
       `• <b>#${escapeHtml(shortOrderId(order.id))}</b> — ${escapeHtml(label)} · ${escapeHtml(formatPrice(order.total, order.currency ?? 'UAH'))} (${escapeHtml(date)})`
     )

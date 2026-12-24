@@ -95,14 +95,20 @@ export async function createBrand(input: {
   const slug = slugifyBrand(input.slug?.trim() || name)
   if (!slug) throw new Error('Не вдалося сформувати коректний slug')
 
-  // Return existing brand cleanly if same slug already exists
+  // Return existing brand cleanly if same slug already exists (reactivating if disabled)
   const { data: existing } = await supabase
     .from('brands')
-    .select('id, name, slug')
+    .select('id, name, slug, is_active')
     .eq('slug', slug)
     .maybeSingle()
 
-  let brand = existing
+  let brand: { id: number; name: string; slug: string } | null = existing
+    ? { id: existing.id, name: existing.name, slug: existing.slug }
+    : null
+
+  if (existing && !existing.is_active) {
+    await supabase.from('brands').update({ is_active: true }).eq('id', existing.id)
+  }
 
   if (!brand) {
     const { data: inserted, error } = await supabase
@@ -132,7 +138,18 @@ export async function createBrand(input: {
   }
 
   for (const rawText of rawAliases) {
-    await supabase.from('product_aliases').upsert(
+    const { data: conflicting } = await supabase
+      .from('product_aliases')
+      .select('brand_id')
+      .eq('entity_type', 'brand')
+      .eq('raw_text', rawText)
+      .maybeSingle()
+
+    if (conflicting && conflicting.brand_id && conflicting.brand_id !== brand.id) {
+      continue
+    }
+
+    const { error: aliasErr } = await supabase.from('product_aliases').upsert(
       {
         entity_type: 'brand',
         raw_text: rawText,
@@ -142,6 +159,9 @@ export async function createBrand(input: {
       },
       { onConflict: 'entity_type,raw_text' }
     )
+    if (aliasErr) {
+      console.error('createBrand alias upsert error:', aliasErr.message)
+    }
   }
 
   revalidateBrandPaths()
@@ -173,6 +193,17 @@ export async function addBrandAlias(brandId: number, rawText: string) {
   const { supabase, user } = await requireStaff()
   const cleaned = cleanSpaces(rawText).toLowerCase()
   if (!cleaned) throw new Error('Вкажіть синонім / аліас бренду')
+
+  const { data: existingAlias } = await supabase
+    .from('product_aliases')
+    .select('brand_id')
+    .eq('entity_type', 'brand')
+    .eq('raw_text', cleaned)
+    .maybeSingle()
+
+  if (existingAlias && existingAlias.brand_id && existingAlias.brand_id !== brandId) {
+    throw new Error(`Синонім «${cleaned}» вже прив’язаний до іншого бренду.`)
+  }
 
   const { error } = await supabase.from('product_aliases').upsert(
     {

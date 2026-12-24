@@ -101,6 +101,7 @@ export function PromotionsDashboard({
   const [pasteOpen, setPasteOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [renderedAtMs] = useState<number>(() => Date.now())
 
   const onSale = products.filter(
     (p) => p.compare_at_price != null && p.compare_at_price > p.price
@@ -122,10 +123,11 @@ export function PromotionsDashboard({
 
   async function handleExtend(id: number) {
     const input = window.prompt('Нова дата закінчення (РРРР-ММ-ДД):', '2027-03-31')
-    if (!input || !/^\d{4}-\d{2}-\d{2}$/.test(input.trim())) return
+    if (!input) return
     setBusyId(`promo-${id}`)
     try {
-      await extendPromotionDate(id, kyivEndOfDayFromInput(input.trim()))
+      const endIso = kyivEndOfDayFromInput(input.trim())
+      await extendPromotionDate(id, endIso)
       router.refresh()
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Помилка')
@@ -338,7 +340,12 @@ export function PromotionsDashboard({
                             >
                               <Pause size={12} />
                             </Button>
-                          ) : c.status !== 'archived' ? (
+                          ) : c.status !== 'archived' &&
+                            !(
+                              c.end_condition === 'date' &&
+                              c.ends_at &&
+                              new Date(c.ends_at).getTime() <= renderedAtMs
+                            ) ? (
                             <Button
                               variant="outline"
                               size="xs"

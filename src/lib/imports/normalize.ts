@@ -226,8 +226,8 @@ export function parsePriceCell(value: unknown): number | null {
       s = s.replace(/\./g, '').replace(',', '.')
     }
   } else if (hasComma) {
-    // "1,563" (thousands) vs "133,50" (decimal)
-    if (/,\d{3}$/.test(s) && s.split(',').length >= 2) {
+    // "1,563" / "1,234,567" (thousands) vs "133,50" / "0,500" (decimal)
+    if (/^[1-9]\d{0,2}(?:,\d{3})+$/.test(s)) {
       s = s.replace(/,/g, '')
     } else {
       s = s.replace(',', '.')
