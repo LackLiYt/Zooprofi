@@ -21,9 +21,23 @@ export interface TelegramMessage {
   contact?: TelegramContact
 }
 
+export interface TelegramCallbackQuery {
+  id: string
+  from: TelegramUser
+  message?: TelegramMessage
+  data?: string
+}
+
 export interface TelegramUpdate {
   update_id: number
   message?: TelegramMessage
+  callback_query?: TelegramCallbackQuery
+}
+
+export interface TelegramInlineButton {
+  text: string
+  url?: string
+  callback_data?: string
 }
 
 export interface TelegramReplyMarkup {
@@ -31,14 +45,31 @@ export interface TelegramReplyMarkup {
   resize_keyboard?: boolean
   one_time_keyboard?: boolean
   remove_keyboard?: boolean
-  inline_keyboard?: Array<Array<{ text: string; url?: string }>>
+  inline_keyboard?: Array<Array<TelegramInlineButton>>
+}
+
+export interface TelegramSendOptions {
+  replyMarkup?: TelegramReplyMarkup
+  parseMode?: 'HTML'
+  disableWebPagePreview?: boolean
 }
 
 export interface TelegramApiClient {
   sendMessage: (
     chatId: number,
     text: string,
-    replyMarkup?: TelegramReplyMarkup
+    replyMarkupOrOptions?: TelegramReplyMarkup | TelegramSendOptions
+  ) => Promise<void>
+  answerCallbackQuery?: (
+    callbackQueryId: string,
+    text?: string,
+    showAlert?: boolean
+  ) => Promise<void>
+  editMessageText?: (
+    chatId: number,
+    messageId: number,
+    text: string,
+    options?: TelegramSendOptions
   ) => Promise<void>
 }
 
@@ -50,8 +81,32 @@ export function requestContactKeyboard(): TelegramReplyMarkup {
   }
 }
 
+export function mainMenuKeyboard(): TelegramReplyMarkup {
+  return {
+    keyboard: [
+      [{ text: '📦 Мої замовлення' }, { text: '🔔 Сповіщення' }],
+      [{ text: 'ℹ️ Допомога' }],
+    ],
+    resize_keyboard: true,
+  }
+}
+
 export function removeKeyboard(): TelegramReplyMarkup {
   return { remove_keyboard: true }
+}
+
+function normalizeSendOptions(
+  replyMarkupOrOptions?: TelegramReplyMarkup | TelegramSendOptions
+): TelegramSendOptions {
+  if (!replyMarkupOrOptions) return {}
+  if (
+    'replyMarkup' in replyMarkupOrOptions ||
+    'parseMode' in replyMarkupOrOptions ||
+    'disableWebPagePreview' in replyMarkupOrOptions
+  ) {
+    return replyMarkupOrOptions as TelegramSendOptions
+  }
+  return { replyMarkup: replyMarkupOrOptions as TelegramReplyMarkup }
 }
 
 async function callTelegramApi<T = unknown>(
@@ -88,11 +143,35 @@ export function createTelegramApiClient(botToken?: string): TelegramApiClient {
   }
 
   return {
-    async sendMessage(chatId, text, replyMarkup) {
+    async sendMessage(chatId, text, replyMarkupOrOptions) {
+      const opts = normalizeSendOptions(replyMarkupOrOptions)
       await callTelegramApi(token, 'sendMessage', {
         chat_id: chatId,
         text,
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+        ...(opts.parseMode ? { parse_mode: opts.parseMode } : {}),
+        ...(opts.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
+        ...(opts.disableWebPagePreview
+          ? { link_preview_options: { is_disabled: true } }
+          : {}),
+      })
+    },
+    async answerCallbackQuery(callbackQueryId, text, showAlert) {
+      await callTelegramApi(token, 'answerCallbackQuery', {
+        callback_query_id: callbackQueryId,
+        ...(text ? { text } : {}),
+        ...(showAlert ? { show_alert: true } : {}),
+      })
+    },
+    async editMessageText(chatId, messageId, text, options) {
+      await callTelegramApi(token, 'editMessageText', {
+        chat_id: chatId,
+        message_id: messageId,
+        text,
+        ...(options?.parseMode ? { parse_mode: options.parseMode } : {}),
+        ...(options?.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+        ...(options?.disableWebPagePreview
+          ? { link_preview_options: { is_disabled: true } }
+          : {}),
       })
     },
   }
@@ -106,7 +185,19 @@ export async function telegramSetWebhook(params: {
   return callTelegramApi(params.botToken, 'setWebhook', {
     url: params.url,
     secret_token: params.secretToken,
-    allowed_updates: ['message'],
+    allowed_updates: ['message', 'callback_query'],
+  })
+}
+
+export async function telegramSetMyCommands(botToken: string) {
+  return callTelegramApi(botToken, 'setMyCommands', {
+    commands: [
+      { command: 'orders', description: 'Мої замовлення' },
+      { command: 'notifications', description: 'Налаштування сповіщень' },
+      { command: 'help', description: 'Контакти та допомога' },
+      { command: 'start', description: 'Почати / увійти' },
+      { command: 'cancel', description: 'Скасувати поточну дію' },
+    ],
   })
 }
 
@@ -122,7 +213,7 @@ export async function telegramGetUpdates(params: {
     {
       offset: params.offset,
       timeout: pollTimeout,
-      allowed_updates: ['message'],
+      allowed_updates: ['message', 'callback_query'],
     },
     pollTimeout * 1000 + 10_000
   )

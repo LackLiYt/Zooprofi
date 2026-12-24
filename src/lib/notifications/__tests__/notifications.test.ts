@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildAdminOrderKeyboard,
+  buildOrderCustomerKeyboard,
+  escapeHtml,
+  formatAdminNewOrderMessage,
+  formatLowStockMessage,
+  formatOrderCreatedCustomerMessage,
+  formatOrderStatusCustomerMessage,
+  parseAdminChatIds,
+} from '../templates'
+
+test('escapes HTML special characters in user-supplied text', () => {
+  assert.equal(escapeHtml('<script>alert("x")</script> & Co'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; Co')
+  assert.equal(escapeHtml(null), '')
+})
+
+test('parses single and comma-separated TELEGRAM_ADMIN_CHAT_ID values', () => {
+  assert.deepEqual(parseAdminChatIds('-1001234567890, 42, bad, 0, 42'), [-1001234567890, 42])
+  assert.deepEqual(parseAdminChatIds(''), [])
+  assert.deepEqual(parseAdminChatIds(undefined), [])
+})
+
+test('formats customer order created and status changed messages safely', () => {
+  const created = formatOrderCreatedCustomerMessage({
+    id: '12345678-aaaa-bbbb-cccc-1234567890ab',
+    status: 'pending',
+    total: 1250,
+    currency: 'UAH',
+    items: [{ product_name: 'Корм <Royal> & Co', qty: 2, unit_price: 625 }],
+    shipping_address: { delivery_method: 'nova_poshta', city: 'Львів', np_branch: '№12' },
+  })
+  assert.match(created, /#12345678/)
+  assert.match(created, /Корм &lt;Royal&gt; &amp; Co/)
+  assert.match(created, /Нова Пошта: Львів, №12/)
+
+  const statusMsg = formatOrderStatusCustomerMessage({
+    orderId: '12345678-aaaa-bbbb-cccc-1234567890ab',
+    oldStatus: 'pending',
+    newStatus: 'confirmed',
+    note: 'Готуємо до відправки',
+  })
+  assert.match(statusMsg, /Очікує підтвердження → <b>Підтверджено<\/b>/)
+  assert.match(statusMsg, /Готуємо до відправки/)
+})
+
+test('formats admin notifications and builds safe keyboards', () => {
+  const adminMsg = formatAdminNewOrderMessage({
+    id: 'abcdef12-0000-0000-0000-000000000000',
+    status: 'pending',
+    total: 500,
+    currency: 'UAH',
+    customer_name: 'Іван <Тест>',
+    customer_phone: '+380501234567',
+    payment_provider: 'cod',
+    payment_status: 'pending',
+    items: [{ product_name: 'Мʼячик', qty: 1, unit_price: 500 }],
+  })
+  assert.match(adminMsg, /Іван &lt;Тест&gt;/)
+  assert.match(adminMsg, /#abcdef12/)
+
+  const lowStock = formatLowStockMessage([
+    { id: 1, sku: 'SKU-1', name: 'Farmina <Mini>', stock_qty: 2 },
+  ])
+  assert.match(lowStock, /Farmina &lt;Mini&gt;/)
+  assert.match(lowStock, /<b>2<\/b>/)
+
+  const custKb = buildOrderCustomerKeyboard('ord-1', 'https://zooprofi.ua/', true)
+  assert.equal(custKb.inline_keyboard?.[0]?.[0]?.url, 'https://zooprofi.ua/orders/ord-1')
+  assert.equal(custKb.inline_keyboard?.[1]?.[0]?.callback_data, 'ord:cancel:ord-1')
+
+  const admKb = buildAdminOrderKeyboard('ord-1', 'https://zooprofi.ua/', 'pending')
+  assert.equal(admKb.inline_keyboard?.[0]?.[0]?.callback_data, 'adm:st:ord-1:confirmed')
+})

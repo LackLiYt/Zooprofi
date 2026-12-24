@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import {
+  dispatchPendingNotifications,
+  enqueueAdminNewOrderNotifications,
+} from '@/lib/notifications/dispatcher'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -82,12 +87,68 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: itemsError.message }, { status: 500 })
   }
 
+  const lowStockItems: Array<{ id: number; sku: string; name: string; stock_qty: number }> = []
   for (const item of items) {
     const product = products.find((p) => p.id === item.productId)!
+    const nextQty = product.stock_qty - item.qty
     await supabase
       .from('products')
-      .update({ stock_qty: product.stock_qty - item.qty })
+      .update({ stock_qty: nextQty })
       .eq('id', item.productId)
+    if (nextQty <= 5) {
+      lowStockItems.push({
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        stock_qty: nextQty,
+      })
+    }
+  }
+
+  // Best-effort Telegram notifications (never fail checkout if Telegram is unconfigured or down)
+  try {
+    const admin = createAdminClient()
+    const itemsSummary = orderItems.map((i: { product_name: string; qty: number; unit_price: number }) => ({
+      product_name: i.product_name,
+      qty: i.qty,
+      unit_price: i.unit_price,
+    }))
+
+    await admin
+      .from('notification_log')
+      .update({
+        payload: {
+          new_status: 'pending',
+          total,
+          currency: 'UAH',
+          items: itemsSummary,
+          shipping_address,
+        },
+      })
+      .eq('dedupe_key', `order_created:${order.id}`)
+      .eq('status', 'pending')
+
+    await enqueueAdminNewOrderNotifications(
+      admin,
+      {
+        id: order.id,
+        status: 'pending',
+        total,
+        currency: 'UAH',
+        payment_status: 'pending',
+        payment_provider,
+        customer_name: shipping_address.full_name ?? null,
+        customer_phone: shipping_address.phone ?? null,
+        customer_email: shipping_address.email ?? null,
+        shipping_address,
+        items: itemsSummary,
+      },
+      lowStockItems
+    )
+
+    await dispatchPendingNotifications(admin, { orderId: order.id })
+  } catch (err) {
+    console.error('order notification dispatch error:', err)
   }
 
   const res = NextResponse.json({ orderId: order.id })

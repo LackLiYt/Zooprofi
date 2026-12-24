@@ -185,13 +185,27 @@ export async function getAdminDashboard() {
 }
 
 export async function updateOrderStatus(orderId: string, status: string) {
-  const supabase = await createClient()
-  const { error } = await supabase.from('orders').update({ status }).eq('id', orderId)
+  const supabase = await requireStaff()
+  const { error } = await supabase.rpc('set_order_status_with_audit', {
+    p_order_id: orderId,
+    p_new_status: status,
+    p_source: 'admin',
+  })
   if (error) throw new Error(error.message)
 
-  await auditLog('update_status', 'orders', orderId, { status })
+  // Best-effort instant delivery to linked customer Telegram
+  try {
+    const { createAdminClient } = await import('@/lib/supabase/admin')
+    const { dispatchPendingNotifications } = await import('@/lib/notifications/dispatcher')
+    const admin = createAdminClient()
+    await dispatchPendingNotifications(admin, { orderId })
+  } catch (err) {
+    console.error('updateOrderStatus notification error:', err)
+  }
+
   revalidatePath('/admin/orders')
   revalidatePath(`/admin/orders/${orderId}`)
+  revalidatePath(`/orders/${orderId}`)
   refresh()
 }
 
