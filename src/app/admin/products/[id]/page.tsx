@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { DeleteProductButton } from '@/components/admin/delete-product-button'
+import { PetCategoryFields } from '@/components/admin/pet-category-fields'
+import { getPetByType, petFallbackSlug } from '@/lib/pet-categories'
 import Link from 'next/link'
 
 interface Props {
@@ -48,12 +50,25 @@ export default async function AdminProductEditPage({ params }: Props) {
     'use server'
 
     const raw = Object.fromEntries(formData)
+    const petType = typeof raw.pet_type === 'string' ? raw.pet_type : ''
+    const selectedCategoryId = Number(raw.category_id) || null
+    const availableCategories = await getCategories()
+    let selectedCategory = availableCategories.find(c => c.id === selectedCategoryId)
+    if (petType) {
+      if (!getPetByType(petType)) throw new Error('Невідомий тип тварини.')
+      if (!selectedCategory) selectedCategory = availableCategories.find(c => c.slug === petFallbackSlug(petType))
+      if (!selectedCategory || selectedCategory.pet_type !== petType) throw new Error('Оберіть категорію для відповідного типу тварини.')
+    } else if (raw.is_active === 'on') {
+      throw new Error('Для активного товару оберіть тип тварини.')
+    } else if (getPetByType(selectedCategory?.pet_type)) {
+      throw new Error('Категорія має відповідати типу тварини.')
+    }
     const data: Record<string, unknown> = {
       sku: raw.sku,
       name: raw.name,
       slug: raw.slug,
       description: raw.description,
-      category_id: Number(raw.category_id) || null,
+      category_id: selectedCategory?.id ?? null,
       brand_id: Number(raw.brand_id) || null,
       price: Number(raw.price),
       compare_at_price: raw.compare_at_price ? Number(raw.compare_at_price) : null,
@@ -104,16 +119,7 @@ export default async function AdminProductEditPage({ params }: Props) {
             <label htmlFor="stock_qty" className="text-sm font-medium">Кількість</label>
             <Input id="stock_qty" name="stock_qty" type="number" defaultValue={product?.stock_qty ?? ''} required />
           </div>
-          <div className="space-y-2">
-            <label htmlFor="category_id" className="text-sm font-medium">Категорія</label>
-            <select id="category_id" name="category_id" defaultValue={product?.category_id ?? ''}
-              className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
-              <option value="">—</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
+          <PetCategoryFields categories={categories} initialCategoryId={product?.category_id} />
           <div className="space-y-2">
             <label htmlFor="brand_id" className="text-sm font-medium">Бренд</label>
             <select id="brand_id" name="brand_id" defaultValue={product?.brand_id ?? ''}

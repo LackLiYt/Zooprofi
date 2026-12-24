@@ -13,14 +13,16 @@ export async function getActiveProducts(options?: {
   const limit = options?.limit ?? 20
   const page = options?.page ?? 1
 
+  const categoryJoin = (options?.categorySlug || options?.petType) ? 'categories!inner' : 'categories'
+  const brandJoin = options?.brandSlug ? 'brands!inner' : 'brands'
   let query = supabase
     .from('products')
     .select(`
       id, sku, name, slug, price, compare_at_price, currency,
       stock_qty, images, attributes, created_at,
-      category:categories!inner(id, name, slug, pet_type),
-      brand:brands!inner(id, name, slug)
-    `)
+      category:${categoryJoin}(id, name, slug, pet_type),
+      brand:${brandJoin}(id, name, slug)
+    `, { count: 'exact' })
     .eq('is_active', true)
     .order('created_at', { ascending: false })
 
@@ -53,7 +55,7 @@ export async function getActiveProducts(options?: {
     .range(from, to)
     .returns<ProductRow[]>()
 
-  const products = (data ?? []).filter(
+  const products = (data ?? []).map(p => ({ ...p, images: p.images ?? [] })).filter(
     (p) =>
       !options?.onSale ||
       (p.compare_at_price != null && p.compare_at_price > p.price)
@@ -185,8 +187,8 @@ interface ProductRow {
   images: string[]
   attributes: Record<string, string> | null
   created_at: string
-  category: { id: number; name: string; slug: string; pet_type: string | null }
-  brand: { id: number; name: string; slug: string }
+  category: { id: number; name: string; slug: string; pet_type: string | null } | null
+  brand: { id: number; name: string; slug: string } | null
   avg_rating: number | null
 }
 

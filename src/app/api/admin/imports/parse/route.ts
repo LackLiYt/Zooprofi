@@ -24,6 +24,8 @@ import {
   loadCatalogIndex,
 } from '@/lib/imports/catalog'
 
+import { inferPetType } from '@/lib/imports/pet-types'
+
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB
 
 function isZipXlsx(buf: Buffer): boolean {
@@ -94,10 +96,12 @@ export async function POST(request: Request) {
     let fileWarnings: ImportWarning[] = []
     let stagedRows: Array<Record<string, unknown>> = []
 
-    const [catalog, activePromos] = await Promise.all([
+    const [catalog, activePromos, categoryResponse] = await Promise.all([
       loadCatalogIndex(supabase),
       loadActivePromotionsMap(supabase),
+      supabase.from("categories").select("id, pet_type"),
     ])
+    const petByCategory = new Map((categoryResponse.data ?? []).map(c => [c.id, c.pet_type]))
     const productById = new Map(catalog.products.map((p) => [p.id, p]))
     const brandNameById = new Map(catalog.brands.map((b) => [b.id, b.name]))
     const brandAliasesById = new Map<number, Set<string>>()
@@ -201,18 +205,22 @@ export async function POST(request: Request) {
             }
           }
 
+          const categoryId = outcome.matchedProductId ? productById.get(outcome.matchedProductId)?.category_id : null
+          const catalogPet = categoryId ? petByCategory.get(categoryId) : null
+          const detectedPet = r.petInference ?? inferPetType(r.name, r.group)
+          const petInference = catalogPet ? inferPetType(r.name, r.group, catalogPet) : detectedPet
           return {
             row_index: r.rowIndex,
             row_kind: 'product_price',
             raw_data: { text: r.rawName, barcode: r.barcode, price: r.price, unit: r.unit },
-            parsed_data: r,
+            parsed_data: { ...r, petInference: detectedPet },
             match_status: outcome.status,
             match_confidence: outcome.confidence,
             matched_product_id: outcome.matchedProductId,
             matched_brand_id: outcome.matchedBrandId,
             matched_product_ids: outcome.matchedProductIds,
             warnings,
-            resolution: { candidates: outcome.candidates },
+            resolution: { candidates: outcome.candidates, pet_type: detectedPet.petType, catalog_pet_type: petInference.source === "catalog" ? petInference.petType : null },
             approved,
           }
         })

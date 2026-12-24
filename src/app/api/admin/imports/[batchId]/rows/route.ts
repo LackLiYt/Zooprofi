@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { AuthError, requireStaff } from '@/lib/auth/require-staff'
+import { isPetType } from '@/lib/imports/pet-types'
 import { normalizeText } from '@/lib/imports'
 import { computeBatchSummary } from '@/lib/imports/catalog'
 
@@ -127,6 +128,9 @@ export async function PATCH(
           updatePayload.matched_brand_id = patch.matched_brand_id
         }
         if (patch.resolution && typeof patch.resolution === 'object') {
+          if (Object.prototype.hasOwnProperty.call(patch.resolution, "pet_type") && patch.resolution.pet_type !== null && !isPetType(patch.resolution.pet_type)) {
+            return NextResponse.json({ error: "Некоректний вид тварини" }, { status: 400 })
+          }
           updatePayload.resolution = {
             ...(existing.resolution as Record<string, unknown>),
             ...patch.resolution,
@@ -134,11 +138,12 @@ export async function PATCH(
         }
 
         if (Object.keys(updatePayload).length > 0) {
-          await supabase
+          const { error: updateError } = await supabase
             .from('import_batch_rows')
             .update(updatePayload)
             .eq('id', patch.id)
             .eq('batch_id', batchId)
+          if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 })
         }
 
         // Persist manual mapping into product_aliases for future imports

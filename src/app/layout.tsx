@@ -7,6 +7,8 @@ import Image from "next/image";
 import UserNav from "@/components/user-nav";
 import { CartButton } from "@/components/cart-button";
 import { WishlistLink } from "@/components/wishlist-link";
+import { PET_CATEGORIES } from "@/lib/pet-categories";
+import { PetIcon } from "@/components/pet-icon";
 import "./globals.css";
 
 const inter = Inter({
@@ -38,14 +40,7 @@ export const metadata: Metadata = {
   },
 };
 
-const categories = [
-  { name: "Собакам", slug: "sobakam", icon: "🐶" },
-  { name: "Котам", slug: "kotam", icon: "🐱" },
-  { name: "Рибам", slug: "ribam", icon: "🐟" },
-  { name: "Птахам", slug: "ptakham", icon: "🐦" },
-  { name: "Гризунам", slug: "gryzunam", icon: "🐭" },
-  { name: "Рептиліям", slug: "reptiliyam", icon: "🦎" },
-];
+const categories = PET_CATEGORIES;
 
 export default function RootLayout({
   children,
@@ -67,7 +62,7 @@ export default function RootLayout({
                 </button>
 
                 <Link href="/">
-                  <Image src="/Logo.svg" alt="Zooprofi" width={320} height={100} className="h-16 w-auto max-sm:h-14" priority />
+                  <Image src="/zooprofi-blue.svg" alt="Zooprofi" width={1623} height={452} className="h-14 w-auto max-sm:h-10" priority />
                 </Link>
 
                 <div className="hidden md:flex flex-1 max-w-md mx-6 lg:mx-12">
@@ -118,16 +113,16 @@ export default function RootLayout({
               </div>
             </div>
 
-            <nav className="hidden md:flex border-b border-gray-200 bg-white">
-              <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-2.5">
+            <nav aria-label="Товари за типом тварини" className="flex border-b border-gray-200 bg-white">
+              <div className="mx-auto flex w-full max-w-7xl items-center gap-5 overflow-x-auto whitespace-nowrap px-4 py-2.5 md:justify-center md:gap-8 [scrollbar-width:none]">
                 {categories.map((cat) => (
                   <Link
                     key={cat.slug}
                     href={`/categories/${cat.slug}`}
-                    className="flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-brand transition-colors"
+                    className="flex shrink-0 items-center gap-2 text-sm font-medium text-gray-700 hover:text-brand transition-colors"
                   >
-                    <span className="text-lg">{cat.icon}</span>
-                    {cat.name}
+                    <PetIcon type={cat.petType} />
+                    {cat.label}
                   </Link>
                 ))}
               </div>
@@ -138,7 +133,7 @@ export default function RootLayout({
             <div className="mx-auto max-w-7xl px-4 py-12">
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <Image src="/Logo.svg" alt="Zooprofi" width={320} height={100} className="h-16 w-auto" />
+                  <Image src="/zooprofi-blue.svg" alt="Zooprofi" width={1623} height={452} className="h-14 w-auto" />
                   <p className="mt-2 text-base text-text-on-brand/70">
                     Товари для тварин з доставкою по Україні
                   </p>
@@ -162,9 +157,9 @@ export default function RootLayout({
                       <li key={cat.slug}>
                         <Link
                           href={`/categories/${cat.slug}`}
-                          className="text-text-on-brand/60 hover:text-text-on-brand transition-colors"
+                          className="inline-flex items-center gap-2 text-text-on-brand/60 hover:text-text-on-brand transition-colors"
                         >
-                          {cat.icon} {cat.name}
+                          <PetIcon type={cat.petType} className="size-4" /> {cat.label}
                         </Link>
                       </li>
                     ))}

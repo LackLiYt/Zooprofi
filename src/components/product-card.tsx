@@ -13,7 +13,7 @@ interface ProductCardProps {
     images: string[]
     stock_qty: number
     currency: string
-    brand: { name: string }
+    brand: { name: string } | null
     sku: string
     avg_rating: number | null
   }

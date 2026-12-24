@@ -30,6 +30,7 @@ import {
 import { formatPrice, kyivEndOfDayFromInput } from '@/lib/format'
 import { createBrand } from '@/lib/admin/brand-actions'
 import { buildImportHref, resolveImportReturnTarget } from '@/lib/imports/navigation'
+import { PET_TYPE_OPTIONS, isPetType, inferPetType, type PetInference } from '@/lib/imports/pet-types'
 import type { ConflictMode, ImportWarning, RoundingMode } from '@/lib/imports/types'
 
 interface BatchData {
@@ -64,6 +65,7 @@ interface BatchRow {
   raw_data: { text?: string; barcode?: string | null; price?: number | null; unit?: string | null }
   parsed_data: {
     name?: string
+    petInference?: PetInference
     barcode?: string | null
     barcodeSuffix?: string | null
     price?: number | null
@@ -98,6 +100,7 @@ interface SimpleProduct {
   base_price: number | null
   stock_qty: number
   brand_id: number | null
+  category?: { pet_type: string | null } | null
 }
 
 interface SimpleBrand {
@@ -324,11 +327,12 @@ export function ImportWorkbench() {
       const json = (await res.json()) as {
         error?: string
         result?: { updated?: number; created?: number; skipped?: number }
+        classificationWarning?: string
       }
       if (!res.ok) throw new Error(json.error ?? 'Помилка публікації')
       setConfirmOpen(false)
       setStatusMessage(
-        `Опубліковано! Оновлено товарів: ${json.result?.updated ?? 0}, створено: ${json.result?.created ?? 0}, пропущено: ${json.result?.skipped ?? 0}.`
+        `Опубліковано! Оновлено товарів: ${json.result?.updated ?? 0}, створено: ${json.result?.created ?? 0}, пропущено: ${json.result?.skipped ?? 0}.${json.classificationWarning ? " " + json.classificationWarning : ""}`
       )
       await loadBatch(batch.id)
     } catch (err) {
@@ -767,6 +771,12 @@ export function ImportWorkbench() {
                   filteredRows.map((row) => {
                     const matchedProd = row.matched_product_id ? productById.get(row.matched_product_id) : null
                     const matchedBrand = row.matched_brand_id ? brandById.get(row.matched_brand_id) : null
+                    const inferred = row.parsed_data.petInference ?? inferPetType(row.parsed_data.name, row.parsed_data.group)
+                    const storedPet = Object.prototype.hasOwnProperty.call(row.resolution ?? {}, 'pet_type')
+                      ? row.resolution?.pet_type : inferred.petType
+                    const selectedPet = matchedProd
+                      ? isPetType(matchedProd.category?.pet_type) ? matchedProd.category.pet_type : ''
+                      : isPetType(storedPet) ? storedPet : ''
                     const isDraft = batch.status === 'draft'
                     const hasMissingYear = row.warnings.some((w) => w.code === 'missing_year')
                     const currentEndsAt =
@@ -803,6 +813,28 @@ export function ImportWorkbench() {
                           </div>
                         </TableCell>
                         <TableCell className="min-w-60 space-y-1.5">
+                          {batch.kind === 'price_list' && (
+                            <div className="space-y-1 pb-1">
+                              <label className="block text-[11px] font-medium text-muted-foreground" htmlFor={`pet-${row.id}`}>Для кого</label>
+                              <select
+                                id={`pet-${row.id}`}
+                                value={selectedPet}
+                                disabled={!isDraft || busy || Boolean(matchedProd)}
+                                onChange={(e) => patchRows({ rows: [{ id: row.id, resolution: { pet_type: e.target.value || null } }] })}
+                                className="flex h-7 w-full rounded border border-input bg-background px-1.5 text-xs"
+                              >
+                                <option value="">— Не визначено —</option>
+                                {PET_TYPE_OPTIONS.map((pet) => <option key={pet.value} value={pet.value}>{pet.label}</option>)}
+                              </select>
+                              {matchedProd ? (
+                                <span className="block text-[11px] text-muted-foreground">Категорія наявного товару не змінюється.</span>
+                              ) : !selectedPet && inferred.candidates.length > 1 ? (
+                                <span className="block text-[11px] text-amber-700">Кілька видів: уточніть вручну.</span>
+                              ) : (
+                                <span className="block text-[11px] text-muted-foreground">{selectedPet ? 'Можна уточнити перед створенням товару.' : 'Виберіть, якщо відомо.'}</span>
+                              )}
+                            </div>
+                          )}
                           <div className="flex items-center gap-1.5">
                             <Badge variant={row.match_status === 'exact' || row.match_status === 'alias' ? 'default' : row.match_status === 'unmatched' ? 'outline' : 'secondary'}>
                               {row.match_status} {Math.round(Number(row.match_confidence) * 100)}%

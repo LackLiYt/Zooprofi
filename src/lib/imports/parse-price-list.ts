@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { inferPetType } from './pet-types'
 import type { ImportWarning, ParsedPriceListResult, ParsedPriceRow } from './types'
 import {
   cleanSpaces,
@@ -49,6 +50,7 @@ interface ColumnMap {
   barcodeCol: number | null
   priceCol: number | null
   unitCol: number | null
+  petCol: number | null
 }
 
 function detectColumns(sheet: ExcelJS.Worksheet): ColumnMap {
@@ -56,6 +58,7 @@ function detectColumns(sheet: ExcelJS.Worksheet): ColumnMap {
   let barcodeCol: number | null = 3
   let priceCol: number | null = 4
   let unitCol: number | null = 5
+  let petCol: number | null = null
   let headerEndRow = 0
   let foundHeader = false
 
@@ -67,7 +70,11 @@ function detectColumns(sheet: ExcelJS.Worksheet): ColumnMap {
       const txt = cleanSpaces(extractCellText(row.getCell(c).value)).toLowerCase()
       if (!txt) continue
 
-      if (txt.includes('номенклатура') || txt.includes('назва') || txt.includes('наименование') || txt.includes('товар')) {
+      if (/^(?:вид тварини|тип тварини|тварина|для кого|вид животного|животное|pet type|pet|animal|категорія|категория|category)$/.test(txt)) {
+        petCol = c
+        headerEndRow = Math.max(headerEndRow, r)
+        foundHeader = true
+      } else if (txt.includes('номенклатура') || txt.includes('назва') || txt.includes('наименование') || txt.includes('товар')) {
         nameCol = c
         headerEndRow = Math.max(headerEndRow, r)
         foundHeader = true
@@ -106,7 +113,7 @@ function detectColumns(sheet: ExcelJS.Worksheet): ColumnMap {
     if (isSubHeader) headerEndRow += 1
   }
 
-  return { headerEndRow: foundHeader ? headerEndRow : 1, nameCol, barcodeCol, priceCol, unitCol }
+  return { headerEndRow: foundHeader ? headerEndRow : 1, nameCol, barcodeCol, priceCol, unitCol, petCol }
 }
 
 export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceListResult {
@@ -198,6 +205,10 @@ export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceL
     const group = hierarchyStack.length >= 2 ? hierarchyStack[1].label : null
     const brandLabel = hierarchyStack.length >= 3 ? hierarchyStack[hierarchyStack.length - 1].label : hierarchyStack[hierarchyStack.length - 1]?.label ?? null
 
+    const petCell = cols.petCol ? extractCellText(row.getCell(cols.petCol).value) : null
+    const explicitPet = inferPetType(petCell)
+    const inferredPet = explicitPet.candidates.length ? explicitPet : inferPetType(name, hierarchyStack.map(h => h.label).join(" "))
+
     rows.push({
       rowIndex: r,
       rawName,
@@ -209,6 +220,7 @@ export function parsePriceListWorkbook(workbook: ExcelJS.Workbook): ParsedPriceL
       supplier,
       group,
       brandLabel,
+      petInference: inferredPet,
       warnings,
     })
   }

@@ -241,7 +241,7 @@ export async function getAdminProducts() {
     .from('products')
     .select(`
       id, sku, name, slug, price, compare_at_price, stock_qty, is_active, source, updated_at,
-      category:categories(name),
+      category:categories(name, pet_type),
       brand:brands(name)
     `)
     .order('updated_at', { ascending: false })
@@ -260,7 +260,7 @@ interface AdminProductRow {
   is_active: boolean
   source: string
   updated_at: string
-  category: { name: string } | null
+  category: { name: string; pet_type: string | null } | null
   brand: { name: string } | null
 }
 

@@ -33,7 +33,7 @@ export async function GET(
         .order('row_index', { ascending: true }),
       supabase
         .from('products')
-        .select('id, sku, barcode, name, price, base_price, compare_at_price, stock_qty, unit, brand_id, active_promotion_id, is_active')
+        .select('id, sku, barcode, name, price, base_price, compare_at_price, stock_qty, unit, brand_id, active_promotion_id, is_active, category:categories(pet_type)')
         .order('name', { ascending: true }),
       supabase.from('brands').select('id, name, slug').order('name', { ascending: true }),
     ])

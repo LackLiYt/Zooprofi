@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getAdminProducts } from '@/lib/admin/actions'
 import { formatPrice } from '@/lib/format'
+import { getPetByType } from '@/lib/pet-categories'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ProductActions, ProductToggle } from '@/components/admin/product-actions'
@@ -29,7 +30,7 @@ interface AdminProduct {
   stock_qty: number
   is_active: boolean
   source: string
-  category: { name: string } | null
+  category: { name: string; pet_type: string | null } | null
 }
 
 export default async function AdminProductsPage() {
@@ -90,7 +91,7 @@ export default async function AdminProductsPage() {
                     {p.name}
                   </span>
                 </TableCell>
-                <TableCell>{p.category?.name}</TableCell>
+                <TableCell><span className="block text-xs text-muted-foreground">{getPetByType(p.category?.pet_type)?.label ?? 'Не визначено'}</span>{p.category?.name ?? '—'}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
                   <div className="flex items-center justify-end gap-2">
                     {sale && (

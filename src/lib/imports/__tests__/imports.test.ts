@@ -392,3 +392,46 @@ test('rejects invalid calendar dates like 31.02 instead of silently rolling over
   assert.equal(invalid?.endsAt, null)
   assert.ok(invalid?.warnings.some((w) => w.severity === 'blocking'))
 })
+
+test('pet classification handles abbreviations, species synonyms, ambiguity and catalog fallback', async () => {
+  const { inferPetType, chooseImportCategory } = await import('../pet-types')
+  assert.equal(inferPetType('Фарміна кот. сух').petType, 'cat')
+  assert.equal(inferPetType('Кот корм').petType, 'cat')
+  assert.equal(inferPetType('Котчий корм').petType, 'cat')
+  assert.equal(inferPetType('Котячий корм').petType, 'cat')
+  assert.equal(inferPetType('Фарміна дог сух').petType, 'dog')
+  assert.equal(inferPetType('Собачий корм').petType, 'dog')
+  assert.equal(inferPetType('Пташиний корм').petType, 'bird')
+  assert.equal(inferPetType('Kitten Salmon').petType, 'cat')
+  assert.equal(inferPetType('Корм для папуг').petType, 'bird')
+  assert.equal(inferPetType('Для рибок').petType, 'aquatic')
+  assert.equal(inferPetType('Хом’як, клітка').petType, 'small_pet')
+  assert.equal(inferPetType('Тераріум').petType, 'reptile')
+  assert.equal(inferPetType('Котлети з рибою').petType, null)
+  assert.equal(inferPetType('category dogmatic catfish').petType, null)
+  assert.equal(inferPetType('Корм для собак і котів').petType, null)
+  assert.deepEqual(inferPetType('Корм для собак і котів').candidates, ['dog', 'cat'])
+  assert.equal(inferPetType('Фарміна 1,5кг', 'Корм для котів').petType, 'cat')
+  assert.equal(inferPetType('Собачий корм', 'Собакам', 'cat').petType, 'cat')
+  const categories = [
+    { id: 1, slug: 'dry-food', pet_type: 'dog' },
+    { id: 2, slug: 'cat-dry-food', pet_type: 'cat' },
+    { id: 3, slug: 'pet-cat-other', pet_type: 'cat' },
+    { id: 4, slug: 'pet-small-pet-other', pet_type: 'small_pet' },
+  ]
+  assert.equal(chooseImportCategory(categories, 'cat', 'Кот сух')?.id, 2)
+  assert.equal(chooseImportCategory(categories, 'cat', 'Кот інші товари')?.id, 3)
+  assert.equal(chooseImportCategory(categories, 'small_pet', 'Клітка')?.id, 4)
+  assert.equal(chooseImportCategory(categories, 'bird', 'Птах') ?? null, null)
+  assert.equal(parsePriceListWorkbook(buildSamplePriceListWorkbook()).rows[0].petInference?.petType, 'dog')
+})
+
+test('explicit animal Excel column wins, blanks and unknown values fall back to name', () => {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('Прайс')
+  sheet.addRow(['Назва', 'Штрихкод', 'Ціна', 'Од.', 'Вид тварини'])
+  sheet.addRow(['Корм без позначення виду', '12345678', 12, 'шт', 'Котам'])
+  sheet.addRow(['Котячий корм', '12345679', 12, 'шт', 'не визначено'])
+  sheet.addRow(['Корм для котів', '12345680', 12, 'шт', 'Собакам'])
+  assert.deepEqual(parsePriceListWorkbook(workbook).rows.map(r => r.petInference?.petType), ['cat', 'cat', 'dog'])
+})

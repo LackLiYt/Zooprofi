@@ -1,6 +1,7 @@
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
 import { getLocations } from '@/lib/queries/locations'
 import { ProductCard } from '@/components/product-card'
+import { ProductCarousel } from '@/components/product-carousel'
 import { MapSection } from '@/components/map-section'
 import { Button } from '@/components/ui/button'
 import Image from 'next/image'
@@ -51,74 +52,53 @@ const brands = [
 
 export default async function HomePage() {
   const [{ products }, locations] = await Promise.all([
-    getActiveProducts({ limit: 8 }),
+    getActiveProducts({ limit: 16 }),
     getLocations(),
   ])
 
   return (
     <div>
       <section className="relative overflow-hidden" style={{ backgroundColor: '#99f0ff' }}>
-        <div className="mx-auto max-w-7xl px-4 py-10 md:py-16">
-          <div className="grid items-center gap-8 md:grid-cols-2">
+        <div className="mx-auto max-w-7xl px-4 py-5 md:py-16">
+          <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-center gap-2 md:grid-cols-2 md:gap-8">
             <div className="relative z-10">
-              <span className="inline-block rounded-lg bg-discount-bg px-4 py-1 text-5xl font-extrabold text-white">
+              <span className="inline-block rounded-md bg-discount-bg px-2.5 py-1 text-2xl font-extrabold text-white md:rounded-lg md:px-4 md:text-5xl">
                 -15%
               </span>
-              <h1 className="mt-4 text-4xl font-bold leading-tight text-gray-900 md:text-5xl">
-                Ласощі — маленька радість для великого друга!
+              <h1 className="mt-2 text-[clamp(1.2rem,5.6vw,1.6rem)] font-bold leading-tight text-gray-900 md:mt-4 md:text-5xl">
+                <span className="md:hidden">Ласощі для улюбленців</span>
+                <span className="hidden md:inline">Ласощі — маленька радість для великого друга!</span>
               </h1>
-              <p className="mt-4 text-lg text-gray-600">
+              <p className="mt-4 hidden text-lg text-gray-600 md:block">
                 Смаколики для вашого улюбленця зі знижкою до 15%
               </p>
               <Link
                 href="/promotions"
-                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-base font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
+                className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-on-brand hover:bg-brand-dark transition-colors md:mt-6 md:gap-2 md:px-6 md:py-3 md:text-base"
               >
-                Переглянути акції
+                <span className="md:hidden">До акцій</span>
+                <span className="hidden md:inline">Переглянути акції</span>
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
               </Link>
             </div>
-            <div className="relative flex items-center justify-center">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="rounded-2xl bg-white/80 p-4 shadow-lg rotate-[-8deg]">
-                  <div className="aspect-[3/4] w-full rounded-xl bg-gradient-to-br from-brand-light to-brand/20" />
-                </div>
-                <div className="mt-8 rounded-2xl bg-white/80 p-4 shadow-lg rotate-[5deg]">
-                  <div className="aspect-square w-full rounded-xl bg-gradient-to-br from-blue-200 to-blue-100" />
-                </div>
-                <div className="rounded-2xl bg-white/80 p-4 shadow-lg">
-                  <div className="aspect-[4/5] w-full rounded-xl bg-gradient-to-br from-green-200 to-green-100" />
-                </div>
-              </div>
-              <Button variant="outline" size="icon" className="absolute left-0 top-1/2 -translate-y-1/2 bg-white shadow-md">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-              </Button>
-              <Button variant="outline" size="icon" className="absolute right-0 top-1/2 -translate-y-1/2 bg-white shadow-md">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-              </Button>
+            <div className="relative flex min-w-0 items-center justify-center md:self-stretch">
+              <Image
+                src="/zooprofi-treats-hero.webp"
+                alt="Золотистий ретривер і кіт поруч із ласощами"
+                width={1280}
+                height={853}
+                preload
+                sizes="(max-width: 767px) 42vw, (max-width: 1280px) 50vw, 600px"
+                className="h-auto w-full max-w-[600px] object-contain"
+              />
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12">
-        <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-3xl font-bold text-gray-900">Хіти продажів</h2>
-          <div className="flex gap-2">
-            <Button variant="outline" size="icon">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            </Button>
-            <Button variant="outline" size="icon">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </Button>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {products.slice(0, 4).map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
+      <ProductCarousel>
+        {products.map(product => <ProductCard key={product.id} product={product} />)}
+      </ProductCarousel>
 
       <section className="bg-brand-light/40 py-12">
         <div className="mx-auto max-w-7xl px-4">

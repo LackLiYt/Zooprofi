@@ -1,3 +1,5 @@
+import type { PetInference } from './pet-types'
+
 export type ImportKind = 'price_list' | 'promotions' | 'text_paste'
 
 export type EndCondition = 'date' | 'while_in_stock' | 'permanent'
@@ -39,6 +41,7 @@ export interface ParsedPriceRow {
   supplier: string | null
   group: string | null
   brandLabel: string | null
+  petInference?: PetInference
   warnings: ImportWarning[]
 }
 
