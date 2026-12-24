@@ -1,0 +1,18 @@
+.bestsellers-track{
+  --slide-count:2;
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:calc((100% - (var(--slide-count) - 1)*16px)/var(--slide-count));
+  gap:16px;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  scroll-snap-type:x mandatory;
+  scrollbar-width:none;
+}
+.bestsellers-track::-webkit-scrollbar{display:none}
+.bestsellers-track:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:8px}
+.bestsellers-slide{display:flex;min-width:0;scroll-snap-align:start}
+.bestsellers-slide>*{display:flex;flex-direction:column;width:100%;min-width:0}
+@media(min-width:640px){.bestsellers-track{--slide-count:3}}
+@media(min-width:1024px){.bestsellers-track{--slide-count:4}}
+@media(prefers-reduced-motion:reduce){.bestsellers-track{scroll-behavior:auto}}

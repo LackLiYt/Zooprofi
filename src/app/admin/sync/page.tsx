@@ -1,5 +1,7 @@
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Table,
   TableBody,
@@ -46,7 +48,16 @@ export default async function AdminSyncPage() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold">Синхронізація Excel</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Синхронізація Excel</h1>
+        <Button
+          size="sm"
+          nativeButton={false}
+          render={<Link href="/admin/promotions/import?from=/admin/sync" />}
+        >
+          Імпорт прайс-листа / акцій (.xlsx)
+        </Button>
+      </div>
 
       <div className="mb-8 rounded-lg border p-4">
         <h2 className="mb-4 font-semibold">Інструкція</h2>

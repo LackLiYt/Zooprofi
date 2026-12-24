@@ -1,26 +1,121 @@
-import type { PaymentProvider, CreatePaymentParams, CreatePaymentResult, VerifyPaymentParams, VerifyPaymentResult } from './provider'
+import crypto from 'node:crypto'
+import type {
+  PaymentProvider,
+  CreatePaymentParams,
+  CreatePaymentResult,
+  VerifyPaymentParams,
+  VerifyPaymentResult,
+} from './provider'
+
+export function isWayForPayConfigured(): boolean {
+  return Boolean(
+    process.env.WAYFORPAY_MERCHANT_ACCOUNT?.trim() &&
+      process.env.WAYFORPAY_SECRET_KEY?.trim()
+  )
+}
+
+function extractDomainName(siteUrl?: string): string {
+  if (!siteUrl) return 'zooprofi.ua'
+  try {
+    return new URL(siteUrl).hostname
+  } catch {
+    return siteUrl.replace(/^https?:\/\//, '').split('/')[0] || 'zooprofi.ua'
+  }
+}
+
+export function signWayForPayFields(fields: Array<string | number>, secret: string): string {
+  const payload = fields.map((v) => String(v)).join(';')
+  return crypto.createHmac('md5', secret).update(payload, 'utf8').digest('hex')
+}
+
+export function verifyWayForPayWebhookSignature(
+  data: {
+    merchantAccount?: string
+    orderReference?: string
+    amount?: string | number
+    currency?: string
+    authCode?: string
+    cardPan?: string
+    transactionStatus?: string
+    reasonCode?: string | number
+    merchantSignature?: string
+  },
+  secret: string
+): boolean {
+  if (!data.merchantSignature || !secret) return false
+  const expected = signWayForPayFields(
+    [
+      data.merchantAccount ?? '',
+      data.orderReference ?? '',
+      data.amount ?? '',
+      data.currency ?? '',
+      data.authCode ?? '',
+      data.cardPan ?? '',
+      data.transactionStatus ?? '',
+      data.reasonCode ?? '',
+    ],
+    secret
+  )
+  const a = Buffer.from(expected.toLowerCase(), 'utf8')
+  const b = Buffer.from(String(data.merchantSignature).toLowerCase(), 'utf8')
+  if (a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
+}
+
+export function buildWayForPayAck(orderReference: string, secret: string, time = Math.floor(Date.now() / 1000)) {
+  const status = 'accept'
+  const signature = signWayForPayFields([orderReference, status, time], secret)
+  return { orderReference, status, time, signature }
+}
 
 export class WayForPayProvider implements PaymentProvider {
   name = 'wayforpay'
 
   async createPayment(params: CreatePaymentParams): Promise<CreatePaymentResult> {
-    const merchantAccount = process.env.WAYFORPAY_MERCHANT_ACCOUNT
-    const secretKey = process.env.WAYFORPAY_SECRET_KEY
+    const merchantAccount = process.env.WAYFORPAY_MERCHANT_ACCOUNT?.trim()
+    const secretKey = process.env.WAYFORPAY_SECRET_KEY?.trim()
 
     if (!merchantAccount || !secretKey) {
       return { success: false, error: 'WayForPay not configured' }
     }
 
-    const orderData = {
+    const merchantDomainName = extractDomainName(process.env.NEXT_PUBLIC_SITE_URL)
+    const orderDate = Math.floor(Date.now() / 1000)
+    const amount = Number(params.amount.toFixed(2))
+    const productName = [params.description]
+    const productCount = [1]
+    const productPrice = [amount]
+
+    // WayForPay CREATE_INVOICE signature order:
+    // merchantAccount;merchantDomainName;orderReference;orderDate;amount;currency;productName...;productCount...;productPrice...
+    const merchantSignature = signWayForPayFields(
+      [
+        merchantAccount,
+        merchantDomainName,
+        params.orderId,
+        orderDate,
+        amount,
+        params.currency,
+        ...productName,
+        ...productCount,
+        ...productPrice,
+      ],
+      secretKey
+    )
+
+    const payload = {
+      transactionType: 'CREATE_INVOICE',
+      apiVersion: 1,
       merchantAccount,
-      merchantDomainName: process.env.NEXT_PUBLIC_SITE_URL,
+      merchantDomainName,
+      merchantSignature,
       orderReference: params.orderId,
-      orderDate: Math.floor(Date.now() / 1000),
-      amount: params.amount,
+      orderDate,
+      amount,
       currency: params.currency,
-      productName: [params.description],
-      productPrice: [params.amount],
-      productCount: [1],
+      productName,
+      productCount,
+      productPrice,
       clientEmail: params.customerEmail,
       clientPhone: params.customerPhone ?? '',
       returnUrl: params.redirectUrl,
@@ -28,18 +123,25 @@ export class WayForPayProvider implements PaymentProvider {
       language: 'UA',
     }
 
-    const merchantSignature = createSignature(orderData, secretKey)
-    const payload = { ...orderData, merchantSignature }
-
     const response = await fetch('https://api.wayforpay.com/api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
 
-    const result = await response.json()
+    if (!response.ok) {
+      return { success: false, error: `WayForPay HTTP ${response.status}` }
+    }
 
-    if (result.reasonCode === '1100' || result.reason === 'OK') {
+    const result = (await response.json()) as {
+      reasonCode?: number | string
+      reason?: string
+      invoiceUrl?: string
+      paymentUrl?: string
+      invoiceUid?: string
+    }
+
+    if (Number(result.reasonCode) === 1100 || result.reason === 'OK') {
       return {
         success: true,
         paymentUrl: result.invoiceUrl ?? result.paymentUrl,
@@ -51,39 +153,46 @@ export class WayForPayProvider implements PaymentProvider {
   }
 
   async verifyPayment(params: VerifyPaymentParams): Promise<VerifyPaymentResult> {
-    const secretKey = process.env.WAYFORPAY_SECRET_KEY
-    if (!secretKey) {
+    const secretKey = process.env.WAYFORPAY_SECRET_KEY?.trim()
+    const merchantAccount = process.env.WAYFORPAY_MERCHANT_ACCOUNT?.trim()
+    if (!secretKey || !merchantAccount) {
       return { success: false, paid: false, paymentId: params.paymentId }
     }
 
-    const merchantAccount = process.env.WAYFORPAY_MERCHANT_ACCOUNT
-    const orderData = {
-      merchantAccount,
-      orderReference: params.orderId,
-      apiVersion: 2,
-    }
-
-    const merchantSignature = createSignature(orderData, secretKey)
+    // WayForPay CHECK_STATUS signature order: merchantAccount;orderReference
+    const merchantSignature = signWayForPayFields(
+      [merchantAccount, params.orderId],
+      secretKey
+    )
 
     const response = await fetch('https://api.wayforpay.com/api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...orderData, merchantSignature, transactionType: 'CHECK_STATUS' }),
+      body: JSON.stringify({
+        transactionType: 'CHECK_STATUS',
+        apiVersion: 2,
+        merchantAccount,
+        orderReference: params.orderId,
+        merchantSignature,
+      }),
     })
 
-    const result = await response.json()
+    if (!response.ok) {
+      return { success: false, paid: false, paymentId: params.paymentId }
+    }
+
+    const result = (await response.json()) as {
+      reasonCode?: number | string
+      transactionStatus?: string
+      transactionId?: string
+    }
 
     return {
-      success: result.reasonCode === '1100',
-      paid: result.transactionStatus === 'Approved' || result.transactionStatus === 'Settled',
+      success: Number(result.reasonCode) === 1100,
+      paid:
+        result.transactionStatus === 'Approved' ||
+        result.transactionStatus === 'Settled',
       paymentId: result.transactionId ?? params.paymentId,
     }
   }
-}
-
-function createSignature(data: Record<string, unknown>, secret: string): string {
-  // WayForPay signature: hmac_md5(secret, merchantAccount;orderReference;amount;currency;...)
-  const fields = Object.values(data).flat().filter(Boolean).join(';')
-  const crypto = require('crypto')
-  return crypto.createHmac('md5', secret).update(fields).digest('hex')
 }

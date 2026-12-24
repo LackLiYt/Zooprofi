@@ -2,6 +2,14 @@ import { updateSession } from '@/lib/supabase/proxy'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
+function redirectWithCookies(url: URL, source: NextResponse): NextResponse {
+  const response = NextResponse.redirect(url)
+  for (const cookie of source.cookies.getAll()) {
+    response.cookies.set(cookie)
+  }
+  return response
+}
+
 export async function proxy(request: NextRequest) {
   const { supabaseResponse, claims, supabase } = await updateSession(request)
 
@@ -12,8 +20,9 @@ export async function proxy(request: NextRequest) {
   if (isAdminRoute) {
     if (!userId) {
       const loginUrl = new URL('/login', request.url)
-      loginUrl.searchParams.set('redirect', request.nextUrl.pathname)
-      return NextResponse.redirect(loginUrl)
+      const returnTarget = `${request.nextUrl.pathname}${request.nextUrl.search}`
+      loginUrl.searchParams.set('redirect', returnTarget)
+      return redirectWithCookies(loginUrl, supabaseResponse)
     }
 
     const { data: profile } = await supabase
@@ -23,7 +32,7 @@ export async function proxy(request: NextRequest) {
       .single()
 
     if (!profile || !['admin', 'manager'].includes(profile.role)) {
-      return NextResponse.redirect(new URL('/', request.url))
+      return redirectWithCookies(new URL('/', request.url), supabaseResponse)
     }
   }
 

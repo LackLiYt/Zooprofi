@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -26,7 +26,9 @@ export function Combobox({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState(value)
   const [prevValue, setPrevValue] = useState(value)
+  const [activeIndex, setActiveIndex] = useState(-1)
   const rootRef = useRef<HTMLDivElement>(null)
+  const listboxId = useId()
 
   if (value !== prevValue) {
     setPrevValue(value)
@@ -37,6 +39,7 @@ export function Combobox({
     function onDocClick(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setOpen(false)
+        setActiveIndex(-1)
       }
     }
     document.addEventListener('mousedown', onDocClick)
@@ -51,13 +54,57 @@ export function Combobox({
     onChange(opt)
     setQuery(opt)
     setOpen(false)
+    setActiveIndex(-1)
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Escape') {
+      setOpen(false)
+      setActiveIndex(-1)
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (!open) {
+        setOpen(true)
+        setActiveIndex(filtered.length > 0 ? 0 : -1)
+      } else if (filtered.length > 0) {
+        setActiveIndex((i) => (i + 1) % filtered.length)
+      }
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (open && filtered.length > 0) {
+        setActiveIndex((i) => (i <= 0 ? filtered.length - 1 : i - 1))
+      }
+      return
+    }
+    if (e.key === 'Enter' && open && activeIndex >= 0 && filtered[activeIndex]) {
+      e.preventDefault()
+      selectOption(filtered[activeIndex])
+    }
+  }
+
+  function handleBlur(e: React.FocusEvent<HTMLDivElement>) {
+    if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
+      setOpen(false)
+      setActiveIndex(-1)
+    }
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative" onBlur={handleBlur}>
       <input
         id={id}
         type="text"
+        role="combobox"
+        aria-expanded={open && filtered.length > 0}
+        aria-controls={listboxId}
+        aria-autocomplete="list"
+        aria-activedescendant={
+          open && activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined
+        }
         inputMode={inputMode}
         value={query}
         required
@@ -66,8 +113,10 @@ export function Combobox({
           setQuery(e.target.value)
           onChange(e.target.value)
           setOpen(true)
+          setActiveIndex(-1)
         }}
         onFocus={() => setOpen(true)}
+        onKeyDown={handleKeyDown}
         className="w-full rounded-lg border border-input bg-background px-3 py-2 pr-9 text-base outline-none focus:ring-2 focus:ring-brand/30"
       />
       <button
@@ -80,17 +129,28 @@ export function Combobox({
         <ChevronsUpDown className="size-4" />
       </button>
       {open && filtered.length > 0 && (
-        <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-card py-1 shadow-lg">
-          {filtered.map((opt) => (
-            <li key={opt}>
+        <ul
+          id={listboxId}
+          role="listbox"
+          className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-card py-1 shadow-lg"
+        >
+          {filtered.map((opt, idx) => (
+            <li
+              key={opt}
+              id={`${listboxId}-opt-${idx}`}
+              role="option"
+              aria-selected={opt === value}
+            >
               <button
                 type="button"
                 onMouseDown={(e) => {
                   e.preventDefault()
                   selectOption(opt)
                 }}
+                onClick={() => selectOption(opt)}
                 className={cn(
                   'block w-full px-3 py-1.5 text-left text-sm hover:bg-muted',
+                  idx === activeIndex && 'bg-muted',
                   opt === value && 'bg-brand/5 font-medium text-brand'
                 )}
               >

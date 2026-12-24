@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Pencil, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { normalizePhoneE164 } from '@/lib/telegram/phone'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -29,11 +30,16 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
   const [cancelOpen, setCancelOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const deliveryMethod = shippingAddress?.delivery_method ?? 'legacy'
+
   const [form, setForm] = useState({
     full_name: shippingAddress?.full_name ?? '',
     phone: shippingAddress?.phone ?? '',
     email: shippingAddress?.email ?? '',
     city: shippingAddress?.city ?? '',
+    np_branch: shippingAddress?.np_branch ?? '',
+    store: shippingAddress?.store ?? '',
     address: shippingAddress?.address ?? '',
     post_code: shippingAddress?.post_code ?? '',
     notes: notes ?? '',
@@ -66,23 +72,63 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
     }
     setBusy(false)
     setCancelOpen(false)
+    void fetch(`/api/orders/${orderId}/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'cancelled' }),
+    }).catch(() => {})
     router.refresh()
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
+    const cleanName = form.full_name.trim()
+    const rawPhone = form.phone.trim()
+    const normalizedPhone = normalizePhoneE164(rawPhone)
+
+    if (cleanName.length < 2) {
+      setError('Вкажіть ім’я та прізвище отримувача')
+      return
+    }
+    if (!normalizedPhone) {
+      setError('Вкажіть коректний номер телефону (наприклад, +380501234567)')
+      return
+    }
+    if (deliveryMethod === 'nova_poshta' && (!form.city.trim() || !form.np_branch.trim())) {
+      setError('Вкажіть місто та відділення Нової Пошти')
+      return
+    }
+    if (deliveryMethod === 'pickup' && !form.store.trim()) {
+      setError('Вкажіть магазин для самовивозу')
+      return
+    }
+
     setBusy(true)
     setError('')
+
+    const nextShipping: Record<string, string> = {
+      ...(shippingAddress ?? {}),
+      full_name: cleanName,
+      phone: normalizedPhone,
+      email: form.email.trim(),
+    }
+
+    if (deliveryMethod === 'nova_poshta') {
+      nextShipping.delivery_method = 'nova_poshta'
+      nextShipping.city = form.city.trim()
+      nextShipping.np_branch = form.np_branch.trim()
+    } else if (deliveryMethod === 'pickup') {
+      nextShipping.delivery_method = 'pickup'
+      nextShipping.store = form.store.trim()
+    } else {
+      nextShipping.city = form.city.trim()
+      nextShipping.address = form.address.trim()
+      nextShipping.post_code = form.post_code.trim()
+    }
+
     const { error } = await supabase.rpc('update_order_details', {
       p_order_id: orderId,
-      p_shipping_address: {
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        city: form.city.trim(),
-        address: form.address.trim(),
-        post_code: form.post_code.trim(),
-      },
+      p_shipping_address: nextShipping,
       p_notes: form.notes.trim(),
     })
     if (error) {
@@ -92,22 +138,42 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
     }
     setBusy(false)
     setEditOpen(false)
+    void fetch(`/api/orders/${orderId}/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'updated' }),
+    }).catch(() => {})
     router.refresh()
   }
 
   return (
     <div className="mb-6">
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => setEditOpen(true)}>
+        <Button
+          size="sm"
+          onClick={() => {
+            setError('')
+            setEditOpen(true)
+          }}
+        >
           <Pencil />
           Редагувати
         </Button>
-        <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)}>
+        <Button
+          size="sm"
+          variant="destructive"
+          onClick={() => {
+            setError('')
+            setCancelOpen(true)
+          }}
+        >
           <X />
           Скасувати замовлення
         </Button>
       </div>
-      {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
+      {error && !editOpen && !cancelOpen && (
+        <p className="mt-2 text-sm text-red-500">{error}</p>
+      )}
 
       {cancelOpen && (
         <div
@@ -122,6 +188,7 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
             <p className="mt-1 text-sm text-muted-foreground">
               Замовлення буде скасовано. Цю дію неможливо скасувати.
             </p>
+            {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setCancelOpen(false)}>
                 Лишити
@@ -161,6 +228,7 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
                     id="edit-full-name"
                     value={form.full_name}
                     onChange={(e) => setField('full_name', e.target.value)}
+                    required
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -170,6 +238,7 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
                     type="tel"
                     value={form.phone}
                     onChange={(e) => setField('phone', e.target.value)}
+                    required
                   />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
@@ -181,36 +250,74 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
                     onChange={(e) => setField('email', e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-city">Місто</Label>
-                  <Input
-                    id="edit-city"
-                    value={form.city}
-                    onChange={(e) => setField('city', e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-address">Адреса</Label>
-                  <Input
-                    id="edit-address"
-                    value={form.address}
-                    onChange={(e) => setField('address', e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-post-code">Поштовий індекс</Label>
-                  <Input
-                    id="edit-post-code"
-                    value={form.post_code}
-                    onChange={(e) => setField('post_code', e.target.value)}
-                  />
-                </div>
+
+                {deliveryMethod === 'nova_poshta' ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-city">Місто</Label>
+                      <Input
+                        id="edit-city"
+                        value={form.city}
+                        onChange={(e) => setField('city', e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-np-branch">Відділення Нової Пошти</Label>
+                      <Input
+                        id="edit-np-branch"
+                        value={form.np_branch}
+                        onChange={(e) => setField('np_branch', e.target.value)}
+                        required
+                      />
+                    </div>
+                  </>
+                ) : deliveryMethod === 'pickup' ? (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="edit-store">Магазин самовивозу</Label>
+                    <Input
+                      id="edit-store"
+                      value={form.store}
+                      onChange={(e) => setField('store', e.target.value)}
+                      required
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-city">Місто</Label>
+                      <Input
+                        id="edit-city"
+                        value={form.city}
+                        onChange={(e) => setField('city', e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-address">Адреса</Label>
+                      <Input
+                        id="edit-address"
+                        value={form.address}
+                        onChange={(e) => setField('address', e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-post-code">Поштовий індекс</Label>
+                      <Input
+                        id="edit-post-code"
+                        value={form.post_code}
+                        onChange={(e) => setField('post_code', e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="edit-notes">Примітки</Label>
                   <Textarea
                     id="edit-notes"
                     value={form.notes}
                     onChange={(e) => setField('notes', e.target.value)}
+                    maxLength={1000}
                     className="min-h-16"
                   />
                 </div>

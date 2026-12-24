@@ -1,15 +1,68 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { requireStaff } from '@/lib/auth/require-staff'
+import { isValidCoords } from '@/lib/maps'
 import { refresh, revalidatePath } from 'next/cache'
 
-async function auditLog(action: string, targetTable: string, targetId?: string, details?: Record<string, unknown>) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return
+const ALLOWED_PRODUCT_FIELDS = [
+  'sku',
+  'name',
+  'slug',
+  'description',
+  'category_id',
+  'brand_id',
+  'price',
+  'compare_at_price',
+  'base_price',
+  'active_promotion_id',
+  'stock_qty',
+  'is_active',
+  'source',
+  'attributes',
+] as const
 
+const ALLOWED_LOCATION_FIELDS = [
+  'name',
+  'city',
+  'address',
+  'address_short',
+  'phone',
+  'lat',
+  'lng',
+  'hours_open',
+  'hours_close',
+  'features',
+  'sort_order',
+  'is_active',
+] as const
+
+const ASSIGNABLE_ROLES = new Set(['customer', 'pet_owner', 'manager'])
+
+function pickAllowed<T extends readonly string[]>(
+  input: Record<string, unknown>,
+  allowed: T
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(input, key)) {
+      out[key] = input[key]
+    }
+  }
+  return out
+}
+
+async function auditLog(
+  actorId: string,
+  action: string,
+  targetTable: string,
+  targetId?: string,
+  details?: Record<string, unknown>
+) {
+  const supabase = await createClient()
   await supabase.from('admin_audit_log').insert({
-    actor_id: user.id,
+    actor_id: actorId,
     action,
     target_table: targetTable,
     target_id: targetId,
@@ -19,130 +72,171 @@ async function auditLog(action: string, targetTable: string, targetId?: string, 
 
 function revalidateCatalog() {
   revalidatePath('/')
+  revalidatePath('/promotions')
   revalidatePath('/products/[slug]', 'page')
   revalidatePath('/categories/[slug]', 'page')
   revalidatePath('/search')
 }
 
 export async function updateProduct(id: number, data: Record<string, unknown>) {
-  const supabase = await createClient()
-  const { error } = await supabase.from('products').update(data).eq('id', id)
-  if (error) throw new Error(error.message)
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Некоректний ID товару')
 
-  await auditLog('update', 'products', String(id), data)
+  const safeData = pickAllowed(data, ALLOWED_PRODUCT_FIELDS)
+  if (typeof safeData.price === 'number') {
+    if (!Number.isFinite(safeData.price) || safeData.price <= 0) {
+      throw new Error('Ціна має бути більшою за 0')
+    }
+    const compareAt =
+      typeof safeData.compare_at_price === 'number' &&
+      Number.isFinite(safeData.compare_at_price) &&
+      safeData.compare_at_price > safeData.price
+        ? safeData.compare_at_price
+        : null
+    safeData.compare_at_price = compareAt
+    // Keep base_price aligned with manual edits so promotions engine doesn't revert prices
+    safeData.base_price = compareAt ?? safeData.price
+    safeData.active_promotion_id = null
+  }
+  if (typeof safeData.stock_qty === 'number') {
+    if (!Number.isInteger(safeData.stock_qty) || safeData.stock_qty < 0) {
+      throw new Error('Залишок має бути цілим невід’ємним числом')
+    }
+  }
+
+  const { error } = await supabase.from('products').update(safeData).eq('id', id)
+  if (error) {
+    if (error.code === '23505') throw new Error('Товар із таким SKU або slug вже існує')
+    throw new Error(error.message)
+  }
+
+  await auditLog(user.id, 'update', 'products', String(id), safeData)
   revalidatePath('/admin/products')
   revalidatePath(`/admin/products/${id}`)
   revalidateCatalog()
 }
 
 export async function createProduct(data: Record<string, unknown>) {
-  const supabase = await createClient()
+  const { supabase, user } = await requireStaff()
+  const safeData = pickAllowed(data, ALLOWED_PRODUCT_FIELDS)
+
+  if (typeof safeData.price !== 'number' || !Number.isFinite(safeData.price) || safeData.price <= 0) {
+    throw new Error('Ціна має бути більшою за 0')
+  }
+  if (typeof safeData.stock_qty !== 'number' || !Number.isInteger(safeData.stock_qty) || safeData.stock_qty < 0) {
+    throw new Error('Залишок має бути цілим невід’ємним числом')
+  }
+
+  const compareAt =
+    typeof safeData.compare_at_price === 'number' &&
+    Number.isFinite(safeData.compare_at_price) &&
+    safeData.compare_at_price > safeData.price
+      ? safeData.compare_at_price
+      : null
+  safeData.compare_at_price = compareAt
+  safeData.base_price = compareAt ?? safeData.price
+
   const { data: product, error } = await supabase
     .from('products')
-    .insert(data)
+    .insert(safeData)
     .select('id')
     .single()
 
-  if (error) throw new Error(error.message)
+  if (error || !product) {
+    if (error?.code === '23505') throw new Error('Товар із таким SKU або slug вже існує')
+    throw new Error(error?.message ?? 'Не вдалося створити товар')
+  }
 
-  await auditLog('create', 'products', String(product.id), data)
+  await auditLog(user.id, 'create', 'products', String(product.id), safeData)
   revalidatePath('/admin/products')
   revalidateCatalog()
   return product.id
 }
 
-async function requireStaff() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-
-  if (!['admin', 'manager'].includes(profile?.role ?? '')) {
-    throw new Error('Forbidden')
-  }
-  return supabase
-}
-
 export async function adjustStock(id: number, delta: number) {
-  const supabase = await requireStaff()
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Некоректний ID товару')
+  if (!Number.isInteger(delta) || delta === 0) throw new Error('Некоректна зміна залишку')
 
-  const { data: product } = await supabase
-    .from('products')
-    .select('stock_qty')
-    .eq('id', id)
-    .single()
-
-  const newQty = Math.max(0, (product?.stock_qty ?? 0) + delta)
-
-  const { error } = await supabase
-    .from('products')
-    .update({ stock_qty: newQty })
-    .eq('id', id)
+  const { data: newQty, error } = await supabase.rpc('adjust_product_stock_atomic', {
+    p_product_id: id,
+    p_delta: delta,
+  })
   if (error) throw new Error(error.message)
 
-  await auditLog('adjust_stock', 'products', String(id), { delta, stock_qty: newQty })
+  await auditLog(user.id, 'adjust_stock', 'products', String(id), {
+    delta,
+    stock_qty: newQty,
+  })
   revalidatePath('/admin/products')
   revalidatePath(`/admin/products/${id}`)
   revalidateCatalog()
 }
 
 export async function toggleProductActive(id: number, isActive: boolean) {
-  const supabase = await requireStaff()
+  const { supabase, user } = await requireStaff()
 
   const { error } = await supabase
     .from('products')
-    .update({ is_active: isActive })
+    .update({ is_active: Boolean(isActive) })
     .eq('id', id)
   if (error) throw new Error(error.message)
 
-  await auditLog('toggle_active', 'products', String(id), { is_active: isActive })
+  await auditLog(user.id, 'toggle_active', 'products', String(id), { is_active: Boolean(isActive) })
   revalidatePath('/admin/products')
   revalidatePath(`/admin/products/${id}`)
   revalidateCatalog()
 }
 
 export async function deleteProduct(id: number) {
-  const supabase = await requireStaff()
+  const { supabase, user } = await requireStaff()
 
-  const { error } = await supabase
-    .from('products')
-    .delete()
-    .eq('id', id)
-  if (error) throw new Error(error.message)
+  const { error } = await supabase.from('products').delete().eq('id', id)
+  if (error) {
+    if (error.code === '23503') {
+      throw new Error(
+        'Неможливо видалити товар, оскільки він є в існуючих замовленнях. Деактивуйте його замість видалення.'
+      )
+    }
+    throw new Error(error.message)
+  }
 
-  await auditLog('delete', 'products', String(id))
+  await auditLog(user.id, 'delete', 'products', String(id))
   revalidatePath('/admin/products')
   revalidateCatalog()
 }
 
 export async function getAdminDashboard() {
-  const supabase = await createClient()
+  const { supabase } = await requireStaff()
 
   const [
     { count: productsCount },
     { count: activeCount },
+    { count: onSaleCount },
     { count: ordersCount },
     { count: usersCount },
   ] = await Promise.all([
     supabase.from('products').select('id', { count: 'exact', head: true }),
     supabase.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
+    supabase
+      .from('products')
+      .select('id', { count: 'exact', head: true })
+      .eq('is_active', true)
+      .eq('is_on_sale', true),
     supabase.from('orders').select('id', { count: 'exact', head: true }),
-    supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer'),
+    supabase
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .in('role', ['customer', 'pet_owner']),
   ])
 
   const { data: revenueRows } = await supabase
     .from('orders')
     .select('total, currency')
     .eq('payment_status', 'paid')
+    .limit(5000)
 
-  const revenue = revenueRows?.reduce((sum, o) => sum + (o.total ?? 0), 0) ?? 0
+  const revenue = revenueRows?.reduce((sum, o) => sum + Number(o.total ?? 0), 0) ?? 0
 
   const { data: lowStock } = await supabase
     .from('products')
@@ -151,23 +245,15 @@ export async function getAdminDashboard() {
     .order('stock_qty', { ascending: true })
     .limit(10)
 
-  const { data: onSale } = await supabase
-    .from('products')
-    .select('id, price, compare_at_price')
-    .eq('is_active', true)
+  const recentOrders = await getAdminOrders(5)
 
-  const onSaleCount =
-    onSale?.filter((p) => p.compare_at_price && p.compare_at_price > p.price).length ?? 0
-
-  const recentOrders = await getAdminOrders()
-
-  const ordersByStatus = await supabase
+  const { data: ordersByStatus } = await supabase
     .from('orders')
-    .select('status, total')
-    .limit(1000)
+    .select('status')
+    .limit(5000)
 
   const statusCounts: Record<string, number> = {}
-  for (const o of ordersByStatus.data ?? []) {
+  for (const o of ordersByStatus ?? []) {
     statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1
   }
 
@@ -178,36 +264,65 @@ export async function getAdminDashboard() {
     usersCount: usersCount ?? 0,
     revenue,
     lowStock: lowStock ?? [],
-    onSaleCount,
-    recentOrders: recentOrders.slice(0, 5),
+    onSaleCount: onSaleCount ?? 0,
+    recentOrders,
     statusCounts,
   }
 }
 
 export async function updateOrderStatus(orderId: string, status: string) {
-  const supabase = await createClient()
-  const { error } = await supabase.from('orders').update({ status }).eq('id', orderId)
-  if (error) throw new Error(error.message)
+  const { supabase } = await requireStaff()
+  const { error } = await supabase.rpc('set_order_status_with_audit', {
+    p_order_id: orderId,
+    p_new_status: status,
+    p_source: 'admin',
+  })
+  if (error) {
+    if (error.message.includes('invalid_status_transition')) {
+      throw new Error('Неможливо змінити статус скасованого або поверненого замовлення')
+    }
+    throw new Error(error.message)
+  }
 
-  await auditLog('update_status', 'orders', orderId, { status })
+  // Best-effort instant delivery to linked customer Telegram
+  try {
+    const { dispatchPendingNotifications } = await import('@/lib/notifications/dispatcher')
+    const admin = createAdminClient()
+    await dispatchPendingNotifications(admin, { orderId })
+  } catch (err) {
+    console.error('updateOrderStatus notification error:', err)
+  }
+
   revalidatePath('/admin/orders')
   revalidatePath(`/admin/orders/${orderId}`)
+  revalidatePath(`/orders/${orderId}`)
+  revalidatePath('/account/orders')
   refresh()
 }
 
 export async function updateUserRole(userId: string, role: string) {
-  const supabase = await createClient()
+  const { supabase, user, role: callerRole } = await requireStaff()
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
+  if (callerRole !== 'admin') {
+    throw new Error('Лише адміністратор може змінювати ролі')
+  }
+  if (userId === user.id) {
+    throw new Error('Не можна змінювати власну роль')
+  }
+  if (!ASSIGNABLE_ROLES.has(role)) {
+    throw new Error('Недопустима роль користувача')
+  }
 
-  const { data: profile } = await supabase
+  const { data: target } = await supabase
     .from('profiles')
     .select('role')
-    .eq('id', user.id)
-    .single()
+    .eq('id', userId)
+    .maybeSingle()
 
-  if (profile?.role !== 'admin') throw new Error('Only admins can change roles')
+  if (!target) throw new Error('Користувача не знайдено')
+  if (target.role === 'admin') {
+    throw new Error('Не можна змінювати роль іншого адміністратора')
+  }
 
   const { error } = await supabase
     .from('profiles')
@@ -216,22 +331,34 @@ export async function updateUserRole(userId: string, role: string) {
 
   if (error) throw new Error(error.message)
 
-  await auditLog('update_role', 'profiles', userId, { new_role: role })
+  await auditLog(user.id, 'update_role', 'profiles', userId, { new_role: role })
   revalidatePath('/admin/users')
 }
 
 export async function getAdminProducts() {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('products')
-    .select(`
-      id, sku, name, slug, price, compare_at_price, stock_qty, is_active, source, updated_at,
-      category:categories(name),
-      brand:brands(name)
-    `)
-    .order('updated_at', { ascending: false })
+  const { supabase } = await requireStaff()
+  const rows: AdminProductRow[] = []
+  let from = 0
+  const pageSize = 1000
 
-  return (data ?? []) as unknown as AdminProductRow[]
+  while (true) {
+    const { data } = await supabase
+      .from('products')
+      .select(`
+        id, sku, name, slug, price, compare_at_price, stock_qty, is_active, source, updated_at,
+        category:categories(name, pet_type),
+        brand:brands(name)
+      `)
+      .order('updated_at', { ascending: false })
+      .range(from, from + pageSize - 1)
+
+    if (!data || data.length === 0) break
+    rows.push(...(data as unknown as AdminProductRow[]))
+    if (data.length < pageSize) break
+    from += pageSize
+  }
+
+  return rows
 }
 
 interface AdminProductRow {
@@ -245,12 +372,12 @@ interface AdminProductRow {
   is_active: boolean
   source: string
   updated_at: string
-  category: { name: string } | null
+  category: { name: string; pet_type: string | null } | null
   brand: { name: string } | null
 }
 
-export async function getAdminOrders() {
-  const supabase = await createClient()
+export async function getAdminOrders(limit = 500) {
+  const { supabase } = await requireStaff()
   const { data } = await supabase
     .from('orders')
     .select(`
@@ -258,31 +385,207 @@ export async function getAdminOrders() {
       customer_name, customer_email, customer_phone
     `)
     .order('created_at', { ascending: false })
+    .limit(limit)
 
   if (!data) return []
 
-  const userIds = data.map((o) => o.user_id).filter(Boolean)
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, full_name, phone')
-    .in('id', userIds)
+  const userIds = Array.from(new Set(data.map((o) => o.user_id).filter(Boolean) as string[]))
+  const { data: profiles } =
+    userIds.length > 0
+      ? await supabase.from('profiles').select('id, full_name, phone').in('id', userIds)
+      : { data: [] }
 
   const profileMap = new Map(profiles?.map((p) => [p.id, p]) ?? [])
 
   return data.map((order) => ({
     ...order,
-    profiles: profileMap.get(order.user_id) ?? null,
+    profiles: order.user_id ? (profileMap.get(order.user_id) ?? null) : null,
   }))
 }
 
 export async function getAdminUsers() {
-  const supabase = await createClient()
+  const { supabase } = await requireStaff()
   const { data } = await supabase
     .from('profiles')
-    .select('id, full_name, phone, first_name, last_name, role, created_at')
+    .select(
+      'id, full_name, phone, first_name, last_name, role, personal_promo_enabled, promo_tags, created_at'
+    )
     .order('created_at', { ascending: false })
+    .limit(1000)
 
   return data ?? []
+}
+
+export async function updateUserPromoTags(userId: string, tags: string[]) {
+  const { user } = await requireStaff()
+  const admin = createAdminClient()
+
+  const cleanTags = Array.from(
+    new Set(
+      tags
+        .map((t) => t.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''))
+        .filter(Boolean)
+    )
+  ).slice(0, 12)
+
+  const { data: before } = await admin
+    .from('profiles')
+    .select('id, promo_tags')
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (!before) throw new Error('Користувача не знайдено')
+
+  const prevSet = new Set((before.promo_tags as string[] | null) ?? [])
+  const addedTags = cleanTags.filter((t) => !prevSet.has(t))
+
+  // Use service_role after requireStaff() so both admin AND manager can update promo_tags reliably
+  const { data: updatedRow, error } = await admin
+    .from('profiles')
+    .update({ promo_tags: cleanTags })
+    .eq('id', userId)
+    .select('id')
+    .maybeSingle()
+
+  if (error || !updatedRow) {
+    throw new Error(error?.message ?? 'Не вдалося оновити теги користувача')
+  }
+
+  await auditLog(user.id, 'update_promo_tags', 'profiles', userId, { promo_tags: cleanTags })
+
+  // Best-effort Telegram notifications for any newly unlocked tag-based promo codes
+  if (addedTags.length > 0) {
+    try {
+      const {
+        dispatchPendingNotifications,
+        enqueuePersonalPromoNotification,
+      } = await import('@/lib/notifications/dispatcher')
+
+      const [{ data: tagPromos }, { data: usages }] = await Promise.all([
+        admin
+          .from('promo_codes')
+          .select(
+            'id, code, discount_type, discount_value, min_order_total, expires_at, description, max_uses, used_count'
+          )
+          .eq('is_active', true)
+          .eq('is_personalized', true)
+          .in('target_tag', addedTags),
+        admin.from('promo_code_usages').select('promo_code_id').eq('user_id', userId),
+      ])
+
+      const usedIds = new Set((usages ?? []).map((u) => u.promo_code_id))
+      const now = Date.now()
+      let queued = 0
+
+      for (const p of tagPromos ?? []) {
+        if (usedIds.has(p.id)) continue
+        if (p.max_uses != null && p.used_count >= p.max_uses) continue
+        if (p.expires_at && new Date(p.expires_at).getTime() <= now) continue
+
+        const ok = await enqueuePersonalPromoNotification(admin, {
+          userId,
+          promoId: p.id,
+          code: p.code,
+          discountType: p.discount_type,
+          discountValue: Number(p.discount_value),
+          minOrderTotal: p.min_order_total != null ? Number(p.min_order_total) : null,
+          expiresAt: p.expires_at,
+          description: p.description,
+        })
+        if (ok) queued += 1
+      }
+
+      if (queued > 0) {
+        await dispatchPendingNotifications(admin, { recipientUserId: userId })
+      }
+    } catch (err) {
+      console.error('updateUserPromoTags notification error:', err)
+    }
+  }
+
+  revalidatePath('/admin/users')
+  revalidatePath('/account/promotions')
+}
+
+export async function issuePersonalPromoCode(input: {
+  userId: string
+  code: string
+  discountType: 'percent' | 'fixed'
+  discountValue: number
+  minOrderTotal?: number | null
+  expiresAt?: string | null
+  description?: string | null
+}) {
+  const { supabase, user } = await requireStaff()
+  const code = input.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+  if (code.length < 3 || code.length > 32) {
+    throw new Error('Код має містити від 3 до 32 латинських символів/цифр')
+  }
+  if (!Number.isFinite(input.discountValue) || input.discountValue <= 0) {
+    throw new Error('Знижка має бути більшою за 0')
+  }
+  if (input.discountType === 'percent' && input.discountValue > 90) {
+    throw new Error('Відсоткова знижка не може перевищувати 90%')
+  }
+
+  const { data, error } = await supabase
+    .from('promo_codes')
+    .insert({
+      code,
+      discount_type: input.discountType,
+      discount_value: input.discountValue,
+      min_order_total: input.minOrderTotal ?? null,
+      max_uses: 1,
+      used_count: 0,
+      expires_at: input.expiresAt || null,
+      is_active: true,
+      is_personalized: true,
+      target_user_id: input.userId,
+      description: input.description?.trim() || null,
+    })
+    .select('id, code')
+    .single()
+
+  if (error) {
+    if (error.code === '23505') throw new Error(`Промокод ${code} уже існує`)
+    throw new Error(error.message)
+  }
+
+  await auditLog(user.id, 'issue_personal_promo', 'promo_codes', String(data.id), {
+    target_user_id: input.userId,
+    code: data.code,
+    discount_type: input.discountType,
+    discount_value: input.discountValue,
+  })
+
+  // Best-effort instant Telegram notification to the customer
+  try {
+    const {
+      dispatchPendingNotifications,
+      enqueuePersonalPromoNotification,
+    } = await import('@/lib/notifications/dispatcher')
+    const admin = createAdminClient()
+
+    const queued = await enqueuePersonalPromoNotification(admin, {
+      userId: input.userId,
+      promoId: data.id,
+      code: data.code,
+      discountType: input.discountType,
+      discountValue: input.discountValue,
+      minOrderTotal: input.minOrderTotal ?? null,
+      expiresAt: input.expiresAt || null,
+      description: input.description?.trim() || null,
+    })
+    if (queued) {
+      await dispatchPendingNotifications(admin, { recipientUserId: input.userId })
+    }
+  } catch (err) {
+    console.error('issuePersonalPromoCode notification error:', err)
+  }
+
+  revalidatePath('/admin/users')
+  revalidatePath('/account/promotions')
+  return data
 }
 
 export interface AdminLocationRow {
@@ -305,7 +608,7 @@ export interface AdminLocationRow {
 }
 
 export async function getAdminLocations(): Promise<AdminLocationRow[]> {
-  const supabase = await createClient()
+  const { supabase } = await requireStaff()
   const { data } = await supabase
     .from('locations')
     .select(
@@ -318,27 +621,322 @@ export async function getAdminLocations(): Promise<AdminLocationRow[]> {
 }
 
 export async function createLocation(input: Record<string, unknown>) {
-  const supabase = await createClient()
+  const { supabase, user } = await requireStaff()
+  const safeData = pickAllowed(input, ALLOWED_LOCATION_FIELDS)
+
+  const name = typeof safeData.name === 'string' ? safeData.name.trim() : ''
+  const city = typeof safeData.city === 'string' ? safeData.city.trim() : ''
+  const address = typeof safeData.address === 'string' ? safeData.address.trim() : ''
+  const addressShort =
+    typeof safeData.address_short === 'string' ? safeData.address_short.trim() : ''
+  const lat = Number(safeData.lat)
+  const lng = Number(safeData.lng)
+
+  if (!name || !city || !address || !addressShort) {
+    throw new Error('Заповніть назву, місто та адресу магазину')
+  }
+  if (!isValidCoords(lat, lng)) {
+    throw new Error('Невірні координати магазину')
+  }
+
+  const payload = {
+    ...safeData,
+    name,
+    city,
+    address,
+    address_short: addressShort,
+    lat,
+    lng,
+  }
+
   const { data, error } = await supabase
     .from('locations')
-    .insert(input)
+    .insert(payload)
     .select('id')
     .single()
 
-  if (error) throw new Error(error.message)
+  if (error || !data) throw new Error(error?.message ?? 'Не вдалося додати магазин')
 
-  await auditLog('create', 'locations', String(data.id), input)
+  await auditLog(user.id, 'create', 'locations', String(data.id), payload)
   revalidatePath('/')
+  revalidatePath('/checkout')
   revalidatePath('/admin/locations')
   return data.id
 }
 
+export interface PriceHistoryRow {
+  id: number
+  old_price: number | null
+  new_price: number
+  old_base_price: number | null
+  new_base_price: number | null
+  old_compare_at_price: number | null
+  new_compare_at_price: number | null
+  reason: string
+  created_at: string
+}
+
+export async function getProductPriceHistory(
+  productId: number,
+  limit = 20
+): Promise<PriceHistoryRow[]> {
+  const { supabase } = await requireStaff()
+  if (!Number.isInteger(productId) || productId <= 0) return []
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)))
+  const { data } = await supabase
+    .from('price_history')
+    .select(
+      'id, old_price, new_price, old_base_price, new_base_price, old_compare_at_price, new_compare_at_price, reason, created_at'
+    )
+    .eq('product_id', productId)
+    .order('created_at', { ascending: false })
+    .limit(safeLimit)
+    .returns<PriceHistoryRow[]>()
+
+  return data ?? []
+}
+
+export interface OrderShipmentRow {
+  id: number
+  order_id: string
+  carrier: 'nova_poshta' | 'pickup' | 'courier' | 'ukrposhta'
+  tracking_number: string | null
+  delivery_fee: number
+  status: 'preparing' | 'ready_for_pickup' | 'in_transit' | 'delivered' | 'returned' | 'cancelled'
+  shipped_at: string | null
+  delivered_at: string | null
+  notes: string | null
+  updated_at: string
+}
+
+const ALLOWED_CARRIERS = new Set(['nova_poshta', 'pickup', 'courier', 'ukrposhta'])
+const ALLOWED_SHIPMENT_STATUSES = new Set([
+  'preparing',
+  'ready_for_pickup',
+  'in_transit',
+  'delivered',
+  'returned',
+  'cancelled',
+])
+
+export async function upsertOrderShipment(
+  orderId: string,
+  input: {
+    carrier: string
+    status: string
+    trackingNumber?: string | null
+    deliveryFee?: number
+    notes?: string | null
+  }
+) {
+  const { supabase, user } = await requireStaff()
+  const carrier = input.carrier.trim()
+  const status = input.status.trim()
+  if (!ALLOWED_CARRIERS.has(carrier)) {
+    throw new Error('Некоректний перевізник')
+  }
+  if (!ALLOWED_SHIPMENT_STATUSES.has(status)) {
+    throw new Error('Некоректний статус відправлення')
+  }
+
+  const trackingNumber = input.trackingNumber?.trim() || null
+  if (trackingNumber && trackingNumber.length > 64) {
+    throw new Error('Номер ТТН занадто довгий')
+  }
+
+  const deliveryFee =
+    input.deliveryFee != null && Number.isFinite(Number(input.deliveryFee))
+      ? Math.max(0, Number(input.deliveryFee))
+      : 0
+  const notes = input.notes?.trim().slice(0, 500) || null
+
+  const { data: existing } = await supabase
+    .from('order_shipments')
+    .select('id, shipped_at, delivered_at')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  const nowIso = new Date().toISOString()
+  const shippedAt =
+    existing?.shipped_at ?? (status === 'in_transit' || status === 'delivered' ? nowIso : null)
+  const deliveredAt = existing?.delivered_at ?? (status === 'delivered' ? nowIso : null)
+
+  if (existing) {
+    const { error } = await supabase
+      .from('order_shipments')
+      .update({
+        carrier,
+        status,
+        tracking_number: trackingNumber,
+        delivery_fee: deliveryFee,
+        notes,
+        shipped_at: shippedAt,
+        delivered_at: deliveredAt,
+      })
+      .eq('id', existing.id)
+    if (error) throw new Error(error.message)
+  } else {
+    const { error } = await supabase.from('order_shipments').insert({
+      order_id: orderId,
+      carrier,
+      status,
+      tracking_number: trackingNumber,
+      delivery_fee: deliveryFee,
+      notes,
+      shipped_at: shippedAt,
+      delivered_at: deliveredAt,
+    })
+    if (error) throw new Error(error.message)
+  }
+
+  // Keep summary fields on orders synchronized for fast list & customer views
+  await supabase
+    .from('orders')
+    .update({
+      tracking_number: trackingNumber,
+      delivery_fee: deliveryFee,
+    })
+    .eq('id', orderId)
+
+  await auditLog(user.id, 'upsert_shipment', 'order_shipments', orderId, {
+    carrier,
+    status,
+    tracking_number: trackingNumber,
+    delivery_fee: deliveryFee,
+  })
+
+  revalidatePath(`/admin/orders/${orderId}`)
+  revalidatePath(`/orders/${orderId}`)
+}
+
+export async function adjustUserBonus(
+  userId: string,
+  amount: number,
+  description: string,
+  orderId?: string | null
+) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) {
+    throw new Error('Некоректна сума бонусів')
+  }
+  const cleanDesc = description.trim().slice(0, 300)
+  if (!cleanDesc) {
+    throw new Error('Вкажіть причину нарахування або списання')
+  }
+
+  const txType = amount > 0 ? 'earn' : 'spend'
+  const { error } = await supabase.from('bonus_transactions').insert({
+    user_id: userId,
+    order_id: orderId ?? null,
+    tx_type: txType,
+    amount: Math.round(amount * 100) / 100,
+    description: cleanDesc,
+    created_by: user.id,
+  })
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, 'adjust_bonus', 'bonus_transactions', userId, {
+    amount,
+    tx_type: txType,
+    description: cleanDesc,
+    order_id: orderId ?? null,
+  })
+  revalidatePath('/account/promotions')
+  revalidatePath('/admin/users')
+}
+
+export interface AdminReviewRow {
+  id: number
+  product_id: number
+  rating: number
+  comment: string | null
+  pros: string | null
+  cons: string | null
+  author_name: string | null
+  is_approved: boolean
+  is_verified_purchase: boolean
+  is_edited: boolean
+  admin_reply: string | null
+  admin_reply_at: string | null
+  created_at: string
+  product: { name: string; slug: string } | null
+}
+
+export async function getAdminReviews(): Promise<AdminReviewRow[]> {
+  const { supabase } = await requireStaff()
+  const { data } = await supabase
+    .from('reviews')
+    .select(
+      'id, product_id, rating, comment, pros, cons, author_name, is_approved, is_verified_purchase, is_edited, admin_reply, admin_reply_at, created_at, product:products(name, slug)'
+    )
+    .order('created_at', { ascending: false })
+    .limit(500)
+
+  return (data ?? []).map((row) => ({
+    ...row,
+    product: Array.isArray(row.product)
+      ? ((row.product[0] as { name: string; slug: string } | undefined) ?? null)
+      : ((row.product as { name: string; slug: string } | null) ?? null),
+  })) as AdminReviewRow[]
+}
+
+export async function moderateReview(reviewId: number, isApproved: boolean) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const { error } = await supabase
+    .from('reviews')
+    .update({ is_approved: Boolean(isApproved) })
+    .eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, isApproved ? 'approve_review' : 'hide_review', 'reviews', String(reviewId), {
+    is_approved: Boolean(isApproved),
+  })
+  revalidatePath('/admin/reviews')
+  revalidatePath('/products/[slug]', 'page')
+}
+
+export async function replyToReview(reviewId: number, reply: string) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const cleanReply = reply.trim().slice(0, 1500)
+  const { error } = await supabase
+    .from('reviews')
+    .update({
+      admin_reply: cleanReply || null,
+      admin_reply_at: cleanReply ? new Date().toISOString() : null,
+      admin_replied_by: cleanReply ? user.id : null,
+    })
+    .eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, 'reply_review', 'reviews', String(reviewId), {
+    has_reply: Boolean(cleanReply),
+  })
+  revalidatePath('/admin/reviews')
+  revalidatePath('/products/[slug]', 'page')
+}
+
+export async function deleteReviewAdmin(reviewId: number) {
+  const { supabase, user } = await requireStaff()
+  if (!Number.isInteger(reviewId) || reviewId <= 0) throw new Error('Некоректний ID відгуку')
+  const { error } = await supabase.from('reviews').delete().eq('id', reviewId)
+  if (error) throw new Error(error.message)
+
+  await auditLog(user.id, 'delete_review', 'reviews', String(reviewId))
+  revalidatePath('/admin/reviews')
+  revalidatePath('/products/[slug]', 'page')
+}
+
 export async function deleteLocation(id: string) {
-  const supabase = await createClient()
+  const { supabase, user } = await requireStaff()
   const { error } = await supabase.from('locations').delete().eq('id', id)
   if (error) throw new Error(error.message)
 
-  await auditLog('delete', 'locations', id)
+  await auditLog(user.id, 'delete', 'locations', id)
   revalidatePath('/')
+  revalidatePath('/checkout')
   revalidatePath('/admin/locations')
 }

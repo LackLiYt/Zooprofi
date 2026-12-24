@@ -1,129 +1,72 @@
 import { getActiveProducts, getBrands } from '@/lib/queries/products'
 import { getLocations } from '@/lib/queries/locations'
+import { FREE_SHIPPING_THRESHOLD } from '@/lib/cart/utils'
+import { formatPrice } from '@/lib/format'
 import { ProductCard } from '@/components/product-card'
+import { ProductCarousel } from '@/components/product-carousel'
 import { MapSection } from '@/components/map-section'
-import { IconStar, IconStarOutline } from '@/components/icons'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight } from 'lucide-react'
 
 export const revalidate = 300
 
-const reviews = [
-  {
-    name: 'Гарасимчук Андріана',
-    time: '18 год тому',
-    text: 'Дякую за якість корму, гарне обслуговування і швидку доставку. Дуже подобається. Удачі Вам, успіхів, натхнення і процвітання.',
-    rating: 5,
-  },
-  {
-    name: 'Оксана Мельник',
-    time: 'День тому',
-    text: 'Хочу висловити щиру подяку зоомагазину ЗооПрофі за професіоналізм і турботу! Персонал тут неймовірно ввічливий, уважний і дійсно любить тварин.',
-    rating: 5,
-  },
-  {
-    name: 'Ігор Ковальчук',
-    time: 'Місяць тому',
-    text: 'Дуже подобається магазин!!! Великій вибір !!! Колектив дуже хороший! Продавці профі в своїй справі як продавці, так і у ветпитаннях!!!',
-    rating: 5,
-  },
-]
-
-const heroTilts = ['-rotate-6', 'mt-8 rotate-3', 'rotate-0']
-
-type HeroProduct = {
-  id: number
-  slug: string
-  name: string
-  images: string[]
-}
-
-function HeroCollage({ products }: { products: HeroProduct[] }) {
-  const shots = products.filter((p) => p.images[0]).slice(0, 3)
-  if (shots.length === 0) return null
-
-  return (
-    <div className="grid grid-cols-3 gap-3 sm:gap-4">
-      {shots.map((product, i) => (
-        <Link
-          key={product.id}
-          href={`/products/${product.slug}`}
-          className={`block rounded-2xl bg-card p-2.5 shadow-lg transition-transform hover:scale-[1.03] sm:p-4 ${heroTilts[i]}`}
-        >
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-muted">
-            <Image
-              src={product.images[0]}
-              alt={product.name}
-              fill
-              sizes="(min-width: 768px) 220px, 30vw"
-              className="object-cover"
-            />
-          </div>
-        </Link>
-      ))}
-    </div>
-  )
-}
-
 export default async function HomePage() {
-  const [{ products }, { products: saleProducts }, locations, brands] = await Promise.all([
-    getActiveProducts({ limit: 4 }),
+  const [{ products }, { products: saleProducts }, brands, locations] = await Promise.all([
+    getActiveProducts({ limit: 16 }),
     getActiveProducts({ onSale: true, limit: 4 }),
-    getLocations(),
     getBrands(),
+    getLocations(),
   ])
+
+  const featuredBrands = brands.slice(0, 8)
 
   return (
     <div>
-      {/* Баннер із фіксованим фоном — текст теж фіксований, не перемикається з темою */}
-      <section className="bg-[#99f0ff]">
-        <div className="mx-auto max-w-7xl px-4 py-10 md:py-16">
-          <div className="grid items-center gap-8 md:grid-cols-2">
-            <div>
-              <span className="inline-block rounded-lg bg-discount-bg px-4 py-1 text-5xl font-extrabold text-white">
+      <section className="relative overflow-hidden" style={{ backgroundColor: '#99f0ff' }}>
+        <div className="mx-auto max-w-7xl px-4 py-5 md:py-16">
+          <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-center gap-2 md:grid-cols-2 md:gap-8">
+            <div className="relative z-10">
+              <span className="inline-block rounded-md bg-discount-bg px-2.5 py-1 text-2xl font-extrabold text-white md:rounded-lg md:px-4 md:text-5xl">
                 -15%
               </span>
-              <h1 className="mt-4 text-4xl font-bold leading-tight text-gray-900 md:text-5xl">
-                Ласощі — маленька радість для великого друга!
+              <h1 className="mt-2 text-[clamp(1.2rem,5.6vw,1.6rem)] font-bold leading-tight text-gray-900 md:mt-4 md:text-5xl">
+                <span className="md:hidden">Ласощі для улюбленців</span>
+                <span className="hidden md:inline">Ласощі — маленька радість для великого друга!</span>
               </h1>
-              <p className="mt-4 text-lg text-gray-700">
+              <p className="mt-4 hidden text-lg text-gray-600 md:block">
                 Смаколики для вашого улюбленця зі знижкою до 15%
               </p>
               <Link
                 href="/promotions"
-                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-base font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
+                className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-text-on-brand hover:bg-brand-dark transition-colors md:mt-6 md:gap-2 md:px-6 md:py-3 md:text-base"
               >
-                Переглянути акції
-                <ArrowRight size={16} />
+                <span className="md:hidden">До акцій</span>
+                <span className="hidden md:inline">Переглянути акції</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
               </Link>
             </div>
-            <div className="flex justify-center">
-              <HeroCollage products={products} />
+            <div className="relative flex min-w-0 items-center justify-center md:self-stretch">
+              <Image
+                src="/zooprofi-treats-hero.webp"
+                alt="Золотистий ретривер і кіт поруч із ласощами"
+                width={1280}
+                height={853}
+                preload
+                sizes="(max-width: 767px) 42vw, (max-width: 1280px) 50vw, 600px"
+                className="h-auto w-full max-w-[600px] object-contain"
+              />
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12">
-        <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-3xl font-bold text-foreground">Хіти продажів</h2>
-          <Link
-            href="/search"
-            className="inline-flex items-center gap-1.5 text-base font-medium text-brand hover:text-brand-dark transition-colors"
-          >
-            Усі товари
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
+      <ProductCarousel>
+        {products.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </ProductCarousel>
 
-      <section className="bg-brand-light/40 py-12 dark:bg-brand/10">
+      <section id="benefits" className="scroll-mt-4 bg-brand-light/40 py-12">
         <div className="mx-auto max-w-7xl px-4">
           <div className="grid gap-6 md:grid-cols-3">
             <div className="rounded-xl bg-card p-6 text-center shadow-sm">
@@ -131,7 +74,9 @@ export default async function HomePage() {
                 <Image src="/Delivery.svg" alt="Доставка" width={36} height={28} className="h-8 w-auto" />
               </div>
               <h3 className="text-xl font-semibold text-foreground">Доставка по Україні</h3>
-              <p className="mt-2 text-base text-muted-foreground">Безкоштовна доставка від 1000 грн</p>
+              <p className="mt-2 text-base text-muted-foreground">
+                Безкоштовна доставка від {formatPrice(FREE_SHIPPING_THRESHOLD)}
+              </p>
             </div>
             <div className="rounded-xl bg-card p-6 text-center shadow-sm">
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
@@ -155,12 +100,8 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 py-12">
           <div className="mb-6 flex items-center justify-between">
             <h2 className="text-3xl font-bold text-foreground">Акції</h2>
-            <Link
-              href="/promotions"
-              className="inline-flex items-center gap-1.5 text-base font-medium text-brand hover:text-brand-dark transition-colors"
-            >
-              Всі акції
-              <ArrowRight size={16} />
+            <Link href="/promotions" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
+              Всі акції →
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -168,58 +109,41 @@ export default async function HomePage() {
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
+          <div className="mt-8 text-center">
+            <Link
+              href="/promotions"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-2.5 text-base font-semibold text-text-on-brand hover:bg-brand-dark transition-colors"
+            >
+              Більше акцій
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </Link>
+          </div>
         </section>
       )}
 
-      <section className="bg-muted/40 py-12">
-        <div className="mx-auto max-w-7xl px-4">
-          <h2 className="mb-8 text-3xl font-bold text-foreground">Популярні бренди</h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-            {brands.slice(0, 8).map((brand) => (
-              <Link
-                key={brand.slug}
-                href={`/search?brand=${brand.slug}`}
-                className="flex items-center justify-center rounded-xl border border-border bg-card px-6 py-8 text-center transition-shadow hover:shadow-md hover:border-brand/30"
-              >
-                <span className="text-xl font-semibold text-foreground/80">{brand.name}</span>
+      {featuredBrands.length > 0 && (
+        <section id="brands" className="scroll-mt-4 bg-muted/40 py-12">
+          <div className="mx-auto max-w-7xl px-4">
+            <div className="mb-8 flex items-center justify-between">
+              <h2 className="text-3xl font-bold text-foreground">Популярні бренди</h2>
+              <Link href="/search" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
+                Усі товари →
               </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-4 py-12">
-        <h2 className="mb-8 text-3xl font-bold text-foreground">Відгуки</h2>
-        <div className="grid gap-6 md:grid-cols-3">
-          {reviews.map((review, i) => (
-            <div key={i} className="rounded-xl border border-border bg-card p-6">
-              <div className="flex items-start gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand font-semibold">
-                  {review.name.charAt(0)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-base font-semibold text-foreground truncate">{review.name}</p>
-                    <span className="shrink-0 text-sm text-muted-foreground">{review.time}</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-0.5">
-                    {Array.from({ length: 5 }).map((_, j) =>
-                      j < review.rating ? (
-                        <IconStar key={j} size={14} className="text-star" />
-                      ) : (
-                        <IconStarOutline key={j} size={14} className="text-muted-foreground/40" />
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-                {review.text}
-              </p>
             </div>
-          ))}
-        </div>
-      </section>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+              {featuredBrands.map((brand) => (
+                <Link
+                  key={brand.slug}
+                  href={`/search?brand=${encodeURIComponent(brand.slug)}`}
+                  className="flex items-center justify-center rounded-xl border border-border bg-card px-6 py-8 text-center transition-shadow hover:shadow-md hover:border-brand/30"
+                >
+                  <span className="text-xl font-semibold text-foreground/80">{brand.name}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <MapSection locations={locations} />
     </div>

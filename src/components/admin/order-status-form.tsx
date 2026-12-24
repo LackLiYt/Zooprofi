@@ -27,6 +27,7 @@ export function OrderStatusForm({
             await updateOrderStatus(orderId, newStatus)
             setStatus(newStatus)
           } catch (err) {
+            setStatus(currentStatus)
             setError(err instanceof Error ? err.message : 'Помилка оновлення')
           }
         })

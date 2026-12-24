@@ -3,13 +3,14 @@ import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { Search, MessageCircle, Phone } from "lucide-react";
+import { MobileCategoryMenu } from "@/components/mobile-category-menu";
+import Image from "next/image";
 import UserNav from "@/components/user-nav";
 import { CartButton } from "@/components/cart-button";
 import { WishlistLink } from "@/components/wishlist-link";
-import { Logo } from "@/components/logo";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { MobileMenu } from "@/components/mobile-menu";
-import { categories } from "@/lib/categories";
+import { PET_CATEGORIES } from "@/lib/pet-categories";
+import { PetIcon } from "@/components/pet-icon";
+import { SmoothAnchorLink } from "@/components/smooth-anchor-link";
 import "./globals.css";
 
 const inter = Inter({
@@ -23,7 +24,20 @@ const poppins = Poppins({
   weight: ["400", "500", "600", "700", "800"],
 });
 
+function resolveMetadataBase(): URL {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (raw) {
+    try {
+      return new URL(raw);
+    } catch {
+      // Fallback below
+    }
+  }
+  return new URL("https://zooprofi.ua");
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: {
     default: "Zooprofi — товари для тварин в Україні",
     template: "%s | Zooprofi",
@@ -41,6 +55,8 @@ export const metadata: Metadata = {
   },
 };
 
+const categories = PET_CATEGORIES;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -50,36 +66,48 @@ export default function RootLayout({
     <html
       lang="uk"
       className={`${inter.variable} ${poppins.variable} h-full antialiased`}
-      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
         <Providers>
           <header>
             <div className="bg-brand text-text-on-brand">
               <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 md:py-3">
-                <MobileMenu />
+                <MobileCategoryMenu />
 
-                <Link href="/" aria-label="Zooprofi — на головну">
-                  <Logo priority className="h-16 w-auto max-sm:h-14" />
+                <Link href="/">
+                  <Image
+                    src="/zooprofi-blue.svg"
+                    alt="Zooprofi"
+                    width={1623}
+                    height={452}
+                    className="h-14 w-auto max-sm:h-10"
+                    preload
+                  />
                 </Link>
 
-                <div className="hidden md:flex flex-1 max-w-md mx-6 lg:mx-12">
-                  <form action="/search" className="relative w-full">
+                <form
+                  action="/search"
+                  method="get"
+                  role="search"
+                  className="hidden md:flex flex-1 max-w-md mx-6 lg:mx-12"
+                >
+                  <div className="relative w-full">
                     <input
-                      type="text"
+                      type="search"
                       name="q"
+                      aria-label="Пошук товару"
                       placeholder="Пошук товару..."
-                      className="w-full rounded-lg bg-white/40 px-4 py-2 text-base text-text-on-brand outline-none placeholder:text-text-on-brand/50 focus:bg-white/60 transition-colors"
+                      className="w-full rounded-lg bg-white/40 px-4 py-2 pr-10 text-base text-text-on-brand outline-none placeholder:text-text-on-brand/50 focus:bg-white/60 transition-colors"
                     />
                     <button
                       type="submit"
                       aria-label="Шукати"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-on-brand/60 hover:text-text-on-brand"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-on-brand/70 hover:text-text-on-brand transition-colors"
                     >
                       <Search size={16} />
                     </button>
-                  </form>
-                </div>
+                  </div>
+                </form>
 
                 <div className="flex items-center gap-2 md:gap-4">
                   <a
@@ -99,35 +127,38 @@ export default function RootLayout({
                   </Link>
 
                   <Link
-                    href="/messages"
-                    className="hidden sm:block p-1.5 hover:text-text-on-brand/70 transition-colors"
+                    href="/account/communications"
+                    className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
                     aria-label="Повідомлення"
                     title="Повідомлення"
                   >
                     <MessageCircle size={20} />
                   </Link>
 
-                  <WishlistLink />
+                  <div className="hidden md:flex">
+                    <WishlistLink />
+                  </div>
 
                   <UserNav />
 
                   <CartButton />
-
-                  <ThemeToggle />
                 </div>
               </div>
             </div>
 
-            <nav className="hidden md:flex border-b border-border bg-background">
-              <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-2.5">
+            <nav
+              aria-label="Товари за типом тварини"
+              className="hidden border-b border-gray-200 bg-white md:flex"
+            >
+              <div className="mx-auto flex w-full max-w-7xl items-center gap-5 overflow-x-auto whitespace-nowrap px-4 py-2.5 md:justify-center md:gap-8 [scrollbar-width:none]">
                 {categories.map((cat) => (
                   <Link
                     key={cat.slug}
                     href={`/categories/${cat.slug}`}
-                    className="flex items-center gap-1.5 text-sm font-medium text-foreground/80 hover:text-brand transition-colors"
+                    className="flex shrink-0 items-center gap-2 text-sm font-medium text-gray-700 hover:text-brand transition-colors"
                   >
-                    <span className="text-lg" aria-hidden>{cat.icon}</span>
-                    {cat.name}
+                    <PetIcon type={cat.petType} />
+                    {cat.label}
                   </Link>
                 ))}
               </div>
@@ -138,70 +169,152 @@ export default function RootLayout({
             <div className="mx-auto max-w-7xl px-4 py-12">
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <Logo className="h-16 w-auto" />
+                  <Image
+                    src="/zooprofi-blue.svg"
+                    alt="Zooprofi"
+                    width={1623}
+                    height={452}
+                    className="h-14 w-auto"
+                  />
                   <p className="mt-2 text-base text-text-on-brand/70">
                     Товари для тварин з доставкою по Україні
                   </p>
-                  <p className="mt-4 text-base font-medium text-text-on-brand">Наші соцмережі</p>
+                  <p className="mt-4 text-base font-medium text-text-on-brand">
+                    Наші соцмережі
+                  </p>
                   <div className="mt-2 flex gap-3">
-                    <a href="#" className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/70 hover:bg-text-on-brand transition-colors">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z"/></svg>
+                    <a
+                      href="https://www.facebook.com/zooprofiua/?locale=uk_UA"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Zooprofi у Facebook"
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/80 hover:bg-text-on-brand hover:text-brand transition-colors"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" /></svg>
                     </a>
-                    <a href="#" className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/70 hover:bg-text-on-brand transition-colors">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.315 2c2.43 0 2.784.013 3.808.06 1.064.049 1.791.218 2.427.465a4.902 4.902 0 011.772 1.153 4.902 4.902 0 011.153 1.772c.247.636.416 1.363.465 2.427.048 1.067.06 1.407.06 4.123v.08c0 2.643-.012 2.987-.06 4.043-.049 1.064-.218 1.791-.465 2.427a4.902 4.902 0 01-1.153 1.772 4.902 4.902 0 01-1.772 1.153c-.636.247-1.363.416-2.427.465-1.067.048-1.407.06-4.123.06h-.08c-2.643 0-2.987-.012-4.043-.06-1.064-.049-1.791-.218-2.427-.465a4.902 4.902 0 01-1.772-1.153 4.902 4.902 0 01-1.153-1.772c-.247-.636-.416-1.363-.465-2.427-.047-1.024-.06-1.379-.06-3.808v-.63c0-2.43.013-2.784.06-3.808.049-1.064.218-1.791.465-2.427a4.902 4.902 0 011.153-1.772A4.902 4.902 0 016.11 2.525c.636-.247 1.363-.416 2.427-.465C8.83 2.013 9.175 2 12.315 2zm0 1.802c-2.41 0-2.696.001-3.687.054-.927.05-1.423.198-1.756.334-.352.144-.604.316-.868.58-.264.264-.436.516-.58.868-.136.333-.284.83-.334 1.756-.053.99-.054 1.278-.054 3.687 0 2.41.001 2.697.054 3.687.05.927.198 1.423.334 1.756.144.352.316.604.58.868.264.264.436.516.868.58.333.136.83.284 1.756.334.99.053 1.278.054 3.687.054 2.41 0 2.697-.001 3.687-.054.927-.05 1.423-.198 1.756-.334.352-.144.604-.316.868-.58.264-.264.436-.516.58-.868.136-.333.284-.83.334-1.756.053-.99.054-1.278.054-3.687 0-2.41-.001-2.697-.054-3.687-.05-.927-.198-1.423-.334-1.756-.144-.352-.316-.604-.58-.868-.264-.264-.516-.436-.868-.58-.333-.136-.83-.284-1.756-.334-.99-.053-1.277-.054-3.687-.054zm0 3.068a4.128 4.128 0 100 8.256 4.128 4.128 0 000-8.256zm0 6.453a2.325 2.325 0 110-4.65 2.325 2.325 0 010 4.65zm4.535-2.39a.965.965 0 110-1.93.965.965 0 010 1.93z"/></svg>
+                    <a
+                      href="https://www.instagram.com/zooprofiua/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Zooprofi в Instagram"
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/80 hover:bg-text-on-brand hover:text-brand transition-colors"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.315 2c2.43 0 2.784.013 3.808.06 1.064.049 1.791.218 2.427.465a4.902 4.902 0 011.772 1.153 4.902 4.902 0 011.153 1.772c.247.636.416 1.363.465 2.427.048 1.067.06 1.407.06 4.123v.08c0 2.643-.012 2.987-.06 4.043-.049 1.064-.218 1.791-.465 2.427a4.902 4.902 0 01-1.153 1.772 4.902 4.902 0 01-1.772 1.153c-.636.247-1.363.416-2.427.465-1.067.048-1.407.06-4.123.06h-.08c-2.643 0-2.987-.012-4.043-.06-1.064-.049-1.791-.218-2.427-.465a4.902 4.902 0 01-1.772-1.153 4.902 4.902 0 01-1.153-1.772c-.247-.636-.416-1.363-.465-2.427-.047-1.024-.06-1.379-.06-3.808v-.63c0-2.43.013-2.784.06-3.808.049-1.064.218-1.791.465-2.427a4.902 4.902 0 011.153-1.772A4.902 4.902 0 016.11 2.525c.636-.247 1.363-.416 2.427-.465C8.83 2.013 9.175 2 12.315 2zm0 1.802c-2.41 0-2.696.001-3.687.054-.927.05-1.423.198-1.756.334-.352.144-.604.316-.868.58-.264.264-.436.516-.58.868-.136.333-.284.83-.334 1.756-.053.99-.054 1.278-.054 3.687 0 2.41.001 2.697.054 3.687.05.927.198 1.423.334 1.756.144.352.316.604.58.868.264.264.436.516.868.58.333.136.83.284 1.756.334.99.053 1.278.054 3.687.054 2.41 0 2.697-.001 3.687-.054.927-.05 1.423-.198 1.756-.334.352-.144.604-.316.868-.58.264-.264.436-.516.58-.868.136-.333.284-.83.334-1.756.053-.99.054-1.278.054-3.687 0-2.41-.001-2.697-.054-3.687-.05-.927-.198-1.423-.334-1.756-.144-.352-.316-.604-.58-.868-.264-.264-.516-.436-.868-.58-.333-.136-.83-.284-1.756-.334-.99-.053-1.277-.054-3.687-.054zm0 3.068a4.128 4.128 0 100 8.256 4.128 4.128 0 000-8.256zm0 6.453a2.325 2.325 0 110-4.65 2.325 2.325 0 010 4.65zm4.535-2.39a.965.965 0 110-1.93.965.965 0 010 1.93z" /></svg>
                     </a>
-                    <a href="#" className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/70 hover:bg-text-on-brand transition-colors">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.57-4.69v-2h-3.45v12.43a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13v-3.5a6.37 6.37 0 0 0-1-.05A6.34 6.34 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+                    <a
+                      href="https://www.tiktok.com/@zooprofi6"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Zooprofi у TikTok"
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-text-on-brand/15 text-text-on-brand/80 hover:bg-text-on-brand hover:text-brand transition-colors"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1Z" /></svg>
                     </a>
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Каталог</h3>
+                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">
+                    Каталог
+                  </h3>
                   <ul className="mt-4 space-y-2 text-base">
                     {categories.map((cat) => (
                       <li key={cat.slug}>
                         <Link
                           href={`/categories/${cat.slug}`}
-                          className="text-text-on-brand/60 hover:text-text-on-brand"
+                          className="inline-flex items-center gap-2 text-text-on-brand/70 hover:text-text-on-brand transition-colors"
                         >
-                          {cat.icon} {cat.name}
+                          <PetIcon type={cat.petType} className="size-4" /> {cat.label}
                         </Link>
                       </li>
                     ))}
                   </ul>
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Інформація клієнтам</h3>
+                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">
+                    Інформація клієнтам
+                  </h3>
                   <ul className="mt-4 space-y-2 text-base">
-                    <li><Link href="/promotions" className="text-text-on-brand/60 hover:text-text-on-brand">Акції</Link></li>
-                    <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand">Бренди</Link></li>
-                    <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand">Про нас</Link></li>
-                    <li><Link href="/#stores" className="text-text-on-brand/60 hover:text-text-on-brand">Наші магазини</Link></li>
-                    <li><Link href="/search" className="text-text-on-brand/60 hover:text-text-on-brand">Оплата та доставка</Link></li>
+                    <li>
+                      <Link
+                        href="/promotions"
+                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      >
+                        Акції
+                      </Link>
+                    </li>
+                    <li>
+                      <SmoothAnchorLink
+                        sectionId="brands"
+                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      >
+                        Бренди
+                      </SmoothAnchorLink>
+                    </li>
+                    <li>
+                      <SmoothAnchorLink
+                        sectionId="benefits"
+                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      >
+                        Оплата та доставка
+                      </SmoothAnchorLink>
+                    </li>
+                    <li>
+                      <SmoothAnchorLink
+                        sectionId="stores"
+                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      >
+                        Наші магазини
+                      </SmoothAnchorLink>
+                    </li>
+                    <li>
+                      <Link
+                        href="/search"
+                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      >
+                        Пошук по каталогу
+                      </Link>
+                    </li>
                   </ul>
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">Контактна інформація</h3>
+                  <h3 className="text-base font-semibold uppercase tracking-wider text-text-on-brand">
+                    Контактна інформація
+                  </h3>
                   <div className="mt-4 space-y-3">
                     <a
                       href="tel:+380507202232"
                       className="flex items-center gap-2 font-semibold text-xl text-text-on-brand"
                     >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                      </svg>
                       +38 (050) 720 22 32
                     </a>
-                    <p className="text-sm text-text-on-brand/50">Відповідаємо з 9:00 до 20:00</p>
+                    <p className="text-sm text-text-on-brand/60">Відповідаємо з 9:00 до 20:00</p>
                     <div className="pt-2">
-                      <h4 className="text-base font-semibold text-text-on-brand">Графік роботи магазинів</h4>
-                      <p className="mt-1 text-base text-text-on-brand/60">
-                        Пн-сб 09:00-20:00<br />
+                      <h4 className="text-base font-semibold text-text-on-brand">
+                        Графік роботи магазинів
+                      </h4>
+                      <p className="mt-1 text-base text-text-on-brand/70">
+                        Пн-сб 09:00-20:00
+                        <br />
                         Нд 09:00-18:00
                       </p>
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="mt-8 border-t border-text-on-brand/20 pt-6 text-center text-sm text-text-on-brand/50">
+              <div className="mt-8 border-t border-text-on-brand/20 pt-6 text-center text-sm text-text-on-brand/60">
                 &copy; {new Date().getFullYear()} Zooprofi. Усі права захищені.
               </div>
             </div>

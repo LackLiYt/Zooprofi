@@ -19,19 +19,20 @@ type WishProduct = {
   images: string[]
   stock_qty: number
   currency: string
-  brand: { name: string }
+  brand: { name: string } | null
   sku: string
   avg_rating: number | null
 }
 
 export function WishlistView() {
-  const { ids } = useWishlist()
+  const { ids, hydrated } = useWishlist()
   const { addItem } = useCart()
   const router = useRouter()
   const [products, setProducts] = useState<WishProduct[] | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
   useEffect(() => {
+    if (!hydrated) return
     let cancelled = false
 
     async function load() {
@@ -44,19 +45,28 @@ export function WishlistView() {
 
       const { data } = await supabase
         .from('products')
-        .select('id, sku, name, slug, price, compare_at_price, currency, stock_qty, images, is_active, brand:brands(name)')
+        .select(
+          'id, sku, name, slug, price, compare_at_price, currency, stock_qty, images, is_active, brand:brands(name)'
+        )
         .in('id', ids)
         .eq('is_active', true)
 
       if (cancelled) return
-      const rows = (data ?? []) as unknown as WishProduct[]
+      const rows = ((data ?? []) as unknown as WishProduct[]).map((p) => ({
+        ...p,
+        images: Array.isArray(p.images) ? p.images : [],
+        avg_rating: null as number | null,
+      }))
 
       if (rows.length > 0) {
         const { data: ratings } = await supabase
           .from('reviews')
           .select('product_id, rating')
           .eq('is_approved', true)
-          .in('product_id', rows.map((r) => r.id))
+          .in(
+            'product_id',
+            rows.map((r) => r.id)
+          )
 
         const sums = new Map<number, { sum: number; n: number }>()
         for (const r of ratings ?? []) {
@@ -84,7 +94,7 @@ export function WishlistView() {
     return () => {
       cancelled = true
     }
-  }, [ids])
+  }, [ids, hydrated])
 
   function addToCart(p: WishProduct, buyNow = false) {
     setBusyId(p.id)
@@ -93,6 +103,8 @@ export function WishlistView() {
       slug: p.slug,
       name: p.name,
       price: p.price,
+      compareAtPrice: p.compare_at_price,
+      sku: p.sku,
       image: p.images?.[0] ?? null,
       qty: 1,
       maxQty: p.stock_qty,
@@ -104,7 +116,7 @@ export function WishlistView() {
     }
   }
 
-  if (products === null) {
+  if (!hydrated || products === null) {
     return <p className="text-sm text-muted-foreground">Завантаження...</p>
   }
 
@@ -114,9 +126,9 @@ export function WishlistView() {
         <p className="mb-4 text-base text-muted-foreground">
           В обраному поки що порожньо
         </p>
-        <Link href="/search">
-          <Button>До каталогу</Button>
-        </Link>
+        <Button nativeButton={false} render={<Link href="/search" />}>
+          До каталогу
+        </Button>
       </div>
     )
   }

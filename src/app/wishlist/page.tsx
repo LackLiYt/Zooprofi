@@ -2,7 +2,7 @@ import { WishlistView } from '@/components/wishlist-view'
 
 export const metadata = {
   title: 'Обране',
-  description: 'Ваші упобані товари — додавайте їх у кошик або купуйте в один клік.',
+  description: 'Ваші вподобані товари — додавайте їх у кошик або купуйте в один клік.',
 }
 
 export default function WishlistPage() {

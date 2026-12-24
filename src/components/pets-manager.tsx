@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Pencil, Trash2, Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { ukPlural } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -50,13 +52,16 @@ const genderLabels: Record<string, string> = {
 }
 
 export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userId: string }) {
+  const router = useRouter()
   const supabase = createClient()
   const [pets, setPets] = useState<Pet[]>(initialPets)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const [saving, setSaving] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const todayIso = new Date().toISOString().slice(0, 10)
 
   useEffect(() => {
     if (!dialogOpen) return
@@ -98,6 +103,10 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
       setError('Вкажіть ім’я улюбленця')
       return
     }
+    if (form.birth_date && form.birth_date > todayIso) {
+      setError('Дата народження не може бути в майбутньому')
+      return
+    }
     setSaving(true)
     setError('')
 
@@ -135,29 +144,24 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
         return
       }
       setPets((prev) => [...prev, data as Pet])
-      // Award pet role and badge after adding pet
-      if (!editingId) {
-        const { error: updError } = await supabase
-          .from('profiles')
-          .update({ role: 'pet_owner', pet_tier: 'Novice' })
-          .eq('id', userId)
-        if (updError) console.error('Failed to update pet role:', updError.message)
-      }
     }
 
     setDialogOpen(false)
     setForm(emptyForm)
     setSaving(false)
+    router.refresh()
   }
 
   async function handleDelete(id: string) {
     if (!window.confirm('Видалити улюбленця?')) return
+    setDeleteError('')
     const { error } = await supabase.from('pets').delete().eq('id', id)
     if (error) {
-      setError(error.message)
+      setDeleteError(error.message)
       return
     }
     setPets((prev) => prev.filter((p) => p.id !== id))
+    router.refresh()
   }
 
   return (
@@ -165,7 +169,7 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
       <div className="flex items-center justify-between">
         {pets.length > 0 ? (
           <p className="text-sm text-muted-foreground">
-            {pets.length} {pets.length === 1 ? 'улюбленець' : 'улюбленці'}
+            {pets.length} {ukPlural(pets.length, ['улюбленець', 'улюбленці', 'улюбленців'])}
           </p>
         ) : (
           <span />
@@ -175,6 +179,8 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
           Додати улюбленця
         </Button>
       </div>
+
+      {deleteError && <p className="text-sm text-red-500">{deleteError}</p>}
 
       {pets.length > 0 && (
         <div className="space-y-2">
@@ -190,7 +196,7 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
                   {pet.breed ? ` · ${pet.breed}` : ''}
                   {pet.gender ? ` · ${genderLabels[pet.gender] ?? pet.gender}` : ''}
                   {pet.birth_date
-                    ? ` · нар. ${new Date(pet.birth_date).toLocaleDateString('uk-UA')}`
+                    ? ` · нар. ${new Date(`${pet.birth_date}T00:00:00`).toLocaleDateString('uk-UA')}`
                     : ''}
                 </p>
               </div>
@@ -287,6 +293,7 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
                   <Input
                     id="pet-birth"
                     type="date"
+                    max={todayIso}
                     value={form.birth_date}
                     onChange={(e) => setField('birth_date', e.target.value)}
                   />

@@ -1,113 +1,60 @@
-'use client'
+import { createClient } from '@/lib/supabase/server'
+import { getActiveProducts } from '@/lib/queries/products'
+import { getUserPersonalizedPromoCodes } from '@/lib/queries/profile'
+import { CartClient } from '@/components/cart-client'
 
-import { useCart } from '@/context/cart'
-import Image from 'next/image'
-import Link from 'next/link'
-import { formatPrice } from '@/lib/format'
-import { Button } from '@/components/ui/button'
+export const dynamic = 'force-dynamic'
 
-export default function CartPage() {
-  const { state, removeItem, updateQty, totalPrice, totalItems } = useCart()
+export const metadata = {
+  title: 'Кошик',
+}
 
-  if (state.items.length === 0) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="mb-4 text-3xl font-bold">Кошик порожній</h1>
-        <p className="mb-8 text-base text-muted-foreground">
-          Додайте товари до кошика, щоб зробити замовлення.
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Link href="/search">
-            <Button size="lg">До каталогу</Button>
-          </Link>
-          <Link href="/">
-            <Button size="lg" variant="outline">На головну</Button>
-          </Link>
-        </div>
-      </div>
-    )
+export default async function CartPage() {
+  const supabase = await createClient()
+  const [{ products: saleProducts }, { data: { user } }] = await Promise.all([
+    getActiveProducts({ onSale: true, limit: 4 }),
+    supabase.auth.getUser(),
+  ])
+
+  let recommended = saleProducts
+  if (recommended.length < 4) {
+    const { products: latest } = await getActiveProducts({ limit: 4 })
+    const existingIds = new Set(recommended.map((p) => p.id))
+    recommended = [
+      ...recommended,
+      ...latest.filter((p) => !existingIds.has(p.id)),
+    ].slice(0, 4)
   }
 
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="mb-8 text-3xl font-bold">Кошик ({totalItems} товарів)</h1>
+  let suggestedPromos: Array<{
+    code: string
+    discount_type: string
+    discount_value: number
+    min_order_total: number | null
+    description: string | null
+    is_personalized: boolean
+  }> = []
 
-      <div className="mb-8 space-y-4">
-        {state.items.map((item) => (
-          <div key={item.productId} className="flex items-center gap-4 rounded-lg border p-4">
-            <div className="relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-md bg-muted">
-              {item.image ? (
-                <Image
-                  src={item.image}
-                  alt={item.name}
-                  fill
-                  sizes="80px"
-                  className="object-cover"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                  Немає фото
-                </div>
-              )}
-            </div>
+  if (user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('personal_promo_enabled, promo_tags')
+      .eq('id', user.id)
+      .maybeSingle()
 
-            <div className="flex-1">
-              <Link
-                href={`/products/${item.slug}`}
-                className="text-lg font-semibold hover:underline"
-              >
-                {item.name}
-              </Link>
-              <p className="text-base text-muted-foreground">
-                {formatPrice(item.price)}
-              </p>
-            </div>
+    const enabled = profile?.personal_promo_enabled !== false
+    const tags = (profile?.promo_tags as string[] | null) ?? []
+    const codes = await getUserPersonalizedPromoCodes(user.id, enabled, tags)
 
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="icon-xs"
-                onClick={() => updateQty(item.productId, item.qty - 1)}
-                disabled={item.qty <= 1}
-              >
-                -
-              </Button>
-              <span className="w-8 text-center text-base">{item.qty}</span>
-              <Button
-                variant="outline"
-                size="icon-xs"
-                onClick={() => updateQty(item.productId, item.qty + 1)}
-                disabled={item.qty >= item.maxQty}
-              >
-                +
-              </Button>
-            </div>
+    suggestedPromos = codes.slice(0, 3).map((c) => ({
+      code: c.code,
+      discount_type: c.discount_type,
+      discount_value: c.discount_value,
+      min_order_total: c.min_order_total,
+      description: c.description,
+      is_personalized: c.is_personalized,
+    }))
+  }
 
-            <p className="w-24 text-right font-medium">
-              {formatPrice(item.price * item.qty)}
-            </p>
-
-            <Button
-              variant="link"
-              size="xs"
-              onClick={() => removeItem(item.productId)}
-              className="text-red-500"
-            >
-              Видалити
-            </Button>
-          </div>
-        ))}
-      </div>
-
-      <div className="rounded-lg border p-4">
-        <div className="mb-2 flex justify-between text-xl font-semibold">
-          <span>Загалом:</span>
-          <span>{formatPrice(totalPrice)}</span>
-        </div>
-        <Link href="/checkout">
-          <Button className="mt-4 w-full">Оформити замовлення</Button>
-        </Link>
-      </div>
-    </div>
-  )
+  return <CartClient recommended={recommended} suggestedPromos={suggestedPromos} />
 }

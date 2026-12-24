@@ -1,64 +1,37 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Star } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import type { ReviewCardItem } from '@/components/review-card'
 
 interface ReviewFormProps {
   productId: number
+  authenticated: boolean
+  hasExistingReview: boolean
+  onCreated?: (review: ReviewCardItem) => void
 }
 
-export function ReviewForm({ productId }: ReviewFormProps) {
+export function ReviewForm({
+  productId,
+  authenticated,
+  hasExistingReview,
+  onCreated,
+}: ReviewFormProps) {
   const router = useRouter()
-  const supabase = createClient()
-
-  const [checked, setChecked] = useState(false)
-  const [user, setUser] = useState<{
-    id: string
-    email?: string | null
-    user_metadata?: Record<string, unknown>
-  } | null>(null)
-  const [existing, setExisting] = useState<{
-    id: number
-    rating: number
-    comment: string | null
-  } | null>(null)
 
   const [rating, setRating] = useState(0)
   const [hover, setHover] = useState(0)
   const [comment, setComment] = useState('')
+  const [pros, setPros] = useState('')
+  const [cons, setCons] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      const {
-        data: { user: u },
-      } = await supabase.auth.getUser()
-      if (cancelled) return
-      setUser(u)
-      if (u) {
-        const { data } = await supabase
-          .from('reviews')
-          .select('id, rating, comment')
-          .eq('product_id', productId)
-          .eq('user_id', u.id)
-          .maybeSingle()
-        if (cancelled) return
-        setExisting(data)
-      }
-      setChecked(true)
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [productId, supabase])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -66,43 +39,44 @@ export function ReviewForm({ productId }: ReviewFormProps) {
       setError('Оберіть оцінку від 1 до 5 зірок')
       return
     }
-    if (!user) return
     setSaving(true)
     setError('')
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('id', user.id)
-      .maybeSingle()
-    const authorName =
-      (profile?.full_name as string | null) ??
-      (user.user_metadata?.full_name as string | undefined) ??
-      user.email ??
-      null
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product_id: productId,
+          rating,
+          comment: comment.trim(),
+          pros: pros.trim(),
+          cons: cons.trim(),
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(json.error ?? 'Не вдалося зберегти відгук')
+        setSaving(false)
+        return
+      }
 
-    const { error: insertError } = await supabase.from('reviews').insert({
-      product_id: productId,
-      user_id: user.id,
-      rating,
-      comment: comment.trim() || null,
-      is_approved: true,
-      author_name: authorName,
-    })
-
-    if (insertError) {
-      setError(insertError.message)
+      if (json.review) {
+        onCreated?.(json.review as ReviewCardItem)
+      }
+      setRating(0)
+      setComment('')
+      setPros('')
+      setCons('')
+      router.refresh()
+    } catch {
+      setError('Помилка з’єднання. Спробуйте ще раз.')
+    } finally {
       setSaving(false)
-      return
     }
-
-    setSaving(false)
-    router.refresh()
   }
 
-  if (!checked) return null
-
-  if (!user) {
+  if (!authenticated) {
     return (
       <div className="rounded-lg border p-4">
         <p className="text-sm text-muted-foreground">
@@ -129,7 +103,7 @@ export function ReviewForm({ productId }: ReviewFormProps) {
     )
   }
 
-  if (existing) {
+  if (hasExistingReview) {
     return (
       <p className="rounded-lg border p-4 text-sm text-muted-foreground">
         Ви вже залишили відгук — він у списку вище, там його можна редагувати або видалити
@@ -149,7 +123,7 @@ export function ReviewForm({ productId }: ReviewFormProps) {
               onMouseEnter={() => setHover(value)}
               onMouseLeave={() => setHover(0)}
               onClick={() => setRating(value)}
-              aria-label={`${value} зірок`}
+              aria-label={`${value} з 5 зірок`}
               className="p-0.5 transition-colors"
             >
               <Star
@@ -166,12 +140,26 @@ export function ReviewForm({ productId }: ReviewFormProps) {
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Textarea
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder="Поділіться враженням про товар..."
-          rows={3}
+      <Textarea
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder="Поділіться враженням про товар..."
+        rows={3}
+        maxLength={2000}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          value={pros}
+          onChange={(e) => setPros(e.target.value)}
+          placeholder="Переваги (опційно)"
+          maxLength={500}
+        />
+        <Input
+          value={cons}
+          onChange={(e) => setCons(e.target.value)}
+          placeholder="Недоліки (опційно)"
+          maxLength={500}
         />
       </div>
 
