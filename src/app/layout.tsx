@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
-import { Menu, Search, MessageCircle, Phone } from "lucide-react";
+import { Search, MessageCircle, Phone } from "lucide-react";
+import { MobileCategoryMenu } from "@/components/mobile-category-menu";
 import Image from "next/image";
 import UserNav from "@/components/user-nav";
 import { CartButton } from "@/components/cart-button";
@@ -57,9 +58,7 @@ export default function RootLayout({
           <header>
             <div className="bg-brand text-text-on-brand">
               <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 md:py-3">
-                <button className="md:hidden p-1" aria-label="Меню">
-                  <Menu size={22} />
-                </button>
+                <MobileCategoryMenu />
 
                 <Link href="/">
                   <Image src="/zooprofi-blue.svg" alt="Zooprofi" width={1623} height={452} className="h-14 w-auto max-sm:h-10" priority />
@@ -97,14 +96,14 @@ export default function RootLayout({
 
                   <Link
                     href="/messages"
-                    className="p-1.5 hover:text-text-on-brand/70 transition-colors"
+                    className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
                     aria-label="Повідомлення"
                     title="Повідомлення"
                   >
                     <MessageCircle size={20} />
                   </Link>
 
-                  <WishlistLink />
+                  <div className="hidden md:flex"><WishlistLink /></div>
 
                   <UserNav />
 
@@ -113,7 +112,7 @@ export default function RootLayout({
               </div>
             </div>
 
-            <nav aria-label="Товари за типом тварини" className="flex border-b border-gray-200 bg-white">
+            <nav aria-label="Товари за типом тварини" className="hidden border-b border-gray-200 bg-white md:flex">
               <div className="mx-auto flex w-full max-w-7xl items-center gap-5 overflow-x-auto whitespace-nowrap px-4 py-2.5 md:justify-center md:gap-8 [scrollbar-width:none]">
                 {categories.map((cat) => (
                   <Link
