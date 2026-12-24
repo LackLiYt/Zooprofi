@@ -3,12 +3,11 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BadgeCheck, Eye, EyeOff, Home, MessageSquareReply, Trash2 } from 'lucide-react'
+import { BadgeCheck, Eye, EyeOff, MessageSquareReply, Trash2 } from 'lucide-react'
 import {
   deleteReviewAdmin,
   moderateReview,
   replyToReview,
-  toggleReviewOnHome,
   type AdminReviewRow,
 } from '@/lib/admin/actions'
 import { formatKyivDateTime } from '@/lib/format'
@@ -98,26 +97,12 @@ export function ReviewsModerator({ reviews }: { reviews: AdminReviewRow[] }) {
                         <BadgeCheck size={12} /> Підтверджена покупка
                       </Badge>
                     )}
-                    {r.show_on_home && (
-                      <Badge variant="outline" className="gap-1 border-brand/60 bg-brand-light/30 text-foreground">
-                        <Home size={12} /> На головній
-                      </Badge>
-                    )}
                     <span className="text-xs text-muted-foreground">
                       {formatKyivDateTime(r.created_at)}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={isBusy}
-                      onClick={() => runAction(r.id, () => toggleReviewOnHome(r.id, !r.show_on_home))}
-                    >
-                      <Home size={12} className="mr-1" />
-                      {r.show_on_home ? 'З головної' : 'На головну'}
-                    </Button>
                     <Button
                       size="xs"
                       variant="outline"

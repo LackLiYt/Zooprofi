@@ -6,11 +6,10 @@
 ## [Unreleased]
 
 ### Added
-- **Повноцінна система відгуків та реальні відгуки на головній** (`20261224000017_reviews_enhancement.sql`, `20261224000018_reviews_show_on_home.sql`):
-  - Поля `reviews.{pros,cons,is_verified_purchase,admin_reply,admin_reply_at,admin_replied_by,show_on_home}`, посилений тригер `protect_review_moderation()` та таблиця голосів `public.review_votes` (RLS + 1 голос на користувача на схвалений відгук).
+- **Повноцінна система відгуків на сторінках товарів** (`20261224000017_reviews_enhancement.sql`):
+  - Поля `reviews.{pros,cons,is_verified_purchase,admin_reply,admin_reply_at,admin_replied_by}`, посилений тригер `protect_review_moderation()` та таблиця голосів `public.review_votes` (RLS + 1 голос на користувача на схвалений відгук).
   - На сторінці товару: зведення рейтингу з розподілом `5★..1★`, сортування (`Найновіші` / `Корисні` / `Висока` / `Низька`), фільтр «Тільки підтверджені покупки», бейдж **«Підтверджена покупка»** (автоперевірка `delivered`-замовлень), поля «Переваги / Недоліки», редагування зірок, блок **«Відповідь Zooprofi»** та голосування **«Корисно»** (`POST /api/reviews/[id]/vote`).
-  - Сторінка модерації `/admin/reviews` (фільтри, схвалити/приховати, офіційна відповідь, видалення, перемикач **«На головну» / «З головної»**).
-  - Блок відгуків на головній (`src/lib/queries/homepage-reviews.ts`) без захардкоджених текстів: показує схвалені відгуки з `show_on_home = true` і живі відгуки з Google Places API (при заданому `GOOGLE_PLACES_API_KEY`), а за їх відсутності — 4 реальні картки магазинів із фактичними рейтингами та прямими посиланнями на Google Maps.
+  - Сторінка модерації `/admin/reviews` (фільтри, схвалити/приховати, офіційна відповідь, видалення).
 - **Модернізація архітектури БД (Фази 1–3, стратегія Expand & Contract)**:
   - **Фаза 1 (`20261224000013_db_foundation_hardening.sql`)**: захист історії (`orders.user_id` і `admin_audit_log.actor_id` → `ON DELETE SET NULL`, `admin_audit_log` append-only), `profiles.updated_at` + тригер, адитивні поля (`categories.sort_order`, `locations.working_hours`/`is_pickup_available`, `products.variant_group_key`, `orders.pickup_location_id`/`delivery_fee`/`tracking_number`/`payment_method`), видалення 5 дубльованих і додавання 8 покриваючих FK-індексів, нормалізація RLS (`auth_rls_initplan` / `multiple_permissive_policies` / `unindexed_foreign_keys` → **0**), генерація `src/lib/supabase/database.types.ts`.
   - **Фаза 2A (`20261224000014_suppliers_price_history_and_search.sql`)**: довідник `suppliers` (backfill `ТРІПЛЕКС`, `products.supplier_id`, `import_batches.supplier_id`), append-only журнал `price_history` з автоматичним тригером на зміну цін і блоком «Історія цін» у `/admin/products/[id]`, ранжований пошук `search_products()` (`SECURITY INVOKER`, `search_vector` + `barcode` + `pg_trgm` + бренд) у `src/lib/queries/products.ts`.

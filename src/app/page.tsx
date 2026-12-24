@@ -1,13 +1,10 @@
 import { getActiveProducts, getBrands } from '@/lib/queries/products'
 import { getLocations } from '@/lib/queries/locations'
-import { getHomepageReviews } from '@/lib/queries/homepage-reviews'
 import { FREE_SHIPPING_THRESHOLD } from '@/lib/cart/utils'
-import { formatPrice, ukPlural } from '@/lib/format'
+import { formatPrice } from '@/lib/format'
 import { ProductCard } from '@/components/product-card'
 import { ProductCarousel } from '@/components/product-carousel'
 import { MapSection } from '@/components/map-section'
-import { SmoothAnchorLink } from '@/components/smooth-anchor-link'
-import { BadgeCheck } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -21,7 +18,6 @@ export default async function HomePage() {
     getLocations(),
   ])
 
-  const { summary: reviewsSummary, items: homeReviews } = await getHomepageReviews(locations)
   const featuredBrands = brands.slice(0, 8)
 
   return (
@@ -148,113 +144,6 @@ export default async function HomePage() {
           </div>
         </section>
       )}
-
-      <section className="mx-auto max-w-7xl px-4 py-12">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-3xl font-bold text-gray-900">Відгуки наших клієнтів</h2>
-            {reviewsSummary.avgRating !== null && reviewsSummary.totalReviews > 0 && (
-              <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-gray-600">
-                <span className="inline-flex items-center gap-1 font-semibold text-gray-900">
-                  <span className="text-star" aria-hidden="true">★</span>
-                  {reviewsSummary.avgRating.toFixed(1)}
-                </span>
-                <span>
-                  на основі {reviewsSummary.totalReviews}{' '}
-                  {ukPlural(reviewsSummary.totalReviews, ['відгуку', 'відгуків', 'відгуків'])} у{' '}
-                  {reviewsSummary.storesCount}{' '}
-                  {ukPlural(reviewsSummary.storesCount, ['магазині', 'магазинах', 'магазинах'])}
-                </span>
-              </p>
-            )}
-          </div>
-          <SmoothAnchorLink
-            sectionId="stores"
-            className="text-base font-medium text-brand hover:text-brand-dark transition-colors"
-          >
-            Магазини на карті →
-          </SmoothAnchorLink>
-        </div>
-        {homeReviews.length > 0 ? (
-          <div className="grid gap-6 md:grid-cols-3">
-            {homeReviews.map((review) => (
-              <div key={review.id} className="flex flex-col rounded-xl border border-gray-200 bg-white p-6">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand font-semibold">
-                    {review.author.charAt(0)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-base font-semibold text-gray-900">{review.author}</p>
-                      <span
-                        className={`shrink-0 inline-flex items-center gap-1 text-xs font-medium ${
-                          review.isVerifiedPurchase
-                            ? 'text-emerald-700'
-                            : review.source === 'google'
-                              ? 'text-brand-dark'
-                              : 'text-gray-400'
-                        }`}
-                      >
-                        {review.isVerifiedPurchase && <BadgeCheck size={12} />}
-                        {review.badgeLabel}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-0.5" aria-label={`Оцінка ${review.rating} з 5`}>
-                      {Array.from({ length: 5 }).map((_, j) => (
-                        <svg key={j} xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill={j < review.rating ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" className={j < review.rating ? 'text-star' : 'text-gray-300'}>
-                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                        </svg>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <p className="mt-3 line-clamp-5 text-base leading-relaxed text-gray-600">
-                  {review.text}
-                </p>
-                {review.productSlug && review.productName && (
-                  <Link
-                    href={`/products/${review.productSlug}`}
-                    className="mt-auto pt-3 text-sm font-medium text-brand-dark hover:underline truncate"
-                  >
-                    {review.productName} →
-                  </Link>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {locations.map((loc) => {
-              const mapsHref = loc.googlePlaceId
-                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.name} ${loc.address}`)}&query_place_id=${encodeURIComponent(loc.googlePlaceId)}`
-                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.lat},${loc.lng}`)}`
-              return (
-                <a
-                  key={loc.id}
-                  href={mapsHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-5 transition-shadow hover:border-brand/40 hover:shadow-md"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{loc.addressShort}</p>
-                    <p className="mt-0.5 text-xs text-gray-500">м. {loc.city}</p>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-base font-bold text-gray-900 tabular-nums">
-                      <span className="text-star" aria-hidden="true">★</span>
-                      {Number(loc.rating).toFixed(1)}
-                    </span>
-                    <span className="text-xs font-medium text-brand-dark">
-                      {loc.reviewCount} {ukPlural(loc.reviewCount, ['відгук', 'відгуки', 'відгуків'])} на Google →
-                    </span>
-                  </div>
-                </a>
-              )
-            })}
-          </div>
-        )}
-      </section>
 
       <MapSection locations={locations} />
     </div>
