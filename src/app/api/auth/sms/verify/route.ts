@@ -84,15 +84,19 @@ export async function POST(request: Request) {
   const matches = timingSafeEqualHex(expectedHash, otp.code_hash)
 
   if (!matches) {
-    const nextAttempts = otp.attempts + 1
-    const nextStatus = nextAttempts >= otp.max_attempts ? 'blocked' : 'pending'
-    await admin
-      .from('sms_otp_codes')
-      .update({ attempts: nextAttempts, status: nextStatus })
-      .eq('id', otp.id)
-      .eq('status', 'pending')
+    const { data: failRows, error: failErr } = await admin.rpc('record_sms_otp_failure', {
+      p_otp_id: otp.id,
+    })
 
-    const left = Math.max(0, otp.max_attempts - nextAttempts)
+    if (failErr || !Array.isArray(failRows) || failRows.length === 0) {
+      return NextResponse.json(
+        { error: 'Код уже неактивний або заблокований. Запросіть новий SMS.' },
+        { status: 429 }
+      )
+    }
+
+    const updated = failRows[0] as { attempts: number; max_attempts: number; status: string }
+    const left = Math.max(0, updated.max_attempts - updated.attempts)
     return NextResponse.json(
       {
         error:

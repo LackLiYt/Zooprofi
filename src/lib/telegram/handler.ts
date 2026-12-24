@@ -272,8 +272,15 @@ export function createSupabaseTelegramDeps(
         p_source: 'telegram_bot',
         p_actor_id: userId,
         p_note: 'Скасовано клієнтом через Telegram-бот',
+        p_expected_status: 'pending',
+        p_log_admin_audit: false,
       })
-      if (error) return { ok: false, error: error.message }
+      if (error) {
+        if (error.message.includes('invalid_status_transition')) {
+          return { ok: false, error: 'Замовлення вже взято в роботу — скасувати неможливо.' }
+        }
+        return { ok: false, error: error.message }
+      }
 
       try {
         await enqueueAdminOrderEventNotification(admin, {
@@ -306,6 +313,7 @@ export function createSupabaseTelegramDeps(
         p_source: 'telegram_bot',
         p_actor_id: actorId,
         p_note: 'Оновлено менеджером через Telegram-бот',
+        p_log_admin_audit: true,
       })
       if (error) return { ok: false, error: error.message }
 

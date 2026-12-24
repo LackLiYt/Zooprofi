@@ -72,6 +72,28 @@ function createTurboSmsProvider(): SmsProvider {
   }
 }
 
+export function parseSmsClubResponse(rawText: string): { messageId?: string } {
+  const parsed = JSON.parse(rawText) as {
+    success_request?: { info?: Record<string, string>; add_info?: Record<string, string> }
+    error?: string
+    name?: string
+    message?: string
+  }
+
+  const info = parsed.success_request?.info
+  if (!info || Object.keys(info).length === 0) {
+    const detail =
+      parsed.error ??
+      parsed.message ??
+      (parsed.success_request?.add_info
+        ? JSON.stringify(parsed.success_request.add_info)
+        : parsed.name ?? 'empty info')
+    throw new Error(`SMSClub API error: ${detail}`)
+  }
+
+  return { messageId: Object.keys(info)[0] }
+}
+
 function createSmsClubProvider(): SmsProvider {
   const token = process.env.SMSCLUB_TOKEN
   const sender = process.env.SMS_SENDER_NAME ?? 'Zooprofi'
@@ -95,13 +117,7 @@ function createSmsClubProvider(): SmsProvider {
       if (!res.ok) {
         throw new Error(`SMSClub HTTP ${res.status}: ${res.text.slice(0, 200)}`)
       }
-      const parsed = JSON.parse(res.text) as {
-        success_request?: { info?: Record<string, string> }
-      }
-      const firstId = parsed.success_request?.info
-        ? Object.keys(parsed.success_request.info)[0]
-        : undefined
-      return { messageId: firstId }
+      return parseSmsClubResponse(res.text)
     },
   }
 }

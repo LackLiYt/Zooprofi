@@ -55,6 +55,25 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient()
+
+  // Avoid spending SMS credits when an authenticated user tries to verify a phone owned by another account
+  if (purpose === 'verify_phone' && userId) {
+    const { data: conflict } = await admin
+      .from('profiles')
+      .select('id')
+      .eq('phone', phone)
+      .not('phone_verified_at', 'is', null)
+      .neq('id', userId)
+      .maybeSingle()
+
+    if (conflict) {
+      return NextResponse.json(
+        { error: 'Цей номер телефону вже підтверджено в іншому акаунті Zooprofi.' },
+        { status: 409 }
+      )
+    }
+  }
+
   const ipHash = hashClientIp(clientIp(request))
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
 

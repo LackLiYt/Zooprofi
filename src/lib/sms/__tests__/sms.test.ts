@@ -7,7 +7,7 @@ import {
   hashOtpCode,
   timingSafeEqualHex,
 } from '../otp'
-import { resolveSmsProviderName } from '../providers'
+import { parseSmsClubResponse, resolveSmsProviderName } from '../providers'
 import {
   buildSyntheticSmsEmail,
   isSyntheticEmail,
@@ -54,4 +54,18 @@ test('guards against silent mock SMS fallback in production', () => {
   assert.equal(resolveSmsProviderName('turbosms', 'production'), 'turbosms')
   assert.throws(() => resolveSmsProviderName(undefined, 'production'))
   assert.throws(() => resolveSmsProviderName('unknown_gw', 'development'))
+})
+
+test('validates SMSClub HTTP 200 responses and rejects error payloads', () => {
+  const ok = parseSmsClubResponse(
+    JSON.stringify({ success_request: { info: { '1049281': '380501234567' } } })
+  )
+  assert.equal(ok.messageId, '1049281')
+
+  assert.throws(() =>
+    parseSmsClubResponse(
+      JSON.stringify({ success_request: { add_info: { '380501234567': 'Invalid src_addr' } } })
+    )
+  )
+  assert.throws(() => parseSmsClubResponse(JSON.stringify({ error: 'Unauthorized' })))
 })
