@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { LogoutButton } from '@/components/logout-button'
 import {
+  Headset,
   LayoutDashboard,
   MapPin,
   MessageSquare,
@@ -20,6 +21,7 @@ const nav = [
   { href: '/admin/brands', label: 'Бренди', icon: Bookmark },
   { href: '/admin/promotions', label: 'Акції', icon: Tag },
   { href: '/admin/orders', label: 'Замовлення', icon: ShoppingCart },
+  { href: '/admin/support', label: 'Підтримка', icon: Headset },
   { href: '/admin/reviews', label: 'Відгуки', icon: MessageSquare },
   { href: '/admin/locations', label: 'Магазини', icon: MapPin },
   { href: '/admin/users', label: 'Користувачі', icon: Users },

@@ -7,6 +7,7 @@ import {
 } from '../notifications/dispatcher'
 import {
   buildAdminOrderKeyboard,
+  buildAdminSupportKeyboard,
   buildOrderCustomerKeyboard,
   escapeHtml,
   formatAdminNewOrderMessage,
@@ -14,6 +15,17 @@ import {
   shortOrderId,
   type OrderNotificationData,
 } from '../notifications/templates'
+import { looksLikePhoneEntry } from '../support/context'
+import { STORE_SUPPORT_PHONE } from '../support/knowledge'
+import {
+  closeSupportTicketByUser,
+  escalateSupportTicket,
+  getActiveSupportTicketByChat,
+  handleSupportMessage,
+  openOrGetActiveSupportTicket,
+  updateSupportTicketByStaff,
+  type HandleSupportMessageResult,
+} from '../support/service'
 import {
   mainMenuKeyboard,
   optionalUrlButton,
@@ -122,6 +134,33 @@ export interface TelegramHandlerDeps {
   listUserPersonalPromos?: (profile: LinkedProfileRow) => Promise<BotPersonalPromo[]>
   listPetSaleHighlights?: (userId: string) => Promise<BotSaleHighlight[]>
   countUserStats?: (userId: string) => Promise<{ ordersCount: number; petsCount: number }>
+  openSupportChat?: (params: {
+    chatId: number
+    telegramUserId: number
+    telegramUsername: string | null
+    userId?: string | null
+  }) => Promise<void>
+  hasActiveSupportTicket?: (chatId: number) => Promise<boolean>
+  handleSupportMessage?: (params: {
+    chatId: number
+    telegramUserId: number
+    telegramUsername: string | null
+    userId?: string | null
+    text: string
+  }) => Promise<HandleSupportMessageResult>
+  escalateSupport?: (params: {
+    chatId: number
+    telegramUserId: number
+    telegramUsername: string | null
+    userId?: string | null
+    reason: string
+  }) => Promise<void>
+  closeSupport?: (chatId: number) => Promise<boolean>
+  updateSupportTicketAsStaff?: (params: {
+    ticketId: string
+    actorId: string
+    action: 'take' | 'close'
+  }) => Promise<{ ok: true; status: string; subject: string | null } | { ok: false; error: string }>
   siteUrl?: string
 }
 
@@ -474,6 +513,51 @@ export function createSupabaseTelegramDeps(
         admin.from('pets').select('id', { count: 'exact', head: true }).eq('user_id', userId),
       ])
       return { ordersCount: ordersRes.count ?? 0, petsCount: petsRes.count ?? 0 }
+    },
+    async openSupportChat({ chatId, telegramUserId, telegramUsername, userId }) {
+      await openOrGetActiveSupportTicket(admin, {
+        chatId,
+        telegramUserId,
+        telegramUsername,
+        userId,
+      })
+    },
+    async hasActiveSupportTicket(chatId) {
+      const active = await getActiveSupportTicketByChat(admin, chatId)
+      return Boolean(active)
+    },
+    async handleSupportMessage({ chatId, telegramUserId, telegramUsername, userId, text }) {
+      return handleSupportMessage({
+        admin,
+        api,
+        chatId,
+        telegramUserId,
+        telegramUsername,
+        userId,
+        text,
+        siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.ua').replace(/\/$/, ''),
+      })
+    },
+    async escalateSupport({ chatId, telegramUserId, telegramUsername, userId, reason }) {
+      await escalateSupportTicket(admin, {
+        chatId,
+        telegramUserId,
+        telegramUsername,
+        userId,
+        reason,
+        api,
+      })
+    },
+    async closeSupport(chatId) {
+      return closeSupportTicketByUser(admin, chatId)
+    },
+    async updateSupportTicketAsStaff({ ticketId, actorId, action }) {
+      if (!UUID_RE.test(ticketId)) {
+        return { ok: false, error: 'Некоректний ID звернення.' }
+      }
+      const res = await updateSupportTicketByStaff(admin, { ticketId, actorId, action })
+      if (!res.ok) return res
+      return { ok: true, status: res.ticket.status, subject: res.ticket.subject }
     },
   }
 }
@@ -895,6 +979,76 @@ async function handleCallbackQuery(
     return { handled: true, reason: 'admin_status_updated' }
   }
 
+  // 6. Customer support inline actions
+  if (data === 'sup:escalate') {
+    if (!deps.escalateSupport) {
+      await answer('Підтримка тимчасово недоступна.', true)
+      return { handled: true, reason: 'support_unavailable' }
+    }
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    await deps.escalateSupport({
+      chatId,
+      telegramUserId: cq.from.id,
+      telegramUsername: cq.from.username ?? null,
+      userId: profile?.id ?? null,
+      reason: 'Клієнт натиснув «Покликати оператора»',
+    })
+    await deps.api.sendMessage(
+      chatId,
+      `Передав ваше звернення живому менеджеру Zooprofi 👨‍💼\nВідповідь прийде просто сюди (робочі години: 09:00–20:00, тел. ${escapeHtml(STORE_SUPPORT_PHONE)}).`,
+      { parseMode: 'HTML' }
+    )
+    await answer('Передано менеджеру ✓')
+    return { handled: true, reason: 'support_escalated' }
+  }
+
+  if (data === 'sup:close') {
+    if (deps.closeSupport) {
+      await deps.closeSupport(chatId)
+    }
+    await deps.api.sendMessage(
+      chatId,
+      'Радий був допомогти! 🐾 Якщо зʼявляться ще питання — просто напишіть або натисніть «💬 Підтримка».',
+      mainMenuKeyboard()
+    )
+    await answer('Діалог закрито ✓')
+    return { handled: true, reason: 'support_closed' }
+  }
+
+  // 7. Staff inline actions on support escalation alerts (STRICT DB role check!)
+  const supportAdminMatch = data.match(/^sup:(take|adm_close):([^:]+)$/)
+  if (supportAdminMatch) {
+    const [, actionRaw, ticketId] = supportAdminMatch
+    const profile = await deps.findProfileByTelegramUser?.(cq.from.id)
+    if (!profile || !['admin', 'manager'].includes(profile.role)) {
+      await answer('⛔ Недостатньо прав для керування зверненнями.', true)
+      return { handled: true, reason: 'support_admin_forbidden' }
+    }
+    const action = actionRaw === 'take' ? 'take' : 'close'
+    const res = await deps.updateSupportTicketAsStaff?.({
+      ticketId,
+      actorId: profile.id,
+      action,
+    })
+    if (!res || !res.ok) {
+      await answer(res?.error ?? 'Не вдалося оновити звернення.', true)
+      return { handled: true, reason: 'support_admin_failed' }
+    }
+    const actorName = escapeHtml(profile.full_name ?? 'Менеджер')
+    const shortId = escapeHtml(ticketId.slice(0, 8))
+    const stateLabel = action === 'take' ? 'Взято в роботу' : 'Закрито'
+    const bodyLines = [
+      `🎫 <b>Звернення #${shortId}</b> — <b>${stateLabel}</b> (${actorName})`,
+      res.subject ? `Тема: ${escapeHtml(res.subject)}` : '',
+    ].filter(Boolean)
+    await safeEdit(chatId, messageId, bodyLines.join('\n'), {
+      parseMode: 'HTML',
+      replyMarkup: buildAdminSupportKeyboard(ticketId, siteUrl, action === 'close'),
+    })
+    await answer(`${stateLabel} ✓`)
+    return { handled: true, reason: action === 'take' ? 'support_taken' : 'support_admin_closed' }
+  }
+
   await answer()
   return { handled: false, reason: 'unknown_callback' }
 }
@@ -1161,6 +1315,38 @@ export async function handleTelegramUpdate(
     return { handled: true, reason: 'notifications_shown' }
   }
 
+  // 5b. Support command / button
+  if (/^\/support\b/i.test(text) || text === '💬 Підтримка') {
+    const profile = await deps.findProfileByTelegramUser?.(from.id)
+    await deps.openSupportChat?.({
+      chatId,
+      telegramUserId: from.id,
+      telegramUsername: from.username ?? null,
+      userId: profile?.id ?? null,
+    })
+    await deps.api.sendMessage(
+      chatId,
+      [
+        '<b>💬 Підтримка Zooprofi</b>',
+        '',
+        'Напишіть ваше питання — я допоможу з графіком і адресами магазинів, доставкою, наявністю й цінами товарів або статусом замовлення.',
+        'Якщо потрібна допомога людини — натисніть «Покликати оператора».',
+      ].join('\n'),
+      {
+        parseMode: 'HTML',
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              { text: '👨‍💼 Покликати оператора', callback_data: 'sup:escalate' },
+              { text: '✔️ Закрити', callback_data: 'sup:close' },
+            ],
+          ],
+        },
+      }
+    )
+    return { handled: true, reason: 'support_opened' }
+  }
+
   // 6. Help
   if (/^\/help\b/i.test(text) || text === 'ℹ️ Допомога') {
     const helpBtn = optionalUrlButton('🛒 Відкрити Zooprofi', siteUrl)
@@ -1169,12 +1355,14 @@ export async function handleTelegramUpdate(
       [
         '<b>🐾 Zooprofi — допомога</b>',
         '',
+        '• /support — техпідтримка (AI-помічник + менеджер)',
         '• /orders — переглянути останні замовлення',
         '• /order #ID — знайти замовлення за номером',
         '• /promos — мої персональні акції та бонуси',
         '• /notifications — налаштувати сповіщення',
         '• /cancel — скасувати поточну дію',
         '',
+        `Телефон підтримки: ${escapeHtml(STORE_SUPPORT_PHONE)}`,
         `Каталог та контакти магазинів: ${escapeHtml(siteUrl)}`,
       ].join('\n'),
       {
@@ -1185,13 +1373,50 @@ export async function handleTelegramUpdate(
     return { handled: true, reason: 'help_shown' }
   }
 
-  // 7. Plain text when user might try typing phone number manually
+  // 7. Plain text routing: protect awaiting_contact phone verification first,
+  // then route to AI/human support for linked users or users with an open support ticket.
   if (text) {
+    const awaiting = await deps.findAwaitingTokenByTelegramUser(from.id)
+    if (awaiting) {
+      await deps.api.sendMessage(
+        chatId,
+        'Для підтвердження номера не можна вводити текст вручну — натисніть кнопку «📱 Поділитися номером телефону» під полем вводу або надішліть /cancel.',
+        requestContactKeyboard()
+      )
+      return { handled: true, reason: 'plain_text_prompted' }
+    }
+
     const linked = await deps.findProfileByTelegramUser?.(from.id)
+    const activeTicket =
+      !linked && deps.hasActiveSupportTicket ? await deps.hasActiveSupportTicket(chatId) : false
+
+    if ((linked || activeTicket) && deps.handleSupportMessage && !looksLikePhoneEntry(text)) {
+      const supRes = await deps.handleSupportMessage({
+        chatId,
+        telegramUserId: from.id,
+        telegramUsername: from.username ?? null,
+        userId: linked?.id ?? null,
+        text,
+      })
+
+      const buttons: Array<{ text: string; callback_data: string }> = []
+      if (supRes.needsEscalationButton) {
+        buttons.push({ text: '👨‍💼 Покликати оператора', callback_data: 'sup:escalate' })
+      }
+      buttons.push({ text: '✔️ Вирішено', callback_data: 'sup:close' })
+
+      await deps.api.sendMessage(chatId, escapeHtml(supRes.replyText), {
+        parseMode: 'HTML',
+        disableWebPagePreview: true,
+        replyMarkup: { inline_keyboard: [buttons] },
+      })
+      return { handled: true, reason: `support_${supRes.mode}` }
+    }
+
     if (linked) {
       await deps.api.sendMessage(
         chatId,
-        'Оберіть дію в меню нижче або скористайтесь командами /orders, /notifications, /help.',
+        'Оберіть дію в меню нижче або скористайтесь командами /support, /orders, /notifications, /help.',
         mainMenuKeyboard()
       )
       return { handled: true, reason: 'menu_hint' }
@@ -1199,7 +1424,7 @@ export async function handleTelegramUpdate(
 
     await deps.api.sendMessage(
       chatId,
-      'Для підтвердження номера не можна вводити текст вручну — натисніть кнопку «📱 Поділитися номером телефону» під полем вводу або надішліть /start.',
+      'Для підтвердження номера натисніть кнопку «📱 Поділитися номером телефону» під полем вводу. Якщо у вас питання про магазин чи товар — надішліть /support.',
       requestContactKeyboard()
     )
     return { handled: true, reason: 'plain_text_prompted' }

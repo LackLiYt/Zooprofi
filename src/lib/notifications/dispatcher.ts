@@ -2,11 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createTelegramApiClient, type TelegramApiClient } from '../telegram/api'
 import {
   buildAdminOrderKeyboard,
+  buildAdminSupportKeyboard,
   buildOrderCustomerKeyboard,
   buildPersonalPromoKeyboard,
   formatAdminNewOrderMessage,
   formatAdminOrderCancelledMessage,
   formatAdminOrderUpdatedMessage,
+  formatAdminSupportEscalationMessage,
+  formatAdminSupportUserMessage,
   formatLowStockMessage,
   formatOrderCreatedCustomerMessage,
   formatOrderStatusCustomerMessage,
@@ -259,6 +262,31 @@ function renderNotification(
           description: typeof p.description === 'string' ? p.description : null,
         }),
         replyMarkup: buildPersonalPromoKeyboard(siteUrl),
+      }
+    }
+    case 'support_escalation': {
+      if (typeof p.ticketId !== 'string' || !p.ticketId) return null
+      return {
+        text: formatAdminSupportEscalationMessage({
+          ticketId: p.ticketId,
+          telegramUsername: typeof p.telegramUsername === 'string' ? p.telegramUsername : null,
+          subject: typeof p.subject === 'string' ? p.subject : null,
+          message: typeof p.message === 'string' ? p.message : '',
+          reason: typeof p.reason === 'string' ? p.reason : null,
+        }),
+        replyMarkup: buildAdminSupportKeyboard(p.ticketId, siteUrl, false),
+      }
+    }
+    case 'support_user_message': {
+      if (typeof p.ticketId !== 'string' || !p.ticketId) return null
+      return {
+        text: formatAdminSupportUserMessage({
+          ticketId: p.ticketId,
+          telegramUsername: typeof p.telegramUsername === 'string' ? p.telegramUsername : null,
+          subject: typeof p.subject === 'string' ? p.subject : null,
+          message: typeof p.message === 'string' ? p.message : '',
+        }),
+        replyMarkup: buildAdminSupportKeyboard(p.ticketId, siteUrl, false),
       }
     }
     default:
