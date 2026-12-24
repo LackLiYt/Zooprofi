@@ -1,4 +1,5 @@
 import { getAdminUsers, updateUserRole } from '@/lib/admin/actions'
+import { UserPromoControls } from '@/components/admin/user-promo-controls'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,6 +36,8 @@ interface AdminUserRow {
   last_name?: string | null
   phone?: string | null
   role?: string | null
+  personal_promo_enabled?: boolean | null
+  promo_tags?: string[] | null
   created_at: string
 }
 
@@ -79,6 +82,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
             <TableHead>Ім&apos;я</TableHead>
             <TableHead>Телефон</TableHead>
             <TableHead>Роль</TableHead>
+            <TableHead>Персональні акції</TableHead>
             <TableHead>Дата реєстрації</TableHead>
             <TableHead>Дії</TableHead>
           </TableRow>
@@ -86,7 +90,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
         <TableBody>
           {filtered.length === 0 && (
             <TableRow>
-              <TableCell colSpan={5} className="text-center text-muted-foreground">
+              <TableCell colSpan={6} className="text-center text-muted-foreground">
                 Нічого не знайдено
               </TableCell>
             </TableRow>
@@ -99,6 +103,14 @@ export default async function AdminUsersPage({ searchParams }: Props) {
                 <Badge variant={roleVariants[u.role ?? ''] ?? 'outline'}>
                   {roleLabels[u.role ?? ''] ?? u.role}
                 </Badge>
+              </TableCell>
+              <TableCell>
+                <UserPromoControls
+                  userId={u.id}
+                  userName={u.full_name ?? u.first_name ?? 'Клієнт'}
+                  personalPromoEnabled={u.personal_promo_enabled !== false}
+                  initialTags={u.promo_tags ?? []}
+                />
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">
                 {new Date(u.created_at).toLocaleDateString('uk-UA')}

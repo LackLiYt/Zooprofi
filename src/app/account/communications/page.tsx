@@ -47,6 +47,7 @@ export default async function AccountCommunicationsPage() {
             initialOrderAlerts={Boolean(profile.telegram_notifications_enabled ?? true)}
             initialPromoOptIn={Boolean(profile.telegram_promo_opt_in ?? true)}
             initialStaffAlerts={Boolean(profile.telegram_staff_alerts ?? false)}
+            initialPersonalPromo={Boolean(profile.personal_promo_enabled ?? true)}
           />
         </section>
       )}

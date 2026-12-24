@@ -6,6 +6,7 @@ import {
   ShoppingCart,
   Heart,
   PawPrint,
+  Tag,
   MessageSquare,
   User,
   Eye,
@@ -15,6 +16,7 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { href: '/account/orders', label: 'Мої замовлення', icon: ShoppingCart },
   { href: '/wishlist', label: 'Обрані товари', icon: Heart },
+  { href: '/account/promotions', label: 'Персональні акції', icon: Tag },
   { href: '/account/pets', label: 'Мої улюбленці', icon: PawPrint },
   { href: '/account/communications', label: 'Історія комунікацій', icon: MessageSquare },
   { href: '/account', label: 'Персональні дані', icon: User, exact: true },

@@ -294,10 +294,89 @@ export async function getAdminUsers() {
   const supabase = await createClient()
   const { data } = await supabase
     .from('profiles')
-    .select('id, full_name, phone, first_name, last_name, role, created_at')
+    .select(
+      'id, full_name, phone, first_name, last_name, role, personal_promo_enabled, promo_tags, created_at'
+    )
     .order('created_at', { ascending: false })
 
   return data ?? []
+}
+
+export async function updateUserPromoTags(userId: string, tags: string[]) {
+  const supabase = await requireStaff()
+  const cleanTags = Array.from(
+    new Set(
+      tags
+        .map((t) => t.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''))
+        .filter(Boolean)
+    )
+  ).slice(0, 12)
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ promo_tags: cleanTags })
+    .eq('id', userId)
+
+  if (error) throw new Error(error.message)
+
+  await auditLog('update_promo_tags', 'profiles', userId, { promo_tags: cleanTags })
+  revalidatePath('/admin/users')
+  revalidatePath('/account/promotions')
+}
+
+export async function issuePersonalPromoCode(input: {
+  userId: string
+  code: string
+  discountType: 'percent' | 'fixed'
+  discountValue: number
+  minOrderTotal?: number | null
+  expiresAt?: string | null
+  description?: string | null
+}) {
+  const supabase = await requireStaff()
+  const code = input.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+  if (code.length < 3 || code.length > 32) {
+    throw new Error('Код має містити від 3 до 32 латинських символів/цифр')
+  }
+  if (!Number.isFinite(input.discountValue) || input.discountValue <= 0) {
+    throw new Error('Знижка має бути більшою за 0')
+  }
+  if (input.discountType === 'percent' && input.discountValue > 90) {
+    throw new Error('Відсоткова знижка не може перевищувати 90%')
+  }
+
+  const { data, error } = await supabase
+    .from('promo_codes')
+    .insert({
+      code,
+      discount_type: input.discountType,
+      discount_value: input.discountValue,
+      min_order_total: input.minOrderTotal ?? null,
+      max_uses: 1,
+      used_count: 0,
+      expires_at: input.expiresAt || null,
+      is_active: true,
+      is_personalized: true,
+      target_user_id: input.userId,
+      description: input.description?.trim() || null,
+    })
+    .select('id, code')
+    .single()
+
+  if (error) {
+    if (error.code === '23505') throw new Error(`Промокод ${code} уже існує`)
+    throw new Error(error.message)
+  }
+
+  await auditLog('issue_personal_promo', 'promo_codes', String(data.id), {
+    target_user_id: input.userId,
+    code: data.code,
+    discount_type: input.discountType,
+    discount_value: input.discountValue,
+  })
+  revalidatePath('/admin/users')
+  revalidatePath('/account/promotions')
+  return data
 }
 
 export interface AdminLocationRow {

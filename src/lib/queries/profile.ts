@@ -8,12 +8,74 @@ export async function getCurrentProfile() {
   const { data } = await supabase
     .from('profiles')
     .select(
-      'id, full_name, first_name, last_name, middle_name, birth_date, phone, role, progress, pet_tier, telegram_user_id, telegram_username, phone_verified_at, phone_verified_via, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts'
+      'id, full_name, first_name, last_name, middle_name, birth_date, phone, role, progress, pet_tier, telegram_user_id, telegram_username, phone_verified_at, phone_verified_via, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts, personal_promo_enabled, promo_tags'
     )
     .eq('id', user.id)
     .single()
 
   return data
+}
+
+export interface PersonalizedPromoCode {
+  id: number
+  code: string
+  discount_type: string
+  discount_value: number
+  min_order_total: number | null
+  expires_at: string | null
+  description: string | null
+  target_user_id: string | null
+  target_tag: string | null
+  is_personalized: boolean
+}
+
+export async function getUserPersonalizedPromoCodes(
+  userId: string,
+  personalPromoEnabled: boolean,
+  promoTags: string[]
+): Promise<PersonalizedPromoCode[]> {
+  if (!personalPromoEnabled) return []
+
+  const supabase = await createClient()
+  const [{ data: codes }, { data: usages }] = await Promise.all([
+    supabase
+      .from('promo_codes')
+      .select(
+        'id, code, discount_type, discount_value, min_order_total, expires_at, description, target_user_id, target_tag, is_personalized, max_uses, used_count'
+      )
+      .eq('is_active', true)
+      .eq('is_personalized', true)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('promo_code_usages')
+      .select('promo_code_id')
+      .eq('user_id', userId),
+  ])
+
+  const usedIds = new Set((usages ?? []).map((u) => u.promo_code_id))
+  const tagSet = new Set(promoTags)
+
+  return (codes ?? [])
+    .filter((c) => !c.expires_at || new Date(c.expires_at).getTime() > Date.now())
+    .filter((c) => c.max_uses == null || c.used_count < c.max_uses)
+    .filter((c) => !usedIds.has(c.id))
+    .filter((c) => {
+      if (c.target_user_id && c.target_user_id !== userId) return false
+      if (c.target_tag && !tagSet.has(c.target_tag)) return false
+      return true
+    })
+    .map((c) => ({
+      id: c.id,
+      code: c.code,
+      discount_type: c.discount_type,
+      discount_value: Number(c.discount_value),
+      min_order_total: c.min_order_total != null ? Number(c.min_order_total) : null,
+      expires_at: c.expires_at,
+      description: c.description,
+      target_user_id: c.target_user_id,
+      target_tag: c.target_tag,
+      is_personalized: Boolean(c.is_personalized),
+    }))
 }
 
 export interface AccountSidebarStats {
