@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { clerkClient } from '@clerk/nextjs/server'
 import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -100,32 +101,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: ensured.error }, { status: 409 })
   }
 
-  // Mint standard Supabase SSR session cookies via server-side one-time magiclink hash
-  const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
-    type: 'magiclink',
-    email: ensured.email,
-  })
-
-  const hashedToken = linkData?.properties?.hashed_token
-  if (linkErr || !hashedToken) {
-    return NextResponse.json(
-      { error: linkErr?.message ?? 'Не вдалося створити сесію входу' },
-      { status: 500 }
-    )
-  }
-
-  const supabase = await createClient()
-  const { error: verifyErr } = await supabase.auth.verifyOtp({
-    token_hash: hashedToken,
-    type: 'magiclink',
-  })
-
-  if (verifyErr) {
-    return NextResponse.json({ error: verifyErr.message }, { status: 500 })
+  // Clerk sign-in token: client exchanges it via useSignIn().signIn.ticket({ ticket })
+  const clerk = await clerkClient()
+  const ticket = await clerk.signInTokens
+    .createSignInToken({ userId: ensured.clerkUserId, expiresInSeconds: 600 })
+    .catch(() => null)
+  if (!ticket?.token) {
+    return NextResponse.json({ error: 'Не вдалося створити сесію входу' }, { status: 500 })
   }
 
   return NextResponse.json({
     ok: true,
+    ticket: ticket.token,
     redirectTo,
     created: ensured.created,
   })

@@ -20,9 +20,9 @@ export async function POST(request: Request) {
   }
 
   const botUsername = process.env.TELEGRAM_BOT_USERNAME
-  if (!botUsername || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!botUsername) {
     return NextResponse.json(
-      { error: 'Telegram-бот ще не налаштовано (перевірте TELEGRAM_BOT_USERNAME і SUPABASE_SERVICE_ROLE_KEY).' },
+      { error: 'Telegram-бот ще не налаштовано (перевірте TELEGRAM_BOT_USERNAME).' },
       { status: 503 }
     )
   }

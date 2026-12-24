@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import verify_token
@@ -31,7 +31,10 @@ async def get_current_profile(
             detail="Invalid token payload",
         )
 
-    result = await db.execute(select(Profile).where(Profile.id == user_id))
+    # Clerk tokens carry the Clerk user id in `sub`; migrated profiles link via clerk_user_id (id fallback for legacy tokens).
+    result = await db.execute(
+        select(Profile).where(or_(Profile.clerk_user_id == user_id, Profile.id == user_id))
+    )
     profile = result.scalar_one_or_none()
 
     if not profile:

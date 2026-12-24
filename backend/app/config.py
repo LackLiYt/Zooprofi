@@ -8,11 +8,15 @@ class Settings(BaseSettings):
     app_name: str = "Zooprofi API"
     debug: bool = False
 
-    # Supabase
+    # Supabase (Postgres only after Clerk cutover)
     supabase_url: str
     supabase_anon_key: str
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
+
+    # Clerk (auth provider)
+    clerk_jwks_url: str = ""
+    clerk_issuer: str = ""
 
     # Database (asyncpg connection string to Supabase Postgres)
     database_url: str

@@ -1,5 +1,5 @@
-import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { clerkClient } from '@clerk/nextjs/server'
 import { buildSyntheticTelegramEmail } from './phone'
 
 export interface TelegramIdentityInput {
@@ -13,6 +13,7 @@ export interface TelegramIdentityInput {
 export interface EnsureAccountResult {
   ok: true
   userId: string
+  clerkUserId: string
   email: string
   created: boolean
 }
@@ -26,20 +27,26 @@ export async function ensureTelegramAccount(
   admin: SupabaseClient,
   identity: TelegramIdentityInput
 ): Promise<EnsureAccountResult | EnsureAccountConflict> {
+  const clerk = await clerkClient()
+
   // 1. Existing profile already linked to this Telegram user
   const { data: byTg } = await admin
     .from('profiles')
-    .select('id, phone, phone_verified_at')
+    .select('id, clerk_user_id, phone, phone_verified_at')
     .eq('telegram_user_id', identity.telegramUserId)
     .maybeSingle()
 
   if (byTg?.id) {
-    const { data: authUser, error: userErr } = await admin.auth.admin.getUserById(byTg.id)
-    if (userErr || !authUser.user?.email) {
+    const clerkUserId = (byTg as { clerk_user_id?: string | null }).clerk_user_id
+    if (!clerkUserId) {
       return { ok: false, error: 'Не вдалося знайти обліковий запис для цього Telegram.' }
     }
+    const clerkUser = await clerk.users.getUser(clerkUserId).catch(() => null)
+    const email =
+      clerkUser?.primaryEmailAddress?.emailAddress ??
+      clerkUser?.emailAddresses[0]?.emailAddress ??
+      buildSyntheticTelegramEmail(identity.telegramUserId)
 
-    // Keep verified phone & username fresh (avoiding unique conflict if changed to someone else's verified phone)
     const { data: phoneTaken } = await admin
       .from('profiles')
       .select('id')
@@ -58,16 +65,9 @@ export async function ensureTelegramAccount(
     }
 
     const { error: updErr } = await admin.from('profiles').update(profileUpdate).eq('id', byTg.id)
-    if (updErr) {
-      return { ok: false, error: updErr.message }
-    }
+    if (updErr) return { ok: false, error: updErr.message }
 
-    return {
-      ok: true,
-      userId: byTg.id,
-      email: authUser.user.email,
-      created: false,
-    }
+    return { ok: true, userId: byTg.id, clerkUserId, email, created: false }
   }
 
   // 2. Do NOT silently hijack an existing account that already verified this phone
@@ -86,52 +86,62 @@ export async function ensureTelegramAccount(
     }
   }
 
-  // 3. Create new Supabase Auth user with synthetic non-deliverable email
+  // 3. Create profile row first so its UUID can become the Clerk externalId
   const email = buildSyntheticTelegramEmail(identity.telegramUserId)
-  const fullName = [identity.firstName, identity.lastName].filter(Boolean).join(' ').trim() || identity.telegramUsername || 'Клієнт Zooprofi'
+  const fullName =
+    [identity.firstName, identity.lastName].filter(Boolean).join(' ').trim() ||
+    identity.telegramUsername ||
+    'Клієнт Zooprofi'
 
-  const { data: created, error: createErr } = await admin.auth.admin.createUser({
-    email,
-    password: crypto.randomBytes(32).toString('base64url'),
-    email_confirm: true,
-    user_metadata: {
+  const { data: profile, error: profileErr } = await admin
+    .from('profiles')
+    .insert({
       full_name: fullName,
+      first_name: identity.firstName,
+      last_name: identity.lastName,
       phone: identity.verifiedPhone,
+      phone_verified_at: new Date().toISOString(),
+      phone_verified_via: 'telegram',
       telegram_user_id: identity.telegramUserId,
-    },
-  })
+      telegram_username: identity.telegramUsername,
+    })
+    .select('id')
+    .single()
 
-  if (createErr || !created.user?.id) {
-    // Handle rare race where synthetic email already exists
-    if (createErr?.message?.toLowerCase().includes('already')) {
+  if (profileErr || !profile?.id) {
+    return { ok: false, error: profileErr?.message ?? 'Не вдалося створити акаунт' }
+  }
+  const userId = profile.id as string
+
+  let clerkUserId: string
+  try {
+    const created = await clerk.users.createUser({
+      emailAddress: [email],
+      firstName: identity.firstName ?? undefined,
+      lastName: identity.lastName ?? undefined,
+      externalId: userId,
+      skipPasswordRequirement: true,
+      publicMetadata: { telegram_user_id: identity.telegramUserId },
+    })
+    clerkUserId = created.id
+  } catch (err) {
+    await admin.from('profiles').delete().eq('id', userId)
+    const message = err instanceof Error ? err.message : 'Не вдалося створити акаунт'
+    if (message.toLowerCase().includes('already') || message.toLowerCase().includes('exists')) {
       return { ok: false, error: 'Акаунт із цим Telegram уже існує. Спробуйте увійти ще раз.' }
     }
-    return { ok: false, error: createErr?.message ?? 'Не вдалося створити акаунт' }
+    return { ok: false, error: message }
   }
 
-  const userId = created.user.id
-
-  const { error: profileErr } = await admin.from('profiles').update({
-    full_name: fullName,
-    first_name: identity.firstName,
-    last_name: identity.lastName,
-    phone: identity.verifiedPhone,
-    phone_verified_at: new Date().toISOString(),
-    phone_verified_via: 'telegram',
-    telegram_user_id: identity.telegramUserId,
-    telegram_username: identity.telegramUsername,
-  }).eq('id', userId)
-
-  if (profileErr) {
-    // Clean up orphaned auth user so future Telegram login attempts do not fail permanently
-    await admin.auth.admin.deleteUser(userId).catch(() => {})
-    return { ok: false, error: profileErr.message }
+  const { error: linkErr } = await admin
+    .from('profiles')
+    .update({ clerk_user_id: clerkUserId })
+    .eq('id', userId)
+  if (linkErr) {
+    await clerk.users.deleteUser(clerkUserId).catch(() => {})
+    await admin.from('profiles').delete().eq('id', userId)
+    return { ok: false, error: linkErr.message }
   }
 
-  return {
-    ok: true,
-    userId,
-    email,
-    created: true,
-  }
+  return { ok: true, userId, clerkUserId, email, created: true }
 }

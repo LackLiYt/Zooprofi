@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2, MessageSquare, SquarePen, Unlink } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { useClerk } from '@clerk/nextjs'
+import { updateContactPhone } from '@/lib/account/actions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,16 +31,7 @@ type ContactsProps = {
   hasTelegram?: boolean
 }
 
-type ProfilePhoneSnapshot = {
-  phone: string | null
-  phone_verified_at: string | null
-  phone_verified_via: string | null
-  telegram_username: string | null
-  telegram_user_id: number | null
-}
-
 export function Contacts({
-  userId,
   email,
   phone,
   phoneVerifiedAt,
@@ -47,8 +39,8 @@ export function Contacts({
   telegramUsername,
   hasTelegram,
 }: ContactsProps) {
-  const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
+  const { openUserProfile } = useClerk()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -66,65 +58,18 @@ export function Contacts({
   const [draftPhone, setDraftPhone] = useState(currentPhone)
   const [draftEmail, setDraftEmail] = useState(syntheticEmail ? '' : email)
 
-  const verifiedAtRef = useRef(verifiedAt)
+  // shortcut: no Realtime after Clerk cutover; refresh on focus picks up out-of-band (Telegram bot) verification.
   useEffect(() => {
-    verifiedAtRef.current = verifiedAt
-  }, [verifiedAt])
-
-  useEffect(() => {
-    let active = true
-
-    const applySnapshot = (row: Partial<ProfilePhoneSnapshot>) => {
-      if (!active) return
-      if ('phone' in row) setCurrentPhone(row.phone ?? '')
-      if ('phone_verified_at' in row) setVerifiedAt(row.phone_verified_at ?? null)
-      if ('phone_verified_via' in row) setVerifiedVia(row.phone_verified_via ?? null)
-      if ('telegram_username' in row) setTgUsername(row.telegram_username ?? null)
-      if ('telegram_user_id' in row) setLinkedTelegram(Boolean(row.telegram_user_id))
+    const refresh = () => {
+      if (document.visibilityState === 'visible') router.refresh()
     }
-
-    const refreshIfUnverified = async () => {
-      if (!active || document.visibilityState !== 'visible' || verifiedAtRef.current) return
-      const { data } = await supabase
-        .from('profiles')
-        .select('phone, phone_verified_at, phone_verified_via, telegram_username, telegram_user_id')
-        .eq('id', userId)
-        .maybeSingle()
-      if (data && data.phone_verified_at) {
-        applySnapshot(data as ProfilePhoneSnapshot)
-        router.refresh()
-      }
-    }
-
-    // Live updates via Supabase Realtime (works across tabs/devices/direct bot verification)
-    const channel = supabase
-      .channel(`profile-phone-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'profiles',
-          filter: `id=eq.${userId}`,
-        },
-        (payload) => {
-          applySnapshot(payload.new as Partial<ProfilePhoneSnapshot>)
-          router.refresh()
-        }
-      )
-      .subscribe()
-
-    // Fallback when browser tab wakes up or regains focus
-    document.addEventListener('visibilitychange', refreshIfUnverified)
-    window.addEventListener('focus', refreshIfUnverified)
-
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
     return () => {
-      active = false
-      document.removeEventListener('visibilitychange', refreshIfUnverified)
-      window.removeEventListener('focus', refreshIfUnverified)
-      void supabase.removeChannel(channel)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
     }
-  }, [supabase, userId, router])
+  }, [router])
 
   function startEdit() {
     setDraftPhone(currentPhone)
@@ -158,28 +103,17 @@ export function Contacts({
 
     try {
       if (nextPhone !== currentPhone) {
-        const { error: phoneErr } = await supabase
-          .from('profiles')
-          .update({ phone: nextPhone || null })
-          .eq('id', userId)
-        if (phoneErr) throw new Error(phoneErr.message)
-        // Postgres trigger also resets verification server-side
+        const phoneResult = await updateContactPhone(nextPhone)
+        if (!phoneResult.ok) throw new Error(phoneResult.error)
         setVerifiedAt(null)
         setVerifiedVia(null)
         setCurrentPhone(nextPhone)
       }
 
       if (nextEmail && nextEmail !== email) {
-        const { error: emailErr } = await supabase.auth.updateUser(
-          { email: nextEmail },
-          {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/account`,
-          }
-        )
-        if (emailErr) throw new Error(emailErr.message)
-        setEmailHint(
-          `На ${nextEmail} надіслано лист підтвердження. Перейдіть за посиланням у листі — пошта зміниться.`
-        )
+        // shortcut: email now lives in Clerk; open its profile UI instead of a custom change flow.
+        setEmailHint('Зміну email виконуйте у вікні профілю Clerk.')
+        void openUserProfile()
       }
 
       setEditing(false)

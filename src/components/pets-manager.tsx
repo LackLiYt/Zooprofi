@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, Trash2, Plus } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { deletePet, savePet } from '@/lib/account/actions'
 import { ukPlural } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,9 +51,8 @@ const genderLabels: Record<string, string> = {
   female: 'Самка',
 }
 
-export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userId: string }) {
+export function PetsManager({ initialPets }: { initialPets: Pet[]; userId?: string }) {
   const router = useRouter()
-  const supabase = createClient()
   const [pets, setPets] = useState<Pet[]>(initialPets)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -119,31 +118,16 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
       details: form.note.trim() ? { note: form.note.trim() } : null,
     }
 
+    const result = await savePet({ ...(editingId ? { id: editingId } : {}), ...form })
+    if (!result.ok) {
+      setError(result.error)
+      setSaving(false)
+      return
+    }
     if (editingId) {
-      const { error } = await supabase
-        .from('pets')
-        .update(payload)
-        .eq('id', editingId)
-      if (error) {
-        setError(error.message)
-        setSaving(false)
-        return
-      }
-      setPets((prev) =>
-        prev.map((p) => (p.id === editingId ? { ...p, ...payload } : p))
-      )
-    } else {
-      const { data, error } = await supabase
-        .from('pets')
-        .insert({ user_id: userId, ...payload })
-        .select()
-        .single()
-      if (error) {
-        setError(error.message)
-        setSaving(false)
-        return
-      }
-      setPets((prev) => [...prev, data as Pet])
+      setPets((prev) => prev.map((p) => (p.id === editingId ? { ...p, ...payload } : p)))
+    } else if (result.data) {
+      setPets((prev) => [...prev, { id: result.data!.id, ...payload }])
     }
 
     setDialogOpen(false)
@@ -155,9 +139,9 @@ export function PetsManager({ initialPets, userId }: { initialPets: Pet[]; userI
   async function handleDelete(id: string) {
     if (!window.confirm('Видалити улюбленця?')) return
     setDeleteError('')
-    const { error } = await supabase.from('pets').delete().eq('id', id)
-    if (error) {
-      setDeleteError(error.message)
+    const result = await deletePet(id)
+    if (!result.ok) {
+      setDeleteError(result.error)
       return
     }
     setPets((prev) => prev.filter((p) => p.id !== id))

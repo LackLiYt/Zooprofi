@@ -25,6 +25,17 @@ export async function POST(
     return NextResponse.json({ error: 'Invalid review id' }, { status: 400 })
   }
 
+  // Service-role client bypasses RLS, so approved check must be explicit (old 42501 fallback no longer fires).
+  const { data: review } = await supabase
+    .from('reviews')
+    .select('id')
+    .eq('id', reviewId)
+    .eq('is_approved', true)
+    .maybeSingle()
+  if (!review) {
+    return NextResponse.json({ error: 'Відгук недоступний' }, { status: 404 })
+  }
+
   const { data: existing } = await supabase
     .from('review_votes')
     .select('review_id')

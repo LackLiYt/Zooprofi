@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { Pencil, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 import { normalizePhoneE164 } from '@/lib/telegram/phone'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,7 +24,6 @@ const errorLabels: Record<string, string> = {
 
 export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsProps) {
   const router = useRouter()
-  const supabase = createClient()
   const [editOpen, setEditOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [error, setError] = useState('')
@@ -64,9 +62,14 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
   async function handleCancel() {
     setBusy(true)
     setError('')
-    const { error } = await supabase.rpc('cancel_order', { p_order_id: orderId })
-    if (error) {
-      setError(errorLabels[error.message] ?? error.message)
+    const res = await fetch(`/api/orders/${orderId}/actions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cancel' }),
+    }).catch(() => null)
+    const json = (await res?.json().catch(() => ({}))) as { error?: string }
+    if (!res?.ok) {
+      setError(errorLabels[json.error ?? ''] ?? json.error ?? 'Помилка скасування')
       setBusy(false)
       return
     }
@@ -126,13 +129,14 @@ export function OrderActions({ orderId, shippingAddress, notes }: OrderActionsPr
       nextShipping.post_code = form.post_code.trim()
     }
 
-    const { error } = await supabase.rpc('update_order_details', {
-      p_order_id: orderId,
-      p_shipping_address: nextShipping,
-      p_notes: form.notes.trim(),
-    })
-    if (error) {
-      setError(errorLabels[error.message] ?? error.message)
+    const res = await fetch(`/api/orders/${orderId}/actions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'update', shipping_address: nextShipping, notes: form.notes.trim() }),
+    }).catch(() => null)
+    const json = (await res?.json().catch(() => ({}))) as { error?: string }
+    if (!res?.ok) {
+      setError(errorLabels[json.error ?? ''] ?? json.error ?? 'Помилка збереження')
       setBusy(false)
       return
     }

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { SquarePen } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { updatePersonalData } from '@/lib/account/actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,7 +32,6 @@ export function PersonalData({
   profile: Profile
   pets?: PetSummary[]
 }) {
-  const supabase = createClient()
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -82,22 +81,17 @@ export function PersonalData({
     setSaving(true)
     setError('')
 
-    const full = [cleanFirst, cleanLast].filter(Boolean).join(' ').trim()
-    const { error: updErr } = await supabase
-      .from('profiles')
-      .update({
-        first_name: cleanFirst,
-        last_name: cleanLast || null,
-        middle_name: cleanMiddle || null,
-        birth_date: cleanBirth || null,
-        ...(full ? { full_name: full } : {}),
-      })
-      .eq('id', profile.id)
+    const result = await updatePersonalData({
+      first_name: cleanFirst,
+      last_name: cleanLast,
+      middle_name: cleanMiddle,
+      birth_date: cleanBirth,
+    })
 
     setSaving(false)
 
-    if (updErr) {
-      setError(updErr.message)
+    if (!result.ok) {
+      setError(result.error)
       return
     }
 

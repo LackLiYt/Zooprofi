@@ -1,18 +1,16 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sparkles } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { updateProfilePreference } from '@/lib/account/actions'
 
 export function PersonalPromoToggle({
-  userId,
   initialEnabled,
 }: {
   userId: string
   initialEnabled: boolean
 }) {
-  const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const [enabled, setEnabled] = useState(initialEnabled)
   const [saving, setSaving] = useState(false)
@@ -21,14 +19,11 @@ export function PersonalPromoToggle({
   async function handleToggle(next: boolean) {
     setSaving(true)
     setError('')
-    const { error: updErr } = await supabase
-      .from('profiles')
-      .update({ personal_promo_enabled: next })
-      .eq('id', userId)
+    const result = await updateProfilePreference('personal_promo_enabled', next)
 
     setSaving(false)
-    if (updErr) {
-      setError(updErr.message)
+    if (!result.ok) {
+      setError(result.error)
       return
     }
     setEnabled(next)

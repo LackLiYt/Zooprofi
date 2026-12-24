@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bell, Gift, ShieldAlert, Sparkles } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { updateProfilePreference } from '@/lib/account/actions'
 import { TelegramAuthButton } from '@/components/telegram-auth-button'
 
 interface NotificationPreferencesProps {
@@ -18,7 +18,6 @@ interface NotificationPreferencesProps {
 }
 
 export function NotificationPreferences({
-  userId,
   hasTelegram,
   telegramUsername,
   isStaff,
@@ -27,7 +26,6 @@ export function NotificationPreferences({
   initialStaffAlerts,
   initialPersonalPromo = true,
 }: NotificationPreferencesProps) {
-  const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const [linked, setLinked] = useState(hasTelegram)
   const [tgUser, setTgUser] = useState(telegramUsername)
@@ -49,15 +47,12 @@ export function NotificationPreferences({
     setSavingField(field)
     setError('')
 
-    const { error: updErr } = await supabase
-      .from('profiles')
-      .update({ [field]: nextValue })
-      .eq('id', userId)
+    const result = await updateProfilePreference(field, nextValue)
 
     setSavingField(null)
 
-    if (updErr) {
-      setError(updErr.message)
+    if (!result.ok) {
+      setError(result.error)
       return
     }
 

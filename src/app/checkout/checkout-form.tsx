@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Lock, Trash2, Truck, Store } from 'lucide-react'
 import { useCart, type CartItem } from '@/context/cart'
-import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/format'
 import {
@@ -116,12 +115,25 @@ function validate(
   }
 }
 
+export interface CheckoutInitialData {
+  fullName: string
+  phone: string
+  email: string
+  isSyntheticUser: boolean
+  userEmail: string | null
+  lastCity: string
+  lastNpBranch: string
+  lastDeliveryMethod?: DeliveryMethod
+}
+
 export function CheckoutForm({
   locations,
   onlinePaymentEnabled = false,
+  initialData,
 }: {
   locations: StoreLocation[]
   onlinePaymentEnabled?: boolean
+  initialData?: CheckoutInitialData
 }) {
   const {
     state,
@@ -135,7 +147,6 @@ export function CheckoutForm({
     clearPromo,
   } = useCart()
   const router = useRouter()
-  const supabase = createClient()
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<Partial<Record<FormKey, string>>>({})
@@ -275,8 +286,6 @@ export function CheckoutForm({
   }, [itemsKey, hydrated, promoCode])
 
   useEffect(() => {
-    let cancelled = false
-
     async function hydrate() {
       let draft: Partial<FormState> & { deliveryMethod?: DeliveryMethod; storeId?: string } = {}
       try {
@@ -289,12 +298,7 @@ export function CheckoutForm({
       const validDraftStore =
         draft.storeId && locations.some((l) => l.id === draft.storeId) ? draft.storeId : ''
 
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-      if (cancelled) return
-
-      if (!user) {
+      if (!initialData) {
         setUserEmail(null)
         setIsSyntheticUser(false)
         setForm((prev) => ({ ...prev, ...draft }))
@@ -303,49 +307,27 @@ export function CheckoutForm({
         ready.current = true
         return
       }
-      const synthetic = isSyntheticEmail(user.email)
-      setIsSyntheticUser(synthetic)
-      setUserEmail(synthetic ? null : (user.email ?? null))
+      setIsSyntheticUser(initialData.isSyntheticUser)
+      setUserEmail(initialData.userEmail)
 
-      const [{ data: profile }, { data: lastOrder }] = await Promise.all([
-        supabase.from('profiles').select('full_name, phone').eq('id', user.id).single(),
-        supabase
-          .from('orders')
-          .select('shipping_address')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ])
-      if (cancelled) return
-
-      const addr = lastOrder?.shipping_address as
-        | { city?: string; np_branch?: string; delivery_method?: DeliveryMethod }
-        | null
-        | undefined
-      const metaName = user.user_metadata?.full_name as string | undefined
-      const realEmail = !synthetic && user.email ? user.email : ''
       const cleanDraftEmail = draft.email && !isSyntheticEmail(draft.email) ? draft.email : ''
 
       setForm((prev) => ({
         ...prev,
         ...draft,
-        fullName: prev.fullName || draft.fullName || profile?.full_name || metaName || '',
-        phone: prev.phone || draft.phone || profile?.phone || '',
-        email: prev.email || cleanDraftEmail || realEmail,
-        city: prev.city || draft.city || addr?.city || '',
-        npBranch: prev.npBranch || draft.npBranch || addr?.np_branch || '',
+        fullName: prev.fullName || draft.fullName || initialData.fullName || '',
+        phone: prev.phone || draft.phone || initialData.phone || '',
+        email: prev.email || cleanDraftEmail || initialData.email,
+        city: prev.city || draft.city || initialData.lastCity || '',
+        npBranch: prev.npBranch || draft.npBranch || initialData.lastNpBranch || '',
       }))
-      setDeliveryMethod(draft.deliveryMethod ?? addr?.delivery_method ?? 'nova_poshta')
+      setDeliveryMethod(draft.deliveryMethod ?? initialData.lastDeliveryMethod ?? 'nova_poshta')
       setStoreId(validDraftStore)
       ready.current = true
     }
 
     hydrate()
-    return () => {
-      cancelled = true
-    }
-  }, [supabase, locations])
+  }, [initialData, locations])
 
   useEffect(() => {
     if (!ready.current) return

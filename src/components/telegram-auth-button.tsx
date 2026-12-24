@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink, Loader2, Send, X } from 'lucide-react'
+import { useSignIn } from '@clerk/nextjs'
 import { Button } from '@/components/ui/button'
 import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 export interface TelegramCompletePayload {
   ok?: boolean
+  ticket?: string
   redirectTo?: string
   phone?: string | null
   phoneVerifiedAt?: string | null
@@ -42,6 +44,7 @@ export function TelegramAuthButton({
   className,
   onCompleted,
 }: TelegramAuthButtonProps) {
+  const { signIn } = useSignIn()
   const safeRedirect = sanitizeRedirectPath(redirectTo, '/')
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [status, setStatus] = useState<'idle' | 'starting' | 'waiting' | 'completing' | 'done' | 'error'>('idle')
@@ -49,6 +52,8 @@ export function TelegramAuthButton({
   const [copied, setCopied] = useState(false)
   const completingRef = useRef(false)
   const onCompletedRef = useRef(onCompleted)
+  const signInRef = useRef(signIn)
+  signInRef.current = signIn
 
   useEffect(() => {
     onCompletedRef.current = onCompleted
@@ -99,10 +104,21 @@ export function TelegramAuthButton({
             return
           }
 
-          setStatus('done')
           if (onCompletedRef.current) {
+            setStatus('done')
             onCompletedRef.current(completeJson)
+          } else if (completeJson.ticket) {
+            const { error: ticketError } = await signInRef.current.ticket({ ticket: completeJson.ticket })
+            if (ticketError) {
+              setStatus('error')
+              setError('Не вдалося завершити вхід через Telegram')
+              completingRef.current = false
+              return
+            }
+            setStatus('done')
+            window.location.href = sanitizeRedirectPath(completeJson.redirectTo, safeRedirect)
           } else {
+            setStatus('done')
             window.location.href = sanitizeRedirectPath(completeJson.redirectTo, safeRedirect)
           }
         } else if (json.status === 'expired') {

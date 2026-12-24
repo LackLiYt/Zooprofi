@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { createPublicClient } from '@/lib/supabase/server'
 
 /**
@@ -190,33 +191,50 @@ export async function getProductBySlug(slug: string) {
   }
 }
 
+// shortcut: 5-min cache, revalidateTag('categories'/'brands') from admin on demand if stale lists ever hurt; category edits appear within 5 min otherwise.
+const getCategoriesCached = unstable_cache(
+  async (petType?: string) => {
+    const supabase = createPublicClient()
+
+    let query = supabase
+      .from('categories')
+      .select('id, name, slug, description, pet_type, image_url, parent_id')
+      .eq('is_active', true)
+      .order('name')
+
+    if (petType) {
+      query = query.eq('pet_type', petType)
+    }
+
+    const { data } = await query
+    return data ?? []
+  },
+  ['categories'],
+  { revalidate: 300, tags: ['categories'] }
+)
+
 export async function getCategories(options?: { petType?: string }) {
-  const supabase = createPublicClient()
-
-  let query = supabase
-    .from('categories')
-    .select('id, name, slug, description, pet_type, image_url, parent_id')
-    .eq('is_active', true)
-    .order('name')
-
-  if (options?.petType) {
-    query = query.eq('pet_type', options.petType)
-  }
-
-  const { data } = await query
-  return data ?? []
+  return getCategoriesCached(options?.petType)
 }
 
+const getBrandsCached = unstable_cache(
+  async () => {
+    const supabase = createPublicClient()
+
+    const { data } = await supabase
+      .from('brands')
+      .select('id, name, slug, logo_url')
+      .eq('is_active', true)
+      .order('name')
+
+    return data ?? []
+  },
+  ['brands'],
+  { revalidate: 300, tags: ['brands'] }
+)
+
 export async function getBrands() {
-  const supabase = createPublicClient()
-
-  const { data } = await supabase
-    .from('brands')
-    .select('id, name, slug, logo_url')
-    .eq('is_active', true)
-    .order('name')
-
-  return data ?? []
+  return getBrandsCached()
 }
 
 export async function getActiveProductSlugs(): Promise<string[]> {

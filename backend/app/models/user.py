@@ -12,9 +12,8 @@ user_role_enum = Enum("customer", "manager", "admin", name="user_role", create_t
 class Profile(Base):
     __tablename__ = "profiles"
 
-    id: Mapped[str] = mapped_column(
-        UUID(as_uuid=False), primary_key=True, comment="FK to auth.users(id)"
-    )
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True)
+    clerk_user_id: Mapped[str | None] = mapped_column(Text)
     full_name: Mapped[str | None] = mapped_column(Text)
     phone: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(

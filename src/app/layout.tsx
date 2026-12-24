@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Search, MessageCircle, Phone } from "lucide-react";
 import { MobileCategoryMenu } from "@/components/mobile-category-menu";
 import Image from "next/image";
@@ -65,10 +66,12 @@ export default function RootLayout({
   return (
     <html
       lang="uk"
+      suppressHydrationWarning
       className={`${inter.variable} ${poppins.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Providers>
+        <ClerkProvider signInUrl="/login" signUpUrl="/signup">
+          <Providers>
           <header>
             <div className="bg-brand text-text-on-brand">
               <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 md:py-3">
@@ -319,7 +322,8 @@ export default function RootLayout({
               </div>
             </div>
           </footer>
-        </Providers>
+          </Providers>
+        </ClerkProvider>
       </body>
     </html>
   );

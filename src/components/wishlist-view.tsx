@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ShoppingCart, Zap } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
 import { useWishlist } from '@/context/wishlist'
 import { useCart } from '@/context/cart'
 import { ProductCard } from '@/components/product-card'
@@ -41,45 +40,14 @@ export function WishlistView() {
         return
       }
 
-      const supabase = createClient()
-
-      const { data } = await supabase
-        .from('products')
-        .select(
-          'id, sku, name, slug, price, compare_at_price, currency, stock_qty, images, is_active, brand:brands(name)'
-        )
-        .in('id', ids)
-        .eq('is_active', true)
-
+      const res = await fetch(`/api/wishlist-products?ids=${ids.join(',')}`, { cache: 'no-store' }).catch(() => null)
+      const json = (await res?.json().catch(() => ({}))) as { products?: WishProduct[] }
       if (cancelled) return
-      const rows = ((data ?? []) as unknown as WishProduct[]).map((p) => ({
+      const rows = (json.products ?? []).map((p) => ({
         ...p,
         images: Array.isArray(p.images) ? p.images : [],
-        avg_rating: null as number | null,
+        avg_rating: p.avg_rating ?? null,
       }))
-
-      if (rows.length > 0) {
-        const { data: ratings } = await supabase
-          .from('reviews')
-          .select('product_id, rating')
-          .eq('is_approved', true)
-          .in(
-            'product_id',
-            rows.map((r) => r.id)
-          )
-
-        const sums = new Map<number, { sum: number; n: number }>()
-        for (const r of ratings ?? []) {
-          const acc = sums.get(r.product_id) ?? { sum: 0, n: 0 }
-          acc.sum += r.rating
-          acc.n += 1
-          sums.set(r.product_id, acc)
-        }
-        for (const p of rows) {
-          const acc = sums.get(p.id)
-          p.avg_rating = acc && acc.n > 0 ? acc.sum / acc.n : null
-        }
-      }
 
       if (cancelled) return
       const order = new Map(ids.map((id, i) => [id, i]))

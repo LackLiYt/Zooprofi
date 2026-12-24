@@ -35,19 +35,32 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoryPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams])
   const pet = getPetCategory(slug)
-  const categories = await getCategories(pet ? { petType: pet.petType } : undefined)
+  const page = Math.max(1, Math.min(10000, parseInt(query.page ?? '1', 10) || 1))
+  // Start both fetches together; products only depend on categories when a pet page filters by ?category=
+  const needsSelected = Boolean(pet && typeof query.category === 'string')
+  const categoriesPromise = getCategories(pet ? { petType: pet.petType } : undefined)
+  const productsPromise = needsSelected
+    ? null
+    : getActiveProducts({
+        ...(pet ? { petType: pet.petType } : { categorySlug: slug }),
+        limit: PAGE_SIZE,
+        page,
+      })
+  const categories = await categoriesPromise
   const cat = pet ? null : categories.find((c) => c.slug === slug)
   if (!pet && !cat) notFound()
   const selected =
     pet && typeof query.category === 'string'
       ? categories.find((c) => c.slug === query.category)
       : undefined
-  const page = Math.max(1, Math.min(10000, parseInt(query.page ?? '1', 10) || 1))
-  const result = await getActiveProducts({
-    ...(pet ? { petType: pet.petType, categorySlug: selected?.slug } : { categorySlug: slug }),
-    limit: PAGE_SIZE,
-    page,
-  })
+  const result = productsPromise
+    ? await productsPromise
+    : await getActiveProducts({
+        petType: pet!.petType,
+        categorySlug: selected?.slug,
+        limit: PAGE_SIZE,
+        page,
+      })
   const totalPages = Math.max(1, Math.ceil(result.count / PAGE_SIZE))
   const isOutOfRange = result.count > 0 && page > totalPages
 

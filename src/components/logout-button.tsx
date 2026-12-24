@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { useClerk } from '@clerk/nextjs'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -15,13 +15,13 @@ export function LogoutButton({
   variant?: 'outline' | 'nav'
 }) {
   const router = useRouter()
+  const { signOut } = useClerk()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function handleLogout() {
     setBusy(true)
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await signOut({ redirectUrl: '/login' })
     setBusy(false)
     setOpen(false)
     router.push('/login')

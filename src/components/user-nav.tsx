@@ -1,33 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Heart, LogIn, MessageCircle, User } from 'lucide-react'
 import { Menu } from '@base-ui/react/menu'
+import { useAuth } from '@clerk/nextjs'
 import { useWishlist } from '@/context/wishlist'
-import { createClient } from '@/lib/supabase/client'
 
 export default function UserNav() {
-  const [href, setHref] = useState('/login')
+  const { isSignedIn } = useAuth()
+  const href = isSignedIn ? '/account' : '/login'
   const { count } = useWishlist()
 
-  useEffect(() => {
-    const supabase = createClient()
-
-    supabase.auth.getUser().then(({ data }) => {
-      setHref(data.user ? '/account' : '/login')
-    })
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setHref(session?.user ? '/account' : '/login')
-    })
-
-    return () => subscription.unsubscribe()
-  }, [])
-
-  const isSignedIn = href === '/account'
   const itemClass = 'flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-gray-700 outline-none hover:bg-gray-100 data-[highlighted]:bg-gray-100'
 
   return (

@@ -72,7 +72,7 @@ export async function POST(
   context: { params: Promise<{ batchId: string }> }
 ) {
   try {
-    const { supabase } = await requireStaff()
+    const { supabase, user } = await requireStaff()
     const { batchId } = await context.params
     if (!UUID_RE.test(batchId)) {
       return NextResponse.json({ error: 'Некоректний ID батча' }, { status: 400 })
@@ -80,6 +80,7 @@ export async function POST(
 
     const { data, error } = await supabase.rpc('apply_import_batch', {
       p_batch_id: batchId,
+      p_actor_id: user.id,
     })
 
     if (error) {
