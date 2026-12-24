@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test:imports": "tsx --test src/lib/imports/__tests__/imports.test.ts",
     "test:telegram": "tsx --test src/lib/telegram/__tests__/telegram.test.ts",
+    "test:notifications": "tsx --test src/lib/notifications/__tests__/notifications.test.ts",
+    "test:sms": "tsx --test src/lib/sms/__tests__/sms.test.ts",
     "tg:poll": "tsx scripts/telegram-poll.ts",
     "tg:webhook": "tsx scripts/telegram-set-webhook.ts"
   },

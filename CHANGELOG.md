@@ -1,0 +1,59 @@
+# Changelog
+
+Усі значущі зміни у проєкті **Zooprofi** документуються в цьому файлі.
+Формат відповідає [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), нумерація версій — [SemVer](https://semver.org/lang/uk/).
+
+## [Unreleased]
+
+### Added
+- **Історія змін замовлень та outbox-сповіщення** (`supabase/migrations/20261224000004_orders_history_and_notifications.sql`):
+  - Незмінна (append-only) таблиця `public.order_status_history` із тригером на `public.orders` (фіксує `old_status → new_status`, автора, джерело `web` / `admin` / `telegram_bot` / `system`, примітку).
+  - Таблиця-черга доставки `public.notification_log` (idempotent `dedupe_key`, ретраї, помилки, RLS).
+  - Безпечний RPC `public.set_order_status_with_audit(...)` із записом у `order_status_history` та `admin_audit_log`.
+  - Поля налаштувань сповіщень у `public.profiles` (`telegram_notifications_enabled`, `telegram_promo_opt_in`, `telegram_staff_alerts`) із захистом `telegram_staff_alerts` у тригері.
+- **Шар сповіщень Telegram**:
+  - HTML-шаблони з обов'язковим `escapeHtml()` (`src/lib/notifications/templates.ts`).
+  - Диспетчер черги з атомарним claim і fan-out на `TELEGRAM_ADMIN_CHAT_ID` та staff-профілі (`src/lib/notifications/dispatcher.ts`).
+  - Cron-ендпоінт `GET /api/cron/notifications` (повторна доставка + очищення протермінованих токенів і OTP).
+  - Ендпоінт `POST /api/orders/[id]/notify` для сповіщення адмінів після клієнтського скасування/редагування через RPC.
+  - Інтеграція з `POST /api/orders` (нове замовлення + алерт низьких залишків `≤ 5 шт.`) та `updateOrderStatus`.
+- **Telegram-бот із замовленнями та inline-керуванням**:
+  - Команди та меню: `/orders` (`📦 Мої замовлення`), `/order #ID`, `/notifications` (`🔔 Сповіщення`), `/help` (`ℹ️ Допомога`).
+  - Inline-перегляд деталей і підтвердження скасування власних `pending`-замовлень (з перевіркою власника на кожен клік).
+  - Inline-кнопки швидкої зміни статусу для адмінів/менеджерів (`adm:st:...`) із суворою перевіркою ролі в БД і записом у `admin_audit_log`.
+  - Автоматична синхронізація меню команд (`setMyCommands`) у `tg:poll` і `tg:webhook`.
+- **SMS-реєстрація та підтвердження номера**:
+  - Серверна таблиця `public.sms_otp_codes` (`supabase/migrations/20261224000005_sms_otp_auth.sql`) — тільки HMAC-SHA256 геш коду, TTL 5 хв, ліміт спроб і rate-limit.
+  - Провайдерний інтерфейс `SmsProvider` (`mock`, `turbosms`, `smsclub`, `twilio`) із блокуванням тихого fallback на `mock` у production (`src/lib/sms/providers.ts`).
+  - Ендпоінти `POST /api/auth/sms/send` і `POST /api/auth/sms/verify` (reusing SSR `magiclink` + `verifyOtp`).
+  - Універсальний компонент `SmsAuthForm` на `/login` та у `/account` (поряд із Telegram).
+- **UI історії та налаштувань**:
+  - Перемикачі сповіщень Telegram і журнал доставки на `/account/communications`.
+  - Таймлайн «Історія змін статусу» та «Лог сповіщень» на `/admin/orders/[id]`.
+  - Таймлайн «Історія замовлення» для клієнтів на `/orders/[id]`.
+- **Тести та конфігурація**:
+  - Юніт-тести `npm run test:notifications`, `npm run test:sms` та розширені тести `npm run test:telegram`.
+  - Додано шаблон змінних середовища `.env.example` (без секретів).
+
+### Fixed
+- Прибрано невикористаний `useRouter` warning у `src/app/login/page.tsx`.
+- Підсилено `isSyntheticEmail()` для одночасної підтримки синтетичних Telegram і SMS email-адрес.
+
+## [0.1.0] — 2026-12-24 (`ccb1712`)
+
+### Added
+- **Система акцій та двоетапного імпорту прайсів/акцій (staging)**:
+  - Міграції `20261223000001_promotions_and_imports.sql` та `20261223000002_add_supplier_brands.sql`.
+  - Парсинг `.xlsx` / `.xls` / вставленого тексту (`exceljs`), review workbench `/admin/promotions/import`, атомарна публікація та 1-click rollback.
+  - Сторінка керування брендами `/admin/brands`, додавання брендів і прайсів напряму з `/admin/products`, контекстна навігація `from`.
+  - Cron-ендпоінт `GET /api/cron/promotions`.
+- **Telegram-авторизація та live-підтвердження номера**:
+  - Міграції `20261224000001_telegram_auth.sql` та `20261224000002_profiles_realtime.sql`.
+  - Вхід/реєстрація та верифікація номера через нативну кнопку `request_contact` із захистом від підміни (`contact.user_id === from.id`).
+  - Автоматичне оновлення статусу без перезавантаження сторінки (polling + Supabase Realtime).
+  - Локальний long-polling runner `npm run tg:poll` і скрипт реєстрації webhook `npm run tg:webhook`.
+
+### Fixed
+- Аудит безпеки й логіки (`20261224000003_audit_fixes.sql`): захист `auth.role()` у тригері верифікації, коректний strip кириличних брендів у правилах акцій, `NULL array_agg` у `deactivate_expired_promotions`, `SET search_path = ''`, covering FK indexes.
+- Таймаут `getUpdates` у `src/lib/telegram/api.ts`, порядок перевірки сесії у `/api/telegram/complete`, валідація календарних дат та DST-безпечні дати Києва.
+- Захист від `null` у `product.brand` / `product.category` на `/products/[slug]` для імпортованих товарів.
