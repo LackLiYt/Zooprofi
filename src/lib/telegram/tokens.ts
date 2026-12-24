@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 export const TELEGRAM_TOKEN_TTL_MS = 10 * 60 * 1000 // 10 minutes
 
@@ -19,13 +20,8 @@ export function timingSafeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB)
 }
 
-export function sanitizeNextPath(next: string | null | undefined): string {
-  if (!next) return '/'
-  const trimmed = next.trim()
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) {
-    return trimmed
-  }
-  return '/'
+export function sanitizeNextPath(next: string | null | undefined, fallback = '/'): string {
+  return sanitizeRedirectPath(next, fallback)
 }
 
 export function buildTelegramDeepLink(botUsername: string, rawToken: string): string {
