@@ -27,13 +27,15 @@ function LoginContent() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-light/30 via-background to-brand-light/20 px-4 py-12">
       <Logo className="mb-6 h-12 w-auto" preload />
-      <SignIn
-        path="/login"
-        routing="path"
-        signUpUrl="/signup"
-        fallbackRedirectUrl={redirect}
-        forceRedirectUrl={redirect !== '/' ? redirect : undefined}
-      />
+      <div className="min-h-[500px]">
+        <SignIn
+          path="/login"
+          routing="path"
+          signUpUrl="/signup"
+          fallbackRedirectUrl={redirect}
+          forceRedirectUrl={redirect !== '/' ? redirect : undefined}
+        />
+      </div>
       <div className="mt-6 w-full max-w-[400px]">
         <div className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
@@ -48,7 +50,7 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Завантаження...</div>}>
+    <Suspense fallback={<div className="flex min-h-[720px] items-center justify-center">Завантаження...</div>}>
       <LoginContent />
     </Suspense>
   )
