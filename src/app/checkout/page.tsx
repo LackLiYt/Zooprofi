@@ -7,9 +7,7 @@ import { CheckoutForm, type CheckoutInitialData } from './checkout-form'
 export const dynamic = 'force-dynamic'
 
 export default async function CheckoutPage() {
-  const locations = await getLocations()
-
-  const supabase = await createClient()
+  const [locations, supabase] = await Promise.all([getLocations(), createClient()])
   const {
     data: { user },
   } = await supabase.auth.getUser()

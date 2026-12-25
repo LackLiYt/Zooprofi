@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { StoreLocation } from '@/lib/queries/locations'
 import { ukPlural } from '@/lib/format'
@@ -183,13 +183,39 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
   const [activeId, setActiveId] = useState<string>(locations[0]?.id ?? '')
   const [city, setCity] = useState<string>('all')
   const [kyivMinutes, setKyivMinutes] = useState<number | null>(null)
+  const [mapVisible, setMapVisible] = useState(false)
+  const mapWrapRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const update = () => setKyivMinutes(getKyivMinutesNow())
-    update()
+    const init = window.setTimeout(update, 0)
     const timer = window.setInterval(update, 60_000)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearTimeout(init)
+      window.clearInterval(timer)
+    }
   }, [])
+
+  // Defer loading pigeon-maps JS and ArcGIS tiles until the user scrolls near the map section.
+  useEffect(() => {
+    if (mapVisible) return
+    const el = mapWrapRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      const t = window.setTimeout(() => setMapVisible(true), 0)
+      return () => window.clearTimeout(t)
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setMapVisible(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: '300px 0px' }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [mapVisible])
 
   const cities = ['all', ...Array.from(new Set(locations.map((l) => l.city)))]
   const visible =
@@ -258,8 +284,17 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
             ))}
           </div>
 
-          <div className="order-1 overflow-hidden rounded-xl border border-border shadow-sm lg:order-2 lg:col-span-3">
-            <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
+          <div
+            ref={mapWrapRef}
+            className="order-1 overflow-hidden rounded-xl border border-border shadow-sm lg:order-2 lg:col-span-3"
+          >
+            {mapVisible ? (
+              <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
+            ) : (
+              <div className="flex h-[450px] items-center justify-center bg-gray-100 text-sm text-gray-400">
+                Завантаження карти…
+              </div>
+            )}
             {activeLoc && isValidCoords(activeLoc.lat, activeLoc.lng) && (
               <div className="flex flex-col items-center gap-1 border-t border-border bg-card px-4 py-2 text-center text-xs text-muted-foreground sm:flex-row sm:justify-center sm:gap-3">
                 <a

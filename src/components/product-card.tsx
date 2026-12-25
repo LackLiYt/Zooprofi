@@ -39,7 +39,7 @@ export function ProductCard({ product }: ProductCardProps) {
         <WishlistButton productId={product.id} />
       </div>
 
-      <Link href={`/products/${product.slug}`} className="flex flex-1 flex-col">
+      <Link href={`/products/${product.slug}`} prefetch={false} className="flex flex-1 flex-col">
         <div
           className={`relative mb-2 aspect-square overflow-hidden rounded-md bg-muted ${outOfStock ? 'grayscale' : ''}`}
         >
@@ -48,7 +48,7 @@ export function ProductCard({ product }: ProductCardProps) {
               src={firstImage}
               alt={product.name}
               fill
-              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+              sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
               className="object-cover transition-transform group-hover:scale-105"
             />
           ) : (

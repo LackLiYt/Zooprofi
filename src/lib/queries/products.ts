@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createPublicClient } from '@/lib/supabase/server'
 
@@ -164,9 +165,10 @@ async function getActiveProductsUncached(options?: {
   return { products, count: count ?? 0 }
 }
 
-// shortcut: 60s cache bounds price/stock staleness in listings; product detail (getProductBySlug) stays uncached. Add revalidateTag('products') from admin actions if 60s staleness ever hurts.
+// shortcut: 60s cache bounds price/stock staleness in listings; skip caching arbitrary free-text search keys to avoid unbounded cache growth.
 const getActiveProductsCached = unstable_cache(getActiveProductsUncached, ['active-products'], {
   revalidate: 60,
+  tags: ['products'],
 })
 
 export async function getActiveProducts(options?: {
@@ -178,10 +180,13 @@ export async function getActiveProducts(options?: {
   limit?: number
   page?: number
 }) {
+  if (options?.search?.trim()) {
+    return getActiveProductsUncached(options)
+  }
   return getActiveProductsCached(options)
 }
 
-export async function getProductBySlug(slug: string) {
+export const getProductBySlug = cache(async (slug: string) => {
   const supabase = createPublicClient()
 
   const { data } = await supabase
@@ -206,7 +211,7 @@ export async function getProductBySlug(slug: string) {
     images: Array.isArray(raw.images) ? raw.images : [],
     reviews: Array.isArray(raw.reviews) ? raw.reviews : [],
   }
-}
+})
 
 // shortcut: 5-min cache, revalidateTag('categories'/'brands') from admin on demand if stale lists ever hurt; category edits appear within 5 min otherwise.
 const getCategoriesCached = unstable_cache(

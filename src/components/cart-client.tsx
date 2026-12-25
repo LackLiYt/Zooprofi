@@ -91,7 +91,11 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
   // Live stock & price validation against Supabase on load / item set change
   const itemsKey = state.items.map((i) => `${i.productId}:${i.qty}`).join(',')
   useEffect(() => {
-    if (!hydrated || state.items.length === 0) return
+    if (!hydrated) return
+    if (state.items.length === 0) {
+      validationKeyRef.current = ''
+      return
+    }
     if (validationKeyRef.current === itemsKey) return
     validationKeyRef.current = itemsKey
 

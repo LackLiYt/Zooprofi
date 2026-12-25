@@ -11,15 +11,16 @@ import { Badge } from '@/components/ui/badge'
 
 export default async function AccountOverviewPage() {
   const supabase = await createClient()
-  const [{ data: { user } }, profile, pets] = await Promise.all([
-    supabase.auth.getUser(),
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+
+  const [profile, pets, lastDelivery] = await Promise.all([
     getCurrentProfile(),
     getCurrentPets(),
+    getLastDelivery(user.id),
   ])
 
-  if (!user || !profile) return null
-
-  const lastDelivery = await getLastDelivery(profile.id)
+  if (!profile) return null
   const isStaff = profile.role === 'manager' || profile.role === 'admin'
 
   return (

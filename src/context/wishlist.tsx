@@ -8,6 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react'
+import { useAuth } from '@clerk/nextjs'
 
 interface WishlistState {
   ids: number[]
@@ -64,6 +65,7 @@ const WishlistContext = createContext<{
 } | null>(null)
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
+  const { isSignedIn } = useAuth()
   const [state, dispatch] = useReducer(wishlistReducer, { ids: [], hydrated: false })
   const isAuthRef = useRef(false)
   const syncReadyRef = useRef(false)
@@ -78,14 +80,33 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     }
     dispatch({ type: 'HYDRATE', payload: ids })
 
+    function onStorage(e: StorageEvent) {
+      if (e.key !== STORAGE_KEY) return
+      dispatch({ type: 'HYDRATE', payload: parseWishlistIds(e.newValue) })
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    }
+  }, [])
+
+  // Only hit /api/sync/wishlist when Clerk reports a signed-in user (prevents wasted calls for guests).
+  useEffect(() => {
+    if (!state.hydrated || !isSignedIn) {
+      isAuthRef.current = false
+      syncReadyRef.current = false
+      return
+    }
     let cancelled = false
+    const localIds = state.ids
     fetch('/api/sync/wishlist')
       .then((res) => (res.ok ? res.json() : null))
       .then(async (data: { authenticated?: boolean; ids?: number[] } | null) => {
         if (cancelled || !data?.authenticated) return
         isAuthRef.current = true
-        const merged = Array.from(new Set([...ids, ...(data.ids ?? [])]))
-        if (ids.length > 0) {
+        const merged = Array.from(new Set([...localIds, ...(data.ids ?? [])]))
+        if (localIds.length > 0) {
           const mergeRes = await fetch('/api/sync/wishlist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -104,17 +125,11 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
         // Offline / guest — localStorage remains source of truth
       })
 
-    function onStorage(e: StorageEvent) {
-      if (e.key !== STORAGE_KEY) return
-      dispatch({ type: 'HYDRATE', payload: parseWishlistIds(e.newValue) })
-    }
-    window.addEventListener('storage', onStorage)
     return () => {
       cancelled = true
-      window.removeEventListener('storage', onStorage)
-      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.hydrated, isSignedIn])
 
   useEffect(() => {
     if (!state.hydrated) return

@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { createPublicClient } from '@/lib/supabase/server'
 
 export interface StoreLocation {
@@ -33,31 +34,39 @@ interface LocationRow {
   features: string[]
 }
 
+const getLocationsCached = unstable_cache(
+  async (): Promise<StoreLocation[]> => {
+    const supabase = createPublicClient()
+
+    const { data } = await supabase
+      .from('locations')
+      .select(
+        'id, name, city, address, address_short, phone, lat, lng, rating, review_count, google_place_id, hours_open, hours_close, features'
+      )
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .returns<LocationRow[]>()
+
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      city: row.city,
+      address: row.address,
+      addressShort: row.address_short,
+      phone: row.phone,
+      lat: row.lat,
+      lng: row.lng,
+      rating: row.rating,
+      reviewCount: row.review_count,
+      googlePlaceId: row.google_place_id,
+      hours: { open: row.hours_open, close: row.hours_close },
+      features: row.features ?? [],
+    }))
+  },
+  ['active-locations'],
+  { revalidate: 300, tags: ['locations'] }
+)
+
 export async function getLocations(): Promise<StoreLocation[]> {
-  const supabase = createPublicClient()
-
-  const { data } = await supabase
-    .from('locations')
-    .select(
-      'id, name, city, address, address_short, phone, lat, lng, rating, review_count, google_place_id, hours_open, hours_close, features'
-    )
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true })
-    .returns<LocationRow[]>()
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    city: row.city,
-    address: row.address,
-    addressShort: row.address_short,
-    phone: row.phone,
-    lat: row.lat,
-    lng: row.lng,
-    rating: row.rating,
-    reviewCount: row.review_count,
-    googlePlaceId: row.google_place_id,
-    hours: { open: row.hours_open, close: row.hours_close },
-    features: row.features ?? [],
-  }))
+  return getLocationsCached()
 }

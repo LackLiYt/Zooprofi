@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { evaluatePromoCode } from '@/lib/promos/validation'
@@ -382,7 +382,13 @@ export async function POST(request: Request) {
       lowStockItems
     )
 
-    await dispatchPendingNotifications(admin, { orderId: order.id })
+    after(async () => {
+      try {
+        await dispatchPendingNotifications(admin, { orderId: order.id })
+      } catch (err) {
+        console.error('order notification after() dispatch error:', err)
+      }
+    })
   } catch (err) {
     console.error('order notification dispatch error:', err)
   }

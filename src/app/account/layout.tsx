@@ -14,14 +14,16 @@ export default async function AccountLayout({
   children: React.ReactNode
 }) {
   const supabase = await createClient()
-  const [{ data: { user } }, profile] = await Promise.all([
-    supabase.auth.getUser(),
-    getCurrentProfile(),
-  ])
+  const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
     redirect('/login?redirect=/account')
   }
+
+  const [profile, stats] = await Promise.all([
+    getCurrentProfile(),
+    getAccountSidebarStats(user.id),
+  ])
 
   if (!profile) {
     return (
@@ -36,8 +38,6 @@ export default async function AccountLayout({
       </div>
     )
   }
-
-  const stats = await getAccountSidebarStats(profile.id)
 
   const displayName =
     [profile.first_name, profile.last_name].filter(Boolean).join(' ').trim() ||

@@ -1,6 +1,7 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 
-export async function getCurrentProfile() {
+export const getCurrentProfile = cache(async () => {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
@@ -14,7 +15,7 @@ export async function getCurrentProfile() {
     .single()
 
   return data
-}
+})
 
 export interface PersonalizedPromoCode {
   id: number

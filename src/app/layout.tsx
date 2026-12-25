@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Poppins } from "next/font/google";
+import { Inter } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -18,12 +18,6 @@ import "./globals.css";
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin", "cyrillic"],
-});
-
-const poppins = Poppins({
-  variable: "--font-poppins",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700", "800"],
 });
 
 function resolveMetadataBase(): URL {
@@ -67,7 +61,7 @@ export default function RootLayout({
   return (
     <html
       lang="uk"
-      className={`${inter.variable} ${poppins.variable} h-full antialiased`}
+      className={`${inter.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <ClerkProvider signInUrl="/login" signUpUrl="/signup">
@@ -131,6 +125,7 @@ export default function RootLayout({
 
                   <Link
                     href="/account/communications"
+                    prefetch={false}
                     className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
                     aria-label="Повідомлення"
                     title="Повідомлення"

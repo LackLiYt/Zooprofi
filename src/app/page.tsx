@@ -52,6 +52,7 @@ export default async function HomePage() {
                 width={1280}
                 height={853}
                 preload
+                fetchPriority="high"
                 sizes="(max-width: 767px) 42vw, (max-width: 1280px) 50vw, 600px"
                 className="h-auto w-full max-w-[600px] object-contain"
               />

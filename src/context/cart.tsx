@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import Link from 'next/link'
+import { useAuth } from '@clerk/nextjs'
 import { ShoppingCart, Undo2 } from 'lucide-react'
 
 export interface CartItem {
@@ -132,6 +133,7 @@ const CartContext = createContext<{
 } | null>(null)
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { isSignedIn } = useAuth()
   const [state, dispatch] = useReducer(cartReducer, { items: [] })
   const [hydrated, setHydrated] = useState(false)
   const [appliedPromo, setAppliedPromoState] = useState<AppliedPromo | null>(null)
@@ -172,18 +174,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setHydrated(true)
     })
 
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    }
+  }, [])
+
+  // Only hit /api/sync/cart when Clerk reports a signed-in user (prevents wasted calls for guests).
+  useEffect(() => {
+    if (!hydrated || !isSignedIn) {
+      isAuthRef.current = false
+      syncReadyRef.current = false
+      return
+    }
     let cancelled = false
+    const localItems = state.items
     fetch('/api/sync/cart')
       .then((res) => (res.ok ? res.json() : null))
       .then(async (data: { authenticated?: boolean; items?: CartItem[] } | null) => {
         if (cancelled || !data?.authenticated) return
         isAuthRef.current = true
-        if (initialItems.length > 0) {
+        if (localItems.length > 0) {
           const mergeRes = await fetch('/api/sync/cart', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              items: initialItems.map((i) => ({ productId: i.productId, qty: i.qty })),
+              items: localItems.map((i) => ({ productId: i.productId, qty: i.qty })),
               mode: 'merge',
             }),
           })
@@ -204,9 +219,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true
-      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, isSignedIn])
 
   // Persist cart only AFTER hydration (prevents wiping saved cart with [])
   useEffect(() => {
