@@ -134,7 +134,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
                         name="role"
                         aria-label={`Роль для ${u.full_name ?? u.id}`}
                         defaultValue={u.role ?? 'customer'}
-                        className="h-7 rounded-lg border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        className="select-control select-control-sm h-7 pl-2.5 text-xs"
                       >
                         <option value="customer">Клієнт</option>
                         <option value="pet_owner">Власник улюбленця</option>

@@ -280,7 +280,7 @@ export function PromotionDrawer({ open, onClose, brands, categories, products }:
               <select
                 value={brandId ?? ''}
                 onChange={(e) => setBrandId(e.target.value ? Number(e.target.value) : null)}
-                className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring"
+                className="select-control flex h-9 w-full pl-3 text-sm"
               >
                 <option value="">{targetType === 'brand' ? '— Оберіть бренд —' : '— Усі бренди —'}</option>
                 {brands.map((b) => (
@@ -293,7 +293,7 @@ export function PromotionDrawer({ open, onClose, brands, categories, products }:
               <select
                 value={categoryId ?? ''}
                 onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}
-                className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring"
+                className="select-control flex h-9 w-full pl-3 text-sm"
               >
                 <option value="">{targetType === 'category' ? '— Оберіть категорію —' : '— Усі категорії —'}</option>
                 {categories.map((c) => (

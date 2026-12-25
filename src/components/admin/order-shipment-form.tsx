@@ -72,7 +72,7 @@ export function OrderShipmentForm({
             value={carrier}
             onChange={(e) => setCarrier(e.target.value)}
             disabled={pending}
-            className="flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="select-control flex h-9 w-full pl-3 text-sm"
           >
             {CARRIER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -85,7 +85,7 @@ export function OrderShipmentForm({
             value={status}
             onChange={(e) => setStatus(e.target.value)}
             disabled={pending}
-            className="flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="select-control flex h-9 w-full pl-3 text-sm"
           >
             {SHIPMENT_STATUS_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>

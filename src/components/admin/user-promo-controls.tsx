@@ -217,7 +217,7 @@ export function UserPromoControls({
                       id={`dtype-${userId}`}
                       value={discountType}
                       onChange={(e) => setDiscountType(e.target.value as 'percent' | 'fixed')}
-                      className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                      className="select-control h-9 w-full pl-3 text-sm"
                     >
                       <option value="percent">Відсоток (%)</option>
                       <option value="fixed">Фіксована (₴)</option>

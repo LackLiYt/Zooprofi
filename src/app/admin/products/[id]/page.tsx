@@ -220,7 +220,7 @@ export default async function AdminProductEditPage({ params }: Props) {
               id="brand_id"
               name="brand_id"
               defaultValue={product?.brand_id ?? ''}
-              className="flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="select-control flex h-9 w-full pl-3 py-1 text-sm"
             >
               <option value="">—</option>
               {brands.map((b) => (

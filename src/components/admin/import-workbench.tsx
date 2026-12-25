@@ -474,7 +474,7 @@ export function ImportWorkbench() {
               <select
                 value={forcedKind}
                 onChange={(e) => setForcedKind(e.target.value as typeof forcedKind)}
-                className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="select-control flex h-9 w-full pl-3 text-sm"
               >
                 <option value="auto">Автовизначення</option>
                 <option value="price_list">Прайс-лист (1C / ВетАптека)</option>
@@ -486,7 +486,7 @@ export function ImportWorkbench() {
               <select
                 value={conflictMode}
                 onChange={(e) => setConflictMode(e.target.value as ConflictMode)}
-                className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="select-control flex h-9 w-full pl-3 text-sm"
               >
                 <option value="highest_discount">Найвища знижка (без сумування)</option>
                 <option value="specific_priority">Товар важливіший за бренд</option>
@@ -497,7 +497,7 @@ export function ImportWorkbench() {
               <select
                 value={roundingMode}
                 onChange={(e) => setRoundingMode(e.target.value as RoundingMode)}
-                className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="select-control flex h-9 w-full pl-3 text-sm"
               >
                 <option value="integer">До цілої гривні</option>
                 <option value="half_uah">До 0,50 грн</option>
@@ -826,7 +826,7 @@ export function ImportWorkbench() {
                                 value={selectedPet}
                                 disabled={!isDraft || busy || Boolean(matchedProd)}
                                 onChange={(e) => patchRows({ rows: [{ id: row.id, resolution: { pet_type: e.target.value || null } }] })}
-                                className="flex h-7 w-full rounded border border-input bg-background px-1.5 text-xs"
+                                className="select-control select-control-sm flex h-7 w-full pl-2 text-xs"
                               >
                                 <option value="">— Не визначено —</option>
                                 {PET_TYPE_OPTIONS.map((pet) => <option key={pet.value} value={pet.value}>{pet.label}</option>)}
@@ -884,7 +884,7 @@ export function ImportWorkbench() {
                                     ],
                                   })
                                 }}
-                                className="flex h-7 w-full rounded border border-input bg-background px-1.5 text-xs"
+                                className="select-control select-control-sm flex h-7 w-full pl-2 text-xs"
                               >
                                 <option value="">
                                   {matchedBrand ? `— Весь бренд (${matchedBrand.name}) —` : '— Оберіть товар —'}

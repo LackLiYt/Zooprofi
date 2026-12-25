@@ -39,7 +39,7 @@ export function OrderStatusForm({
         value={status}
         onChange={(e) => setStatus(e.target.value)}
         disabled={pending}
-        className="flex-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+        className="select-control h-8 flex-1 pl-3 py-1 text-sm"
       >
         {Object.entries(labels).map(([value, label]) => (
           <option key={value} value={value}>{label}</option>

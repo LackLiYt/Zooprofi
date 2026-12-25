@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { PET_CATEGORIES, getPetByType, petFallbackSlug } from '@/lib/pet-categories'
 
 type Category = { id: number; name: string; slug: string; pet_type: string | null }
-const selectClass = 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+const selectClass = 'select-control flex h-9 w-full pl-3 py-1 text-sm'
 
 export function PetCategoryFields({ categories, initialCategoryId }: { categories: Category[]; initialCategoryId?: number | null }) {
   const selected = categories.find(c => c.id === initialCategoryId)
