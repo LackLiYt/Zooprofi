@@ -143,7 +143,7 @@ export function BrandsManager({ brands }: { brands: AdminBrandRow[] }) {
           <CardTitle className="text-base">Додати новий бренд</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleCreate} className="grid gap-3 sm:grid-cols-4">
+          <form onSubmit={handleCreate} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <label className="text-xs font-medium text-muted-foreground">Назва *</label>
               <Input

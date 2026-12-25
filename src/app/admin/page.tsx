@@ -34,7 +34,7 @@ const cards = [
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">Панель адміністратора</h1>
         <div className="text-2xl font-bold text-green-600">
           {formatPrice(stats.revenue)}
@@ -60,7 +60,7 @@ const cards = [
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card className="min-w-0">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Низький залишок</CardTitle>
             <Link href="/admin/products" className="text-sm font-medium text-primary hover:underline">
@@ -102,7 +102,7 @@ const cards = [
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Останні замовлення</CardTitle>
             <Link href="/admin/orders" className="text-sm font-medium text-primary hover:underline">

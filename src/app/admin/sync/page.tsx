@@ -74,14 +74,14 @@ export default async function AdminSyncPage() {
           <h2 className="mb-4 font-semibold">Підписки на вебхуки</h2>
           <div className="rounded-lg border">
             {webhooks.map((wh) => (
-              <div key={wh.id} className="flex items-center justify-between border-b px-4 py-3 text-sm last:border-b-0">
+              <div key={wh.id} className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-sm last:border-b-0">
                 <div>
                   <p className="font-mono text-xs">{wh.subscription_id}</p>
                   <p className="text-xs text-muted-foreground">
                     Створено: {new Date(wh.created_at).toLocaleString('uk-UA')}
                   </p>
                 </div>
-                <div className="text-right text-xs">
+                <div className="text-xs sm:text-right">
                   <p>Закінчується: {new Date(wh.expires_at).toLocaleString('uk-UA')}</p>
                   {wh.is_active ? (
                     <Badge variant="default">Активна</Badge>

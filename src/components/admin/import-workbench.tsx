@@ -673,7 +673,7 @@ export function ImportWorkbench() {
         <p className="text-sm text-muted-foreground">Завантаження чернетки…</p>
       ) : batch ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Card size="sm">
               <CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Всього рядків</CardTitle></CardHeader>
               <CardContent className="text-xl font-bold">{batch.summary.total ?? 0}</CardContent>
