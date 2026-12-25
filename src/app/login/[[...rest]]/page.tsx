@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { SignIn } from '@clerk/nextjs'
 import { Logo } from '@/components/logo'
 import { TelegramAuthButton } from '@/components/telegram-auth-button'
+import { TelegramPhoneOtp } from '@/components/telegram-phone-otp'
 import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 function LoginContent() {
@@ -36,13 +37,14 @@ function LoginContent() {
           forceRedirectUrl={redirect !== '/' ? redirect : undefined}
         />
       </div>
-      <div className="mt-6 w-full max-w-[400px]">
+      <div className="mt-6 w-full max-w-[400px] space-y-2.5">
         <div className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
           <span>або</span>
           <span className="h-px flex-1 bg-border" />
         </div>
         <TelegramAuthButton purpose="login" redirectTo={redirect} />
+        <TelegramPhoneOtp redirectTo={redirect} />
       </div>
     </div>
   )
