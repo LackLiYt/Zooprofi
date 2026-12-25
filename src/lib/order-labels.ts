@@ -25,6 +25,14 @@ export const paymentLabels: Record<string, string> = {
   refunded: 'Повернено',
 }
 
+export const paymentMethodLabels: Record<string, string> = {
+  cod: 'Оплата при отриманні',
+  online_wayforpay: 'Карткою онлайн (WayForPay)',
+  online_liqpay: 'Карткою онлайн (LiqPay)',
+  online_fondy: 'Карткою онлайн (Fondy)',
+  online_stripe: 'Карткою онлайн (Stripe)',
+}
+
 export const speciesLabels: Record<string, string> = {
   cat: 'Кіт',
   dog: 'Собака',

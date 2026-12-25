@@ -12,7 +12,7 @@ import {
   enqueueAdminNewOrderNotifications,
 } from '@/lib/notifications/dispatcher'
 
-const ALLOWED_PAYMENT_PROVIDERS = new Set(['wayforpay'])
+const ALLOWED_PAYMENT_METHODS = new Set(['cod', 'online_wayforpay'])
 
 export async function POST(request: Request) {
   const ip = getClientIp(request)
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     items?: Array<{ productId: unknown; qty: unknown }>
     shipping_address?: Record<string, unknown>
     payment_provider?: unknown
+    payment_method?: unknown
     notes?: unknown
     promo_code?: unknown
   }
@@ -119,11 +120,32 @@ export async function POST(request: Request) {
     }
   }
 
-  const paymentProvider =
-    typeof payload.payment_provider === 'string' &&
-    ALLOWED_PAYMENT_PROVIDERS.has(payload.payment_provider)
-      ? payload.payment_provider
-      : 'wayforpay'
+  const wayforpayReady = isWayForPayConfigured()
+  const rawPaymentMethod =
+    typeof payload.payment_method === 'string' && payload.payment_method.trim()
+      ? payload.payment_method.trim()
+      : null
+
+  let paymentMethod: 'cod' | 'online_wayforpay'
+  if (rawPaymentMethod) {
+    if (!ALLOWED_PAYMENT_METHODS.has(rawPaymentMethod)) {
+      return NextResponse.json({ error: 'Непідтримуваний спосіб оплати' }, { status: 400 })
+    }
+    paymentMethod = rawPaymentMethod as 'cod' | 'online_wayforpay'
+  } else if (payload.payment_provider === 'wayforpay' && wayforpayReady) {
+    paymentMethod = 'online_wayforpay'
+  } else {
+    paymentMethod = 'cod'
+  }
+
+  if (paymentMethod === 'online_wayforpay' && !wayforpayReady) {
+    return NextResponse.json(
+      { error: 'Онлайн-оплата тимчасово недоступна. Оберіть оплату при отриманні.' },
+      { status: 400 }
+    )
+  }
+
+  const paymentProvider = paymentMethod === 'online_wayforpay' ? 'wayforpay' : null
 
   const cleanNotes =
     typeof payload.notes === 'string' && payload.notes.trim()
@@ -257,6 +279,7 @@ export async function POST(request: Request) {
       total,
       promo_code_id: promoId,
       shipping_address: shippingAddress,
+      payment_method: paymentMethod,
       payment_provider: paymentProvider,
       status: 'pending',
       payment_status: 'pending',
@@ -315,9 +338,9 @@ export async function POST(request: Request) {
     }
   }
 
-  // Optional online payment invoice when WayForPay merchant credentials are configured
+  // Optional online payment invoice when customer selected WayForPay
   let paymentUrl: string | undefined
-  if (paymentProvider === 'wayforpay' && isWayForPayConfigured() && total > 0) {
+  if (paymentMethod === 'online_wayforpay' && wayforpayReady && total > 0) {
     try {
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.ua').replace(/\/+$/, '')
       const payRes = await getPaymentProvider('wayforpay').createPayment({
@@ -371,6 +394,7 @@ export async function POST(request: Request) {
         total,
         currency: 'UAH',
         payment_status: 'pending',
+        payment_method: paymentMethod,
         payment_provider: paymentProvider,
         customer_name: fullName || null,
         customer_phone: normalizedPhone || null,

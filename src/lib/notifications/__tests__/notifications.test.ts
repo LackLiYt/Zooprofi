@@ -62,10 +62,11 @@ test('formats admin notifications and builds safe keyboards', () => {
     currency: 'UAH',
     customer_name: 'Іван <Тест>',
     customer_phone: '+380501234567',
-    payment_provider: 'cod',
+    payment_method: 'cod',
     payment_status: 'pending',
     items: [{ product_name: 'Мʼячик', qty: 1, unit_price: 500 }],
   })
+  assert.match(adminMsg, /Оплата при отриманні/)
   assert.match(adminMsg, /Іван &lt;Тест&gt;/)
   assert.match(adminMsg, /#abcdef12/)
 

@@ -9,6 +9,7 @@ import {
   notificationEventLabels,
   notificationStatusLabels,
   orderSourceLabels,
+  paymentMethodLabels,
   statusLabels,
 } from '@/lib/order-labels'
 
@@ -24,7 +25,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     supabase
       .from('orders')
       .select(`
-        id, user_id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
+        id, user_id, status, subtotal, discount_amount, total, currency, shipping_address, payment_method, payment_provider,
         payment_status, payment_id, tracking_number, delivery_fee, notes, created_at,
         customer_name, customer_email, customer_phone,
         items:order_items(product_name, product_sku, qty, unit_price)
@@ -102,8 +103,12 @@ export default async function AdminOrderDetailPage({ params }: Props) {
               <span>{order.payment_status}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Провайдер:</span>
-              <span>{order.payment_provider?.toUpperCase() ?? '—'}</span>
+              <span className="text-muted-foreground">Спосіб:</span>
+              <span>
+                {(order.payment_method && paymentMethodLabels[order.payment_method]) ??
+                  order.payment_provider?.toUpperCase() ??
+                  '—'}
+              </span>
             </div>
             {order.payment_id && (
               <div className="flex justify-between">

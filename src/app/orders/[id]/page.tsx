@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { OrderActions } from '@/components/order-actions'
 import { RepeatOrderButton } from '@/components/repeat-order-button'
-import { statusLabels, statusVariants, paymentLabels } from '@/lib/order-labels'
+import { statusLabels, statusVariants, paymentLabels, paymentMethodLabels } from '@/lib/order-labels'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -29,7 +29,7 @@ export default async function OrderPage({ params }: Props) {
   const { data: order } = await admin
     .from('orders')
     .select(`
-      id, status, subtotal, discount_amount, total, currency, shipping_address, payment_provider,
+      id, status, subtotal, discount_amount, total, currency, shipping_address, payment_method, payment_provider,
       payment_status, tracking_number, created_at, notes, user_id, guest_token, guest_token_hash,
       items:order_items(id, product_id, product_name, product_sku, qty, unit_price)
     `)
@@ -191,7 +191,9 @@ export default async function OrderPage({ params }: Props) {
             {paymentLabels[order.payment_status] ?? order.payment_status}
           </Badge>
           <p className="mt-1 text-sm text-muted-foreground">
-            {order.payment_provider?.toUpperCase() ?? '—'}
+            {(order.payment_method && paymentMethodLabels[order.payment_method]) ??
+              order.payment_provider?.toUpperCase() ??
+              '—'}
           </p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { formatPrice } from '../format'
-import { paymentLabels, statusLabels } from '../order-labels'
+import { paymentLabels, paymentMethodLabels, statusLabels } from '../order-labels'
 import { optionalUrlButton, type TelegramReplyMarkup } from '../telegram/api'
 
 export interface OrderNotificationData {
@@ -8,6 +8,7 @@ export interface OrderNotificationData {
   total: number
   currency?: string | null
   payment_status?: string | null
+  payment_method?: string | null
   payment_provider?: string | null
   customer_name?: string | null
   customer_phone?: string | null
@@ -167,10 +168,14 @@ export function formatAdminNewOrderMessage(order: OrderNotificationData): string
     `Клієнт: ${escapeHtml(order.customer_name ?? '—')}`,
     `Телефон: ${escapeHtml(order.customer_phone ?? '—')}`,
   ]
-  if (order.payment_provider) {
+  if (order.payment_method || order.payment_provider) {
     const payStatus = paymentLabels[order.payment_status ?? 'pending'] ?? order.payment_status ?? ''
+    const methodLabel =
+      (order.payment_method && paymentMethodLabels[order.payment_method]) ??
+      order.payment_provider?.toUpperCase() ??
+      ''
     lines.push(
-      `Оплата: ${escapeHtml(order.payment_provider.toUpperCase())}${payStatus ? ` (${escapeHtml(payStatus)})` : ''}`
+      `Оплата: ${escapeHtml(methodLabel)}${payStatus ? ` (${escapeHtml(payStatus)})` : ''}`
     )
   }
   if (order.shipping_address) {

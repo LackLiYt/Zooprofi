@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Lock, Trash2, Truck, Store } from 'lucide-react'
+import { Banknote, CreditCard, Lock, Trash2, Truck, Store } from 'lucide-react'
 import { useCart, type CartItem } from '@/context/cart'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/format'
@@ -23,6 +23,7 @@ import type { StoreLocation } from '@/lib/queries/locations'
 const DRAFT_KEY = 'zooprofi-checkout-draft'
 
 type DeliveryMethod = 'nova_poshta' | 'pickup'
+type PaymentMethod = 'cod' | 'online_wayforpay'
 
 type FormKey = 'fullName' | 'phone' | 'email' | 'city' | 'npBranch' | 'notes'
 
@@ -151,6 +152,9 @@ export function CheckoutForm({
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<Partial<Record<FormKey, string>>>({})
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('nova_poshta')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    onlinePaymentEnabled ? 'online_wayforpay' : 'cod'
+  )
   const [storeId, setStoreId] = useState('')
   const [storeError, setStoreError] = useState('')
   const [userEmail, setUserEmail] = useState<string | null>(null)
@@ -287,7 +291,11 @@ export function CheckoutForm({
 
   useEffect(() => {
     async function hydrate() {
-      let draft: Partial<FormState> & { deliveryMethod?: DeliveryMethod; storeId?: string } = {}
+      let draft: Partial<FormState> & {
+        deliveryMethod?: DeliveryMethod
+        paymentMethod?: PaymentMethod
+        storeId?: string
+      } = {}
       try {
         const raw = localStorage.getItem(DRAFT_KEY)
         if (raw) draft = JSON.parse(raw)
@@ -303,6 +311,11 @@ export function CheckoutForm({
         setIsSyntheticUser(false)
         setForm((prev) => ({ ...prev, ...draft }))
         if (draft.deliveryMethod) setDeliveryMethod(draft.deliveryMethod)
+        if (draft.paymentMethod === 'online_wayforpay' && onlinePaymentEnabled) {
+          setPaymentMethod('online_wayforpay')
+        } else if (draft.paymentMethod === 'cod') {
+          setPaymentMethod('cod')
+        }
         setStoreId(validDraftStore)
         ready.current = true
         return
@@ -322,24 +335,32 @@ export function CheckoutForm({
         npBranch: prev.npBranch || draft.npBranch || initialData.lastNpBranch || '',
       }))
       setDeliveryMethod(draft.deliveryMethod ?? initialData.lastDeliveryMethod ?? 'nova_poshta')
+      if (draft.paymentMethod === 'online_wayforpay' && onlinePaymentEnabled) {
+        setPaymentMethod('online_wayforpay')
+      } else if (draft.paymentMethod === 'cod') {
+        setPaymentMethod('cod')
+      }
       setStoreId(validDraftStore)
       ready.current = true
     }
 
     hydrate()
-  }, [initialData, locations])
+  }, [initialData, locations, onlinePaymentEnabled])
 
   useEffect(() => {
     if (!ready.current) return
     const t = setTimeout(() => {
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...form, deliveryMethod, storeId }))
+        localStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({ ...form, deliveryMethod, paymentMethod, storeId })
+        )
       } catch {
         /* ignore */
       }
     }, 300)
     return () => clearTimeout(t)
-  }, [form, deliveryMethod, storeId])
+  }, [form, deliveryMethod, paymentMethod, storeId])
 
   if (!hydrated || state.items.length === 0) {
     return null
@@ -477,7 +498,8 @@ export function CheckoutForm({
         body: JSON.stringify({
           items,
           shipping_address: shippingAddress,
-          payment_provider: 'wayforpay',
+          payment_method: paymentMethod,
+          payment_provider: paymentMethod === 'online_wayforpay' ? 'wayforpay' : null,
           notes: form.notes.trim(),
           promo_code: appliedPromo?.code ?? null,
         }),
@@ -640,6 +662,62 @@ export function CheckoutForm({
           )}
 
           <div className="space-y-2">
+            <Label>Спосіб оплати</Label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Спосіб оплати">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={paymentMethod === 'cod'}
+                onClick={() => setPaymentMethod('cod')}
+                className={cn(
+                  'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                  paymentMethod === 'cod'
+                    ? 'border-brand bg-brand/5 text-foreground'
+                    : 'text-muted-foreground hover:bg-muted'
+                )}
+              >
+                <Banknote
+                  className={cn('mt-0.5 size-4 shrink-0', paymentMethod === 'cod' && 'text-brand')}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">При отриманні</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Готівкою або карткою у відділенні / магазині
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={paymentMethod === 'online_wayforpay'}
+                disabled={!onlinePaymentEnabled}
+                onClick={() => setPaymentMethod('online_wayforpay')}
+                className={cn(
+                  'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+                  paymentMethod === 'online_wayforpay'
+                    ? 'border-brand bg-brand/5 text-foreground'
+                    : 'text-muted-foreground hover:bg-muted'
+                )}
+              >
+                <CreditCard
+                  className={cn(
+                    'mt-0.5 size-4 shrink-0',
+                    paymentMethod === 'online_wayforpay' && 'text-brand'
+                  )}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">Карткою онлайн</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {onlinePaymentEnabled
+                      ? 'Visa, Mastercard, Apple / Google Pay'
+                      : 'Тимчасово недоступно'}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
             <Label htmlFor="notes">
               Примітки до замовлення
               <span className="ml-1 text-sm text-muted-foreground">(необов&apos;язково)</span>
@@ -665,9 +743,9 @@ export function CheckoutForm({
           <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Lock className="size-3.5" />
             <span>
-              {onlinePaymentEnabled
+              {paymentMethod === 'online_wayforpay' && onlinePaymentEnabled
                 ? 'Онлайн-оплата через WayForPay — дані захищені'
-                : 'Оплата при отриманні або після підтвердження менеджером'}
+                : 'Оплата при отриманні — без передоплати'}
             </span>
           </div>
         </form>

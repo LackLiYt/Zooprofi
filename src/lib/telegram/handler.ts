@@ -171,7 +171,7 @@ async function fetchFullOrder(
   const { data } = await admin
     .from('orders')
     .select(`
-      id, user_id, status, total, currency, payment_status, payment_provider,
+      id, user_id, status, total, currency, payment_status, payment_method, payment_provider,
       customer_name, customer_phone, customer_email, shipping_address, notes, created_at,
       items:order_items(product_name, qty, unit_price)
     `)
@@ -294,7 +294,7 @@ export function createSupabaseTelegramDeps(
       const { data } = await admin
         .from('orders')
         .select(`
-          id, user_id, status, total, currency, payment_status, payment_provider,
+          id, user_id, status, total, currency, payment_status, payment_method, payment_provider,
           customer_name, customer_phone, customer_email, shipping_address, notes, created_at
         `)
         .eq('user_id', userId)
