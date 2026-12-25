@@ -85,12 +85,21 @@ export function TelegramPhoneOtp({ redirectTo = '/' }: { redirectTo?: string }) 
         setError('Не вдалося завершити вхід.')
         return
       }
-      const { error: finalizeError } = await signIn.finalize()
+      const target = sanitizeRedirectPath(json.redirectTo, safeRedirect)
+      let navigated = false
+      const { error: finalizeError } = await signIn.finalize({
+        navigate: async ({ decorateUrl }) => {
+          navigated = true
+          window.location.href = decorateUrl(target)
+        },
+      })
       if (finalizeError) {
         setError('Не вдалося активувати сесію.')
         return
       }
-      window.location.href = sanitizeRedirectPath(json.redirectTo, safeRedirect)
+      if (!navigated) {
+        window.location.href = target
+      }
     } catch {
       setError('Помилка мережі. Спробуйте ще раз.')
     } finally {

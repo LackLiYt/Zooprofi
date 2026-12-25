@@ -68,20 +68,38 @@ export function TelegramAuthButton({
     if (!session || status !== 'waiting') return
     let cancelled = false
     let backoffUntil = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const startedAt = Date.now()
+
+    const scheduleNext = () => {
+      if (cancelled || completingRef.current) return
+      const delay = Date.now() - startedAt < 30_000 ? 1200 : 3000
+      timer = setTimeout(() => void poll(false), delay)
+    }
 
     const poll = async (force = false) => {
       if (cancelled || completingRef.current) return
-      if (!force && document.hidden) return
-      if (Date.now() < backoffUntil) return
+      if (!force && document.hidden) {
+        scheduleNext()
+        return
+      }
+      if (Date.now() < backoffUntil) {
+        scheduleNext()
+        return
+      }
       try {
         const res = await fetch(`/api/telegram/status?token=${encodeURIComponent(session.token)}`, {
           cache: 'no-store',
         })
         if (res.status === 429) {
           backoffUntil = Date.now() + 15_000
+          scheduleNext()
           return
         }
-        if (!res.ok) return
+        if (!res.ok) {
+          scheduleNext()
+          return
+        }
 
         const json = (await res.json()) as { status?: string; errorMessage?: string | null }
         if (cancelled) return
@@ -89,12 +107,31 @@ export function TelegramAuthButton({
         if (json.status === 'completed' && !completingRef.current) {
           completingRef.current = true
           setStatus('completing')
-          const completeRes = await fetch('/api/telegram/complete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token: session.token }),
-          })
-          const completeJson = (await completeRes.json().catch(() => ({}))) as TelegramCompletePayload
+          const controller = new AbortController()
+          const timeoutId = setTimeout(() => controller.abort(), 15_000)
+          let completeRes: Response
+          let completeJson: TelegramCompletePayload
+          try {
+            completeRes = await fetch('/api/telegram/complete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: session.token }),
+              signal: controller.signal,
+            })
+            completeJson = (await completeRes.json().catch(() => ({}))) as TelegramCompletePayload
+          } catch (err) {
+            if (cancelled) return
+            completingRef.current = false
+            setStatus('error')
+            setError(
+              err instanceof Error && err.name === 'AbortError'
+                ? 'Сервер відповідає занадто довго. Спробуйте ще раз.'
+                : 'Не вдалося завершити авторизацію. Перевірте інтернет і спробуйте ще раз.'
+            )
+            return
+          } finally {
+            clearTimeout(timeoutId)
+          }
           if (cancelled) return
 
           if (!completeRes.ok || !completeJson.ok) {
@@ -108,53 +145,81 @@ export function TelegramAuthButton({
             setStatus('done')
             onCompletedRef.current(completeJson)
           } else if (completeJson.ticket) {
-            const { error: ticketError } = await signInRef.current.ticket({ ticket: completeJson.ticket })
-            if (ticketError) {
+            const target = sanitizeRedirectPath(completeJson.redirectTo, safeRedirect)
+            try {
+              const activeSignIn = signInRef.current
+              if (!activeSignIn) {
+                throw new Error('Clerk is not ready')
+              }
+              const { error: ticketError } = await activeSignIn.ticket({
+                ticket: completeJson.ticket,
+              })
+              if (ticketError) {
+                setStatus('error')
+                setError('Не вдалося завершити вхід через Telegram')
+                completingRef.current = false
+                return
+              }
+              let navigated = false
+              // Clerk v7 requires finalize() to promote a completed ticket sign-in into an active session.
+              const { error: finalizeError } = await activeSignIn.finalize({
+                navigate: async ({ decorateUrl }) => {
+                  navigated = true
+                  setStatus('done')
+                  window.location.href = decorateUrl(target)
+                },
+              })
+              if (finalizeError) {
+                setStatus('error')
+                setError('Не вдалося активувати сесію після входу через Telegram')
+                completingRef.current = false
+                return
+              }
+              if (!navigated) {
+                setStatus('done')
+                window.location.href = target
+              }
+            } catch (err) {
+              console.error('Telegram Clerk ticket finalize error:', err)
+              if (cancelled) return
               setStatus('error')
-              setError('Не вдалося завершити вхід через Telegram')
+              setError('Не вдалося активувати сесію входу. Оновіть сторінку та спробуйте ще раз.')
               completingRef.current = false
-              return
             }
-            // Clerk v7 requires finalize() to promote a completed ticket sign-in into an active session.
-            const { error: finalizeError } = await signInRef.current.finalize()
-            if (finalizeError) {
-              setStatus('error')
-              setError('Не вдалося активувати сесію після входу через Telegram')
-              completingRef.current = false
-              return
-            }
-            setStatus('done')
-            window.location.href = sanitizeRedirectPath(completeJson.redirectTo, safeRedirect)
           } else {
             setStatus('done')
             window.location.href = sanitizeRedirectPath(completeJson.redirectTo, safeRedirect)
           }
+          return
         } else if (json.status === 'expired') {
           setStatus('error')
           setError('Термін дії посилання минув (10 хв). Спробуйте ще раз.')
+          return
         } else if (json.status === 'failed') {
           setStatus('error')
           setError(json.errorMessage ?? 'Не вдалося підтвердити номер у Telegram.')
+          return
         }
       } catch {
-        // Transient network error — keep polling until TTL expires
+        // Transient status poll error — keep polling until TTL expires
       }
+      scheduleNext()
     }
 
     const handleResume = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !completingRef.current) {
+        if (timer) clearTimeout(timer)
         void poll(true)
       }
     }
 
     void poll(true)
-    const interval = setInterval(() => void poll(false), 3000)
     document.addEventListener('visibilitychange', handleResume)
     window.addEventListener('focus', handleResume)
 
     return () => {
       cancelled = true
-      clearInterval(interval)
+      if (timer) clearTimeout(timer)
       document.removeEventListener('visibilitychange', handleResume)
       window.removeEventListener('focus', handleResume)
     }

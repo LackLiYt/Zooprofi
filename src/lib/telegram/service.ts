@@ -32,7 +32,7 @@ export async function ensureTelegramAccount(
   // 1. Existing profile already linked to this Telegram user
   const { data: byTg } = await admin
     .from('profiles')
-    .select('id, clerk_user_id, phone, phone_verified_at')
+    .select('id, clerk_user_id, phone, phone_verified_at, telegram_username')
     .eq('telegram_user_id', identity.telegramUserId)
     .maybeSingle()
 
@@ -41,33 +41,45 @@ export async function ensureTelegramAccount(
     if (!clerkUserId) {
       return { ok: false, error: 'Не вдалося знайти обліковий запис для цього Telegram.' }
     }
-    const clerkUser = await clerk.users.getUser(clerkUserId).catch(() => null)
-    const email =
-      clerkUser?.primaryEmailAddress?.emailAddress ??
-      clerkUser?.emailAddresses[0]?.emailAddress ??
-      buildSyntheticTelegramEmail(identity.telegramUserId)
 
-    const { data: phoneTaken } = await admin
-      .from('profiles')
-      .select('id')
-      .eq('phone', identity.verifiedPhone)
-      .not('phone_verified_at', 'is', null)
-      .neq('id', byTg.id)
-      .maybeSingle()
+    const needsPhoneSync =
+      byTg.phone !== identity.verifiedPhone || !byTg.phone_verified_at
+    const needsUsernameSync =
+      (byTg.telegram_username ?? null) !== (identity.telegramUsername ?? null)
 
-    const profileUpdate: Record<string, unknown> = {
-      telegram_username: identity.telegramUsername,
+    if (needsPhoneSync || needsUsernameSync) {
+      const profileUpdate: Record<string, unknown> = {}
+      if (needsUsernameSync) profileUpdate.telegram_username = identity.telegramUsername
+
+      if (needsPhoneSync) {
+        const { data: phoneTaken } = await admin
+          .from('profiles')
+          .select('id')
+          .eq('phone', identity.verifiedPhone)
+          .not('phone_verified_at', 'is', null)
+          .neq('id', byTg.id)
+          .maybeSingle()
+
+        if (!phoneTaken) {
+          profileUpdate.phone = identity.verifiedPhone
+          profileUpdate.phone_verified_at = new Date().toISOString()
+          profileUpdate.phone_verified_via = 'telegram'
+        }
+      }
+
+      if (Object.keys(profileUpdate).length > 0) {
+        const { error: updErr } = await admin.from('profiles').update(profileUpdate).eq('id', byTg.id)
+        if (updErr) return { ok: false, error: updErr.message }
+      }
     }
-    if (!phoneTaken) {
-      profileUpdate.phone = identity.verifiedPhone
-      profileUpdate.phone_verified_at = new Date().toISOString()
-      profileUpdate.phone_verified_via = 'telegram'
+
+    return {
+      ok: true,
+      userId: byTg.id,
+      clerkUserId,
+      email: buildSyntheticTelegramEmail(identity.telegramUserId),
+      created: false,
     }
-
-    const { error: updErr } = await admin.from('profiles').update(profileUpdate).eq('id', byTg.id)
-    if (updErr) return { ok: false, error: updErr.message }
-
-    return { ok: true, userId: byTg.id, clerkUserId, email, created: false }
   }
 
   // 2. Do NOT silently hijack an existing account that already verified this phone

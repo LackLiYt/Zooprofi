@@ -98,6 +98,7 @@ export async function POST(request: Request) {
   })
 
   if (!ensured.ok) {
+    console.error('telegram/complete ensureTelegramAccount failed:', ensured.error)
     return NextResponse.json({ error: ensured.error }, { status: 409 })
   }
 
@@ -105,7 +106,10 @@ export async function POST(request: Request) {
   const clerk = await clerkClient()
   const ticket = await clerk.signInTokens
     .createSignInToken({ userId: ensured.clerkUserId, expiresInSeconds: 600 })
-    .catch(() => null)
+    .catch((err) => {
+      console.error('telegram/complete createSignInToken failed:', err instanceof Error ? err.message : err)
+      return null
+    })
   if (!ticket?.token) {
     return NextResponse.json({ error: 'Не вдалося створити сесію входу' }, { status: 500 })
   }
