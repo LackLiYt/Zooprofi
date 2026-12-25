@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { SignUp } from '@clerk/nextjs'
 import { Logo } from '@/components/logo'
 import { TelegramAuthButton } from '@/components/telegram-auth-button'
+import { GoogleAuthButton } from '@/components/google-auth-button'
 import { sanitizeRedirectPath } from '@/lib/security/redirect'
 
 function SignupContent() {
@@ -21,7 +22,8 @@ function SignupContent() {
         fallbackRedirectUrl={redirect}
         forceRedirectUrl={redirect !== '/' ? redirect : undefined}
       />
-      <div className="mt-4 w-full max-w-sm">
+      <div className="mt-4 w-full max-w-sm space-y-2">
+        <GoogleAuthButton redirectTo={redirect} />
         <TelegramAuthButton purpose="signup" redirectTo={redirect} />
       </div>
     </div>
