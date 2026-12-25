@@ -21,7 +21,7 @@ import {
 const StoreMap = dynamic(() => import('@/components/store-map'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[450px] items-center justify-center bg-muted text-sm text-muted-foreground">
+    <div className="flex h-full items-center justify-center bg-muted text-sm text-muted-foreground">
       Завантаження карти…
     </div>
   ),
@@ -284,47 +284,51 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
             ))}
           </div>
 
-          <div
-            ref={mapWrapRef}
-            className="order-1 overflow-hidden rounded-xl border border-border shadow-sm lg:order-2 lg:col-span-3"
-          >
-            {mapVisible ? (
-              <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
-            ) : (
-              <div className="flex h-[450px] items-center justify-center bg-gray-100 text-sm text-gray-400">
-                Завантаження карти…
+          <div className="order-1 lg:order-2 lg:col-span-3">
+            <div
+              ref={mapWrapRef}
+              className="flex h-[clamp(240px,62svh,520px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:sticky lg:top-4 lg:h-[clamp(320px,calc(100svh_-_2rem),820px)]"
+            >
+              <div className="relative min-h-0 flex-1">
+                {mapVisible ? (
+                  <StoreMap locations={visible} activeId={activeId} onSelect={handleSelect} />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-gray-100 text-sm text-gray-400">
+                    Завантаження карти…
+                  </div>
+                )}
               </div>
-            )}
-            {activeLoc && isValidCoords(activeLoc.lat, activeLoc.lng) && (
-              <div className="flex flex-col items-center gap-1 border-t border-border bg-card px-4 py-2 text-center text-xs text-muted-foreground sm:flex-row sm:justify-center sm:gap-3">
-                <a
-                  href={openStreetMapUrl(activeLoc.lat, activeLoc.lng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-brand transition-colors"
-                >
-                  Відкрити на OpenStreetMap
-                </a>
-                <span className="hidden text-muted-foreground/60 sm:inline">·</span>
-                <a
-                  href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng, `${activeLoc.name}, ${activeLoc.addressShort}`)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-brand transition-colors"
-                >
-                  Відкрити в Google Maps
-                </a>
-                <span className="hidden text-muted-foreground/60 sm:inline">·</span>
-                <a
-                  href={googleMapsDirectionsUrl(activeLoc.lat, activeLoc.lng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-brand transition-colors"
-                >
-                  Прокласти маршрут → {activeLoc.addressShort}
-                </a>
-              </div>
-            )}
+              {activeLoc && isValidCoords(activeLoc.lat, activeLoc.lng) && (
+                <div className="flex flex-col items-center gap-1 border-t border-border bg-card px-4 py-2 text-center text-xs text-muted-foreground sm:flex-row sm:justify-center sm:gap-3">
+                  <a
+                    href={openStreetMapUrl(activeLoc.lat, activeLoc.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-brand transition-colors"
+                  >
+                    Відкрити на OpenStreetMap
+                  </a>
+                  <span className="hidden text-muted-foreground/60 sm:inline">·</span>
+                  <a
+                    href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng, `${activeLoc.name}, ${activeLoc.addressShort}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-brand transition-colors"
+                  >
+                    Відкрити в Google Maps
+                  </a>
+                  <span className="hidden text-muted-foreground/60 sm:inline">·</span>
+                  <a
+                    href={googleMapsDirectionsUrl(activeLoc.lat, activeLoc.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-brand transition-colors"
+                  >
+                    Прокласти маршрут → {activeLoc.addressShort}
+                  </a>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

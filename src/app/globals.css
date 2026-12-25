@@ -105,8 +105,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Canvas matches the brand header/footer so iOS overscroll bounce never shows white. */
   html {
     @apply font-sans;
+    background-color: var(--brand);
   }
 }
 

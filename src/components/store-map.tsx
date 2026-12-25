@@ -68,7 +68,6 @@ export default function StoreMap({
 
   return (
     <Map
-      height={450}
       provider={esriLightProvider}
       attribution={<span>Esri, HERE, Garmin, © OpenStreetMap contributors</span>}
       center={center}
