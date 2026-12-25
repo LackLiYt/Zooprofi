@@ -1,6 +1,7 @@
 import { getCurrentProfile } from '@/lib/queries/profile'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { ClerkProvider } from '@clerk/nextjs'
 import { LogoutButton } from '@/components/logout-button'
 import {
   Headset,
@@ -43,6 +44,7 @@ export default async function AdminLayout({
   }
 
   return (
+    <ClerkProvider signInUrl="/login" signUpUrl="/signup">
     <div className="flex min-h-screen">
       <aside className="flex w-56 flex-col border-r bg-muted/40">
         <div className="flex h-14 items-center border-b px-4">
@@ -68,5 +70,6 @@ export default async function AdminLayout({
       </aside>
       <main className="flex-1 p-6">{children}</main>
     </div>
+    </ClerkProvider>
   )
 }

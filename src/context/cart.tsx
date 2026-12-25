@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import Link from 'next/link'
-import { useAuth } from '@clerk/nextjs'
+import { usePathname } from 'next/navigation'
 import { ShoppingCart, Undo2 } from 'lucide-react'
 
 export interface CartItem {
@@ -133,7 +133,7 @@ const CartContext = createContext<{
 } | null>(null)
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { isSignedIn } = useAuth()
+  const pathname = usePathname()
   const [state, dispatch] = useReducer(cartReducer, { items: [] })
   const [hydrated, setHydrated] = useState(false)
   const [appliedPromo, setAppliedPromoState] = useState<AppliedPromo | null>(null)
@@ -141,6 +141,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isAuthRef = useRef(false)
   const syncReadyRef = useRef(false)
+  const authSyncedRef = useRef(false)
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Hydrate cart and promo strictly ONCE before enabling localStorage persistence
@@ -179,11 +180,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Only hit /api/sync/cart when Clerk reports a signed-in user (prevents wasted calls for guests).
+  // Server decides auth (guests get authenticated:false).
+  // shortcut: sync check once after mount and on first navigation after login; no ClerkJS here by design.
   useEffect(() => {
-    if (!hydrated || !isSignedIn) {
-      isAuthRef.current = false
-      syncReadyRef.current = false
+    if (!hydrated || authSyncedRef.current) {
       return
     }
     let cancelled = false
@@ -193,6 +193,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       .then(async (data: { authenticated?: boolean; items?: CartItem[] } | null) => {
         if (cancelled || !data?.authenticated) return
         isAuthRef.current = true
+        authSyncedRef.current = true
         if (localItems.length > 0) {
           const mergeRes = await fetch('/api/sync/cart', {
             method: 'POST',
@@ -221,7 +222,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, isSignedIn])
+  }, [hydrated, pathname])
 
   // Persist cart only AFTER hydration (prevents wiping saved cart with [])
   useEffect(() => {

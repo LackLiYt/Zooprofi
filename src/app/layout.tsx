@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
-import { ClerkProvider } from "@clerk/nextjs";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Search, MessageCircle, Phone } from "lucide-react";
 import { MobileCategoryMenu } from "@/components/mobile-category-menu";
@@ -64,7 +63,6 @@ export default function RootLayout({
       className={`${inter.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <ClerkProvider signInUrl="/login" signUpUrl="/signup">
           <Providers>
           <header>
             <div className="bg-brand text-text-on-brand">
@@ -319,7 +317,6 @@ export default function RootLayout({
           </footer>
           </Providers>
           <SpeedInsights />
-        </ClerkProvider>
       </body>
     </html>
   );

@@ -8,7 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react'
-import { useAuth } from '@clerk/nextjs'
+import { usePathname } from 'next/navigation'
 
 interface WishlistState {
   ids: number[]
@@ -65,10 +65,11 @@ const WishlistContext = createContext<{
 } | null>(null)
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const { isSignedIn } = useAuth()
+  const pathname = usePathname()
   const [state, dispatch] = useReducer(wishlistReducer, { ids: [], hydrated: false })
   const isAuthRef = useRef(false)
   const syncReadyRef = useRef(false)
+  const authSyncedRef = useRef(false)
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -91,11 +92,10 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Only hit /api/sync/wishlist when Clerk reports a signed-in user (prevents wasted calls for guests).
+  // Server decides auth (guests get authenticated:false).
+  // shortcut: sync check once after mount and on first navigation after login; no ClerkJS here by design.
   useEffect(() => {
-    if (!state.hydrated || !isSignedIn) {
-      isAuthRef.current = false
-      syncReadyRef.current = false
+    if (!state.hydrated || authSyncedRef.current) {
       return
     }
     let cancelled = false
@@ -105,6 +105,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       .then(async (data: { authenticated?: boolean; ids?: number[] } | null) => {
         if (cancelled || !data?.authenticated) return
         isAuthRef.current = true
+        authSyncedRef.current = true
         const merged = Array.from(new Set([...localIds, ...(data.ids ?? [])]))
         if (localIds.length > 0) {
           const mergeRes = await fetch('/api/sync/wishlist', {
@@ -129,7 +130,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.hydrated, isSignedIn])
+  }, [state.hydrated, pathname])
 
   useEffect(() => {
     if (!state.hydrated) return

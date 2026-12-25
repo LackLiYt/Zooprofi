@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { ClerkProvider } from '@clerk/nextjs'
 import { Award, SquarePen } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getAccountSidebarStats, getCurrentProfile } from '@/lib/queries/profile'
@@ -27,6 +28,7 @@ export default async function AccountLayout({
 
   if (!profile) {
     return (
+      <ClerkProvider signInUrl="/login" signUpUrl="/signup">
       <div className="mx-auto max-w-lg px-4 py-16 text-center">
         <h1 className="text-xl font-bold text-foreground">Профіль тимчасово недоступний</h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -36,6 +38,7 @@ export default async function AccountLayout({
           <LogoutButton />
         </div>
       </div>
+      </ClerkProvider>
     )
   }
 
@@ -57,6 +60,7 @@ export default async function AccountLayout({
   const progress = profile.progress ?? 50
 
   return (
+    <ClerkProvider signInUrl="/login" signUpUrl="/signup">
     <div className="min-h-[calc(100vh-140px)] bg-muted/40">
       <div className="mx-auto max-w-7xl px-4 py-6 lg:py-8">
         {/* Mobile header + horizontal pill nav */}
@@ -176,5 +180,6 @@ export default async function AccountLayout({
         </div>
       </div>
     </div>
+    </ClerkProvider>
   )
 }

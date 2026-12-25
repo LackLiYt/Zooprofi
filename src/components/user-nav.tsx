@@ -1,14 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { Heart, LogIn, MessageCircle, User } from 'lucide-react'
+import { Heart, MessageCircle, User } from 'lucide-react'
 import { Menu } from '@base-ui/react/menu'
-import { useAuth } from '@clerk/nextjs'
 import { useWishlist } from '@/context/wishlist'
 
+// Always links to /account: proxy.ts redirects signed-out users to /login.
+// Avoids useAuth here so the header does not force ClerkJS onto every page.
 export default function UserNav() {
-  const { isSignedIn } = useAuth()
-  const href = isSignedIn ? '/account' : '/login'
+  const href = '/account'
   const { count } = useWishlist()
 
   const itemClass = 'flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-gray-700 outline-none hover:bg-gray-100 data-[highlighted]:bg-gray-100'
@@ -19,7 +19,7 @@ export default function UserNav() {
         href={href}
         className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
         aria-label="Профіль"
-        title={isSignedIn ? 'Особистий кабінет' : 'Вхід в акаунт'}
+        title="Особистий кабінет"
       >
         <User size={20} />
       </Link>
@@ -36,8 +36,8 @@ export default function UserNav() {
           <Menu.Positioner side="bottom" align="end" sideOffset={12} collisionPadding={12} className="z-50 md:hidden">
             <Menu.Popup className="w-56 max-w-[calc(100vw-24px)] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg outline-none">
               <Menu.LinkItem render={<Link href={href} />} closeOnClick className={itemClass}>
-                {isSignedIn ? <User size={19} aria-hidden="true" /> : <LogIn size={19} aria-hidden="true" />}
-                {isSignedIn ? 'Особистий кабінет' : 'Увійти в акаунт'}
+                <User size={19} aria-hidden="true" />
+                Особистий кабінет
               </Menu.LinkItem>
               <Menu.LinkItem render={<Link href="/wishlist" />} closeOnClick className={itemClass}>
                 <Heart size={19} aria-hidden="true" />

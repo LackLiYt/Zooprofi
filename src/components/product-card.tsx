@@ -4,6 +4,7 @@ import { formatPrice } from '@/lib/format'
 import { WishlistButton } from '@/components/wishlist-button'
 
 interface ProductCardProps {
+  priority?: boolean
   product: {
     id: number
     slug: string
@@ -19,7 +20,7 @@ interface ProductCardProps {
   }
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, priority }: ProductCardProps) {
   const hasDiscount =
     product.compare_at_price != null && product.compare_at_price > product.price
   const discountPct = hasDiscount
@@ -48,6 +49,8 @@ export function ProductCard({ product }: ProductCardProps) {
               src={firstImage}
               alt={product.name}
               fill
+              preload={priority}
+              fetchPriority={priority ? 'high' : undefined}
               sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
               className="object-cover transition-transform group-hover:scale-105"
             />
