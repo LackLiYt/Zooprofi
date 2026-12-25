@@ -1,4 +1,11 @@
 export function formatPrice(price: number, currency = 'UAH'): string {
+  if (currency === 'UAH') {
+    const num = new Intl.NumberFormat('uk-UA', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(price)
+    return `${num} ₴`
+  }
   return new Intl.NumberFormat('uk-UA', {
     style: 'currency',
     currency,

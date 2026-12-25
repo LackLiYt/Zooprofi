@@ -13,7 +13,7 @@ function SignupContent() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-light/30 via-background to-brand-light/20 px-4 py-12">
-      <Logo className="mb-4 h-12 w-auto" />
+      <Logo className="mb-6 h-12 w-auto" preload />
       <SignUp
         path="/signup"
         routing="path"
@@ -21,7 +21,12 @@ function SignupContent() {
         fallbackRedirectUrl={redirect}
         forceRedirectUrl={redirect !== '/' ? redirect : undefined}
       />
-      <div className="mt-4 w-full max-w-sm">
+      <div className="mt-6 w-full max-w-[400px]">
+        <div className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          <span>або</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
         <TelegramAuthButton purpose="signup" redirectTo={redirect} />
       </div>
     </div>

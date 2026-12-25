@@ -35,6 +35,8 @@ export function SearchFilters({ categories, brands }: Props) {
   return (
     <div className="mb-6 flex flex-wrap gap-2">
       <select
+        id="search-pet-type"
+        name="pet_type"
         aria-label="Фільтр за типом тварини"
         value={petType}
         onChange={(e) => navigate('pet_type', e.target.value)}
@@ -49,6 +51,8 @@ export function SearchFilters({ categories, brands }: Props) {
       </select>
 
       <select
+        id="search-category"
+        name="category"
         aria-label="Фільтр за категорією"
         value={categorySlug}
         onChange={(e) => navigate('category', e.target.value)}
@@ -68,6 +72,8 @@ export function SearchFilters({ categories, brands }: Props) {
       </select>
 
       <select
+        id="search-brand"
+        name="brand"
         aria-label="Фільтр за брендом"
         value={brandSlug}
         onChange={(e) => navigate('brand', e.target.value)}

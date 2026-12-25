@@ -17,7 +17,7 @@ export default function UserNav() {
     <>
       <Link
         href={href}
-        className="hidden p-1.5 hover:text-text-on-brand/70 dark:hover:text-foreground/70 transition-colors md:flex"
+        className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
         aria-label="Профіль"
         title={isSignedIn ? 'Особистий кабінет' : 'Вхід в акаунт'}
       >
@@ -26,7 +26,7 @@ export default function UserNav() {
 
       <Menu.Root modal={false}>
         <Menu.Trigger
-          className="flex shrink-0 items-center justify-center rounded-md p-1.5 hover:text-text-on-brand/70 dark:hover:text-foreground/70 transition-colors md:hidden"
+          className="flex shrink-0 items-center justify-center rounded-md p-1.5 hover:text-text-on-brand/70 transition-colors md:hidden"
           aria-label="Профіль"
           title="Профіль"
         >
@@ -44,7 +44,7 @@ export default function UserNav() {
                 <span className="flex-1">Обране</span>
                 {count > 0 && <span className="rounded-full bg-brand/15 px-2 py-0.5 text-xs font-semibold">{count > 99 ? '99+' : count}</span>}
               </Menu.LinkItem>
-              <Menu.LinkItem render={<Link href="/messages" />} closeOnClick className={itemClass}>
+              <Menu.LinkItem render={<Link href="/account/communications" prefetch={false} />} closeOnClick className={itemClass}>
                 <MessageCircle size={19} aria-hidden="true" />
                 Повідомлення
               </Menu.LinkItem>

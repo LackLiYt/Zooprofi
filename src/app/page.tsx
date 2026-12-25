@@ -101,7 +101,7 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 py-12">
           <div className="mb-6 flex items-center justify-between">
             <h2 className="text-3xl font-bold text-foreground">Акції</h2>
-            <Link href="/promotions" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
+            <Link href="/promotions" className="shrink-0 whitespace-nowrap text-base font-medium text-amber-800 hover:underline transition-colors">
               Всі акції →
             </Link>
           </div>
@@ -127,7 +127,7 @@ export default async function HomePage() {
           <div className="mx-auto max-w-7xl px-4">
             <div className="mb-8 flex items-center justify-between">
               <h2 className="text-3xl font-bold text-foreground">Популярні бренди</h2>
-              <Link href="/search" className="text-base font-medium text-brand hover:text-brand-dark transition-colors">
+              <Link href="/search" className="shrink-0 whitespace-nowrap text-base font-medium text-amber-800 hover:underline transition-colors">
                 Усі товари →
               </Link>
             </div>

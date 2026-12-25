@@ -99,7 +99,7 @@ export default function RootLayout({
                     <button
                       type="submit"
                       aria-label="Шукати"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-text-on-brand/70 hover:text-text-on-brand transition-colors"
                     >
                       <Search size={16} />
                     </button>

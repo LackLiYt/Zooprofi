@@ -141,6 +141,9 @@ export function ReviewForm({
       </div>
 
       <Textarea
+        id="review-comment"
+        name="comment"
+        aria-label="Текст відгуку"
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         placeholder="Поділіться враженням про товар..."
@@ -150,12 +153,18 @@ export function ReviewForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Input
+          id="review-pros"
+          name="pros"
+          aria-label="Переваги"
           value={pros}
           onChange={(e) => setPros(e.target.value)}
           placeholder="Переваги (опційно)"
           maxLength={500}
         />
         <Input
+          id="review-cons"
+          name="cons"
+          aria-label="Недоліки"
           value={cons}
           onChange={(e) => setCons(e.target.value)}
           placeholder="Недоліки (опційно)"

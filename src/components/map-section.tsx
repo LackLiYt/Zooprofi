@@ -132,7 +132,7 @@ function LocationCard({
               <IconPhone size={14} className="shrink-0 text-brand" />
               <a
                 href={`tel:${loc.phone.replace(/\s/g, '')}`}
-                className="hover:text-brand"
+                className="inline-flex min-h-6 items-center hover:text-amber-800"
                 onClick={(e) => e.stopPropagation()}
               >
                 {loc.phone}
@@ -152,7 +152,7 @@ function LocationCard({
               {loc.features.map((f) => (
                 <span
                   key={f}
-                  className="rounded-md bg-brand-light/30 px-2 py-0.5 text-xs text-brand-dark"
+                  className="rounded-md bg-brand-light/40 px-2 py-0.5 text-xs font-medium text-amber-900"
                 >
                   {f}
                 </span>

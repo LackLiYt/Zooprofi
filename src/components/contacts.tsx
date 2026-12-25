@@ -58,10 +58,14 @@ export function Contacts({
   const [draftPhone, setDraftPhone] = useState(currentPhone)
   const [draftEmail, setDraftEmail] = useState(syntheticEmail ? '' : email)
 
-  // shortcut: no Realtime after Clerk cutover; refresh on focus picks up out-of-band (Telegram bot) verification.
+  // shortcut: no Realtime after Clerk cutover; throttled refresh on focus picks up out-of-band (Telegram bot) verification.
   useEffect(() => {
+    let lastRefreshAt = Date.now()
     const refresh = () => {
-      if (document.visibilityState === 'visible') router.refresh()
+      if (document.visibilityState !== 'visible') return
+      if (Date.now() - lastRefreshAt < 15_000) return
+      lastRefreshAt = Date.now()
+      router.refresh()
     }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)

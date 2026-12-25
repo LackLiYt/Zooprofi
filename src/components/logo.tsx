@@ -1,35 +1,20 @@
-import Image from "next/image";
-
-// Щоб замінити лого: поклади будь-який svg/png у public/ і зміни шлях тут.
-// logo-light показується у світлій темі, logo-dark — у темній.
-const LOGO_LIGHT = "/logo-light.svg";
-const LOGO_DARK = "/logo-dark.svg";
+import Image from 'next/image'
 
 export function Logo({
-  className = "h-16 w-auto max-sm:h-14",
-  priority = false,
+  className = 'h-14 w-auto max-sm:h-10',
+  preload = false,
 }: {
-  className?: string;
-  priority?: boolean;
+  className?: string
+  preload?: boolean
 }) {
   return (
-    <>
-      <Image
-        src={LOGO_LIGHT}
-        alt="Zooprofi"
-        width={400}
-        height={100}
-        className={`${className} dark:hidden`}
-        priority={priority}
-      />
-      <Image
-        src={LOGO_DARK}
-        alt="Zooprofi"
-        width={400}
-        height={100}
-        className={`${className} hidden dark:block`}
-        priority={priority}
-      />
-    </>
-  );
+    <Image
+      src="/zooprofi-blue.svg"
+      alt="Zooprofi"
+      width={1623}
+      height={452}
+      className={className}
+      preload={preload}
+    />
+  )
 }

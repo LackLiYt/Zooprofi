@@ -22,12 +22,64 @@ interface Props {
   params: Promise<{ slug: string }>
 }
 
+const ATTRIBUTE_LABELS: Record<string, string> = {
+  weight: 'Вага',
+  fat: 'Жири',
+  protein: 'Білки',
+  fiber: 'Клітковина',
+  ash: 'Зола',
+  moisture: 'Вологість',
+  breed_size: 'Розмір породи',
+  age: 'Вік',
+  life_stage: 'Вікова група',
+  stage: 'Вікова група',
+  flavor: 'Смак',
+  flavour: 'Смак',
+  ingredient: 'Основний інгредієнт',
+  country: 'Країна',
+  origin: 'Країна виробник',
+  brand: 'Бренд',
+  type: 'Тип',
+  color: 'Колір',
+  size: 'Розмір',
+  material: 'Матеріал',
+  volume: 'Обʼєм',
+  pack_size: 'Фасування',
+}
+
+const ATTRIBUTE_VALUE_LABELS: Record<string, string> = {
+  small: 'Малий',
+  medium: 'Середній',
+  large: 'Великий',
+  giant: 'Гігантський',
+  mini: 'Міні',
+  adult: 'Дорослі',
+  puppy: 'Цуценята',
+  kitten: 'Кошенята',
+  senior: 'Літні',
+  all: 'Усі',
+  chicken: 'Курка',
+  beef: 'Яловичина',
+  salmon: 'Лосось',
+  lamb: 'Ягня',
+  turkey: 'Індичка',
+  fish: 'Риба',
+  duck: 'Качка',
+  pork: 'Свинина',
+}
+
+function formatAttributeLabel(key: string): string {
+  const normalized = key.trim().toLowerCase()
+  return ATTRIBUTE_LABELS[normalized] ?? key.replaceAll('_', ' ')
+}
+
 function formatAttributeValue(value: unknown): string {
   if (value === null || value === undefined) return '—'
   if (typeof value === 'boolean') return value ? 'Так' : 'Ні'
   if (Array.isArray(value)) return value.map(formatAttributeValue).join(', ')
   if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
+  const str = String(value).trim()
+  return ATTRIBUTE_VALUE_LABELS[str.toLowerCase()] ?? str
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -132,7 +184,7 @@ export default async function ProductPage({ params }: Props) {
               <dl className="space-y-1 text-base">
                 {Object.entries(product.attributes).map(([key, value]) => (
                   <div key={key} className="flex gap-2">
-                    <dt className="w-28 shrink-0 font-medium capitalize">{key}:</dt>
+                    <dt className="w-36 shrink-0 font-medium capitalize">{formatAttributeLabel(key)}:</dt>
                     <dd className="text-muted-foreground">{formatAttributeValue(value)}</dd>
                   </div>
                 ))}
