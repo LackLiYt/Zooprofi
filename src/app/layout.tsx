@@ -3,6 +3,7 @@ import { Inter, Poppins } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { ClerkProvider } from "@clerk/nextjs";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Search, MessageCircle, Phone } from "lucide-react";
 import { MobileCategoryMenu } from "@/components/mobile-category-menu";
 import Image from "next/image";
@@ -323,6 +324,7 @@ export default function RootLayout({
             </div>
           </footer>
           </Providers>
+          <SpeedInsights />
         </ClerkProvider>
       </body>
     </html>
