@@ -12,6 +12,7 @@ import { WishlistLink } from "@/components/wishlist-link";
 import { PET_CATEGORIES } from "@/lib/pet-categories";
 import { PetIcon } from "@/components/pet-icon";
 import { SmoothAnchorLink } from "@/components/smooth-anchor-link";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 
 const inter = Inter({
@@ -324,6 +325,7 @@ export default function RootLayout({
           </footer>
           </Providers>
         </ClerkProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
