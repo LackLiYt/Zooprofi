@@ -10,11 +10,11 @@ export const metadata = {
 }
 
 export default async function CartPage() {
-  const supabase = await createClient()
-  const [{ products: saleProducts }, { data: { user } }] = await Promise.all([
+  const [{ products: saleProducts }, supabase] = await Promise.all([
     getActiveProducts({ onSale: true, limit: 4 }),
-    supabase.auth.getUser(),
+    createClient(),
   ])
+  const { data: { user } } = await supabase.auth.getUser()
 
   let recommended = saleProducts
   if (recommended.length < 4) {

@@ -16,7 +16,7 @@ export function sanitizePostgrestSearch(raw: string): string {
     .trim()
 }
 
-export async function getActiveProducts(options?: {
+async function getActiveProductsUncached(options?: {
   categorySlug?: string
   brandSlug?: string
   search?: string
@@ -162,6 +162,23 @@ export async function getActiveProducts(options?: {
   }
 
   return { products, count: count ?? 0 }
+}
+
+// shortcut: 60s cache bounds price/stock staleness in listings; product detail (getProductBySlug) stays uncached. Add revalidateTag('products') from admin actions if 60s staleness ever hurts.
+const getActiveProductsCached = unstable_cache(getActiveProductsUncached, ['active-products'], {
+  revalidate: 60,
+})
+
+export async function getActiveProducts(options?: {
+  categorySlug?: string
+  brandSlug?: string
+  search?: string
+  petType?: string
+  onSale?: boolean
+  limit?: number
+  page?: number
+}) {
+  return getActiveProductsCached(options)
 }
 
 export async function getProductBySlug(slug: string) {

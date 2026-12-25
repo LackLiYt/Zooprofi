@@ -20,6 +20,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     proxyClientMaxBodySize: "12mb",
+    staleTimes: {
+      dynamic: 30,
+    },
   },
   images: {
     remotePatterns: getSupabaseImageHostnames().map((hostname) => ({
