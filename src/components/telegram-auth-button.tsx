@@ -65,11 +65,18 @@ export function TelegramAuthButton({
       : 'Продовжити через Telegram'
 
   useEffect(() => {
-    if (!session || status !== 'waiting') return
+    if (!session) return
     let cancelled = false
     let backoffUntil = 0
     let timer: ReturnType<typeof setTimeout> | null = null
     const startedAt = Date.now()
+
+    const fail = (message: string) => {
+      completingRef.current = false
+      setStatus('error')
+      setError(message)
+      setSession(null)
+    }
 
     const scheduleNext = () => {
       if (cancelled || completingRef.current) return
@@ -121,9 +128,7 @@ export function TelegramAuthButton({
             completeJson = (await completeRes.json().catch(() => ({}))) as TelegramCompletePayload
           } catch (err) {
             if (cancelled) return
-            completingRef.current = false
-            setStatus('error')
-            setError(
+            fail(
               err instanceof Error && err.name === 'AbortError'
                 ? 'Сервер відповідає занадто довго. Спробуйте ще раз.'
                 : 'Не вдалося завершити авторизацію. Перевірте інтернет і спробуйте ще раз.'
@@ -135,9 +140,7 @@ export function TelegramAuthButton({
           if (cancelled) return
 
           if (!completeRes.ok || !completeJson.ok) {
-            setStatus('error')
-            setError(completeJson.error ?? 'Не вдалося завершити вхід')
-            completingRef.current = false
+            fail(completeJson.error ?? 'Не вдалося завершити вхід')
             return
           }
 
@@ -155,9 +158,7 @@ export function TelegramAuthButton({
                 ticket: completeJson.ticket,
               })
               if (ticketError) {
-                setStatus('error')
-                setError('Не вдалося завершити вхід через Telegram')
-                completingRef.current = false
+                fail('Не вдалося завершити вхід через Telegram')
                 return
               }
               let navigated = false
@@ -170,9 +171,7 @@ export function TelegramAuthButton({
                 },
               })
               if (finalizeError) {
-                setStatus('error')
-                setError('Не вдалося активувати сесію після входу через Telegram')
-                completingRef.current = false
+                fail('Не вдалося активувати сесію після входу через Telegram')
                 return
               }
               if (!navigated) {
@@ -182,9 +181,7 @@ export function TelegramAuthButton({
             } catch (err) {
               console.error('Telegram Clerk ticket finalize error:', err)
               if (cancelled) return
-              setStatus('error')
-              setError('Не вдалося активувати сесію входу. Оновіть сторінку та спробуйте ще раз.')
-              completingRef.current = false
+              fail('Не вдалося активувати сесію входу. Оновіть сторінку та спробуйте ще раз.')
             }
           } else {
             setStatus('done')
@@ -192,12 +189,10 @@ export function TelegramAuthButton({
           }
           return
         } else if (json.status === 'expired') {
-          setStatus('error')
-          setError('Термін дії посилання минув (10 хв). Спробуйте ще раз.')
+          fail('Термін дії посилання минув (10 хв). Спробуйте ще раз.')
           return
         } else if (json.status === 'failed') {
-          setStatus('error')
-          setError(json.errorMessage ?? 'Не вдалося підтвердити номер у Telegram.')
+          fail(json.errorMessage ?? 'Не вдалося підтвердити номер у Telegram.')
           return
         }
       } catch {
@@ -223,7 +218,7 @@ export function TelegramAuthButton({
       document.removeEventListener('visibilitychange', handleResume)
       window.removeEventListener('focus', handleResume)
     }
-  }, [session, status, safeRedirect])
+  }, [session, safeRedirect])
 
   async function startSession() {
     completingRef.current = false
