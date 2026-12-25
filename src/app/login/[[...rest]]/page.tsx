@@ -12,13 +12,17 @@ function LoginContent() {
   const router = useRouter()
   const redirect = sanitizeRedirectPath(searchParams.get('redirect'), '/')
   const tab = searchParams.get('tab')
+  const email = searchParams.get('email')?.trim()
 
   useEffect(() => {
     if (tab === 'signup') {
-      const qs = redirect !== '/' ? `?redirect=${encodeURIComponent(redirect)}` : ''
-      router.replace(`/signup${qs}`)
+      const qs = new URLSearchParams()
+      if (redirect !== '/') qs.set('redirect', redirect)
+      if (email) qs.set('email', email)
+      const q = qs.toString()
+      router.replace(`/signup${q ? `?${q}` : ''}`)
     }
-  }, [tab, redirect, router])
+  }, [tab, redirect, email, router])
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-light/30 via-background to-brand-light/20 px-4 py-12">

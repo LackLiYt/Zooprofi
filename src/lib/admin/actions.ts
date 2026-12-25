@@ -273,11 +273,12 @@ export async function getAdminDashboard() {
 }
 
 export async function updateOrderStatus(orderId: string, status: string) {
-  const { supabase } = await requireStaff()
+  const { supabase, user } = await requireStaff()
   const { error } = await supabase.rpc('set_order_status_with_audit', {
     p_order_id: orderId,
     p_new_status: status,
     p_source: 'admin',
+    p_actor_id: user.id,
   })
   if (error) {
     if (error.message.includes('invalid_status_transition')) {

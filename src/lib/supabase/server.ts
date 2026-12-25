@@ -160,8 +160,26 @@ const resolveUser = cache(async (): Promise<User | null> => {
         .select('*')
         .eq('clerk_user_id', userId)
         .maybeSingle()
-      if (!raced) throw new Error(`Failed to create profile: ${createError.message}`)
-      profile = raced as ProfileRow
+      if (raced) {
+        profile = raced as ProfileRow
+      } else if (createError.code === '23505' && verifiedPhone) {
+        // Legacy/Telegram profile already owns this verified phone; create profile without phone so login does not hard-crash.
+        const { data: createdNoPhone, error: retryErr } = await supabase
+          .from('profiles')
+          .insert({
+            ...(insertId ? { id: insertId } : {}),
+            clerk_user_id: userId,
+            full_name: nameParts || null,
+            first_name: clerkUser.firstName ?? null,
+            last_name: clerkUser.lastName ?? null,
+          })
+          .select('*')
+          .single()
+        if (retryErr) throw new Error(`Failed to create profile: ${retryErr.message}`)
+        profile = createdNoPhone as ProfileRow
+      } else {
+        throw new Error(`Failed to create profile: ${createError.message}`)
+      }
     } else {
       profile = created as ProfileRow
     }

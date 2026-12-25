@@ -147,16 +147,35 @@ export async function updateContactPhone(phone: string): Promise<ActionResult> {
   return { ok: true }
 }
 
-// Called after Clerk phone verification succeeds client-side; writes the verified flag into the profile.
+// Called after Clerk phone verification succeeds; re-verifies ownership server-side via Clerk API.
 export async function syncVerifiedPhone(phone: string, via: 'sms' | 'telegram'): Promise<ActionResult> {
+  const { auth, clerkClient } = await import('@clerk/nextjs/server')
+  const { userId: clerkUserId } = await auth()
   const userId = await requireUserId()
-  if (!userId) return { ok: false, error: 'Увійдіть, щоб підтвердити номер' }
+  if (!clerkUserId || !userId) return { ok: false, error: 'Увійдіть, щоб підтвердити номер' }
   const normalized = normalizePhoneE164(phone)
   if (!normalized) return { ok: false, error: 'Некорректний номер' }
+
+  // Never trust client-supplied phone/verified flag: confirm Clerk actually verified this phone.
+  const clerk = await clerkClient()
+  const clerkUser = await clerk.users.getUser(clerkUserId)
+  const verifiedMatch = clerkUser.phoneNumbers.some(
+    (p) =>
+      normalizePhoneE164(p.phoneNumber) === normalized &&
+      p.verification?.status === 'verified'
+  )
+  if (!verifiedMatch) {
+    return { ok: false, error: 'Номер не підтверджено у вашому акаунті.' }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('profiles')
-    .update({ phone: normalized, phone_verified_at: new Date().toISOString(), phone_verified_via: via })
+    .update({
+      phone: normalized,
+      phone_verified_at: new Date().toISOString(),
+      phone_verified_via: via === 'telegram' ? 'telegram' : 'sms',
+    })
     .eq('id', userId)
   if (error) return { ok: false, error: error.code === '23505' ? 'Цей номер уже підтверджено в іншому акаунті.' : error.message }
   revalidatePath('/account')

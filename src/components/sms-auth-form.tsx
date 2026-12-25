@@ -94,7 +94,18 @@ export function SmsAuthForm({
         user.phoneNumbers.find((p) => p.phoneNumber === normalized) ?? null
       let resource = existing
       if (resource?.verification?.status === 'verified') {
-        setError('Цей номер уже підтверджено')
+        // Already verified in Clerk (e.g. previous Supabase sync failed); retry sync cleanly.
+        const synced = await syncVerifiedPhone(normalized, 'sms')
+        if (!synced.ok) {
+          setError(synced.error)
+          return
+        }
+        onCompleted?.({
+          phone: normalized,
+          phoneVerifiedAt: new Date().toISOString(),
+          phoneVerifiedVia: 'sms',
+          redirectTo: safeRedirect,
+        })
         return
       }
       if (!resource) resource = await user.createPhoneNumber({ phoneNumber: normalized })

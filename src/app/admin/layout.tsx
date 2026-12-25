@@ -35,8 +35,11 @@ export default async function AdminLayout({
 }) {
   const profile = await getCurrentProfile()
 
-  if (!profile || !['admin', 'manager'].includes(profile.role)) {
-    redirect('/login')
+  if (!profile) {
+    redirect('/login?redirect=/admin')
+  }
+  if (!['admin', 'manager'].includes(profile.role)) {
+    redirect('/')
   }
 
   return (

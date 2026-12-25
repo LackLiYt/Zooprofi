@@ -53,11 +53,11 @@ export function TelegramAuthButton({
   const completingRef = useRef(false)
   const onCompletedRef = useRef(onCompleted)
   const signInRef = useRef(signIn)
-  signInRef.current = signIn
 
   useEffect(() => {
     onCompletedRef.current = onCompleted
-  }, [onCompleted])
+    signInRef.current = signIn
+  }, [onCompleted, signIn])
 
   const defaultLabel =
     purpose === 'verify_phone' || purpose === 'link_account'
@@ -112,6 +112,14 @@ export function TelegramAuthButton({
             if (ticketError) {
               setStatus('error')
               setError('Не вдалося завершити вхід через Telegram')
+              completingRef.current = false
+              return
+            }
+            // Clerk v7 requires finalize() to promote a completed ticket sign-in into an active session.
+            const { error: finalizeError } = await signInRef.current.finalize()
+            if (finalizeError) {
+              setStatus('error')
+              setError('Не вдалося активувати сесію після входу через Telegram')
               completingRef.current = false
               return
             }
