@@ -12,6 +12,7 @@
     "test:notifications": "tsx --test src/lib/notifications/__tests__/notifications.test.ts",
     "test:cart": "tsx --test src/lib/cart/__tests__/cart.test.ts",
     "test:support": "tsx --test src/lib/support/__tests__/support.test.ts",
+    "test:phone": "tsx --test src/lib/__tests__/phone-input.test.ts",
     "tg:poll": "tsx scripts/telegram-poll.ts",
     "tg:webhook": "tsx scripts/telegram-set-webhook.ts"
   },

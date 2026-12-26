@@ -62,8 +62,8 @@ export default async function HomePage() {
       </section>
 
       <ProductCarousel>
-        {products.map((product, i) => (
-          <ProductCard key={product.id} product={product} priority={i < 3} />
+        {products.map((product) => (
+          <ProductCard key={product.id} product={product} />
         ))}
       </ProductCarousel>
 
@@ -100,7 +100,7 @@ export default async function HomePage() {
       {saleProducts.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 py-12">
           <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-3xl font-bold text-foreground">Акції</h2>
+            <h2 className="text-2xl font-bold text-foreground md:text-3xl">Акції</h2>
             <Link href="/promotions" className="shrink-0 whitespace-nowrap text-base font-medium text-amber-800 hover:underline transition-colors">
               Всі акції →
             </Link>
@@ -126,7 +126,7 @@ export default async function HomePage() {
         <section id="brands" className="scroll-mt-4 bg-muted/40 py-12">
           <div className="mx-auto max-w-7xl px-4">
             <div className="mb-8 flex items-center justify-between">
-              <h2 className="text-3xl font-bold text-foreground">Популярні бренди</h2>
+              <h2 className="text-2xl font-bold text-foreground md:text-3xl">Популярні бренди</h2>
               <Link href="/search" className="shrink-0 whitespace-nowrap text-base font-medium text-amber-800 hover:underline transition-colors">
                 Усі товари →
               </Link>

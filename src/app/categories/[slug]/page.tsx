@@ -97,7 +97,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           </div>
         )}
         <div>
-          <h1 className="text-3xl font-bold leading-tight text-gray-900">{title}</h1>
+          <h1 className="text-2xl font-bold leading-tight text-gray-900 md:text-3xl">{title}</h1>
           {cat?.description && <p className="mt-1 text-base text-muted-foreground">{cat.description}</p>}
           <p className="mt-1 text-sm text-muted-foreground">Товарів: {result.count}</p>
         </div>

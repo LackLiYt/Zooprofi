@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Search, MessageCircle, Phone } from "lucide-react";
 import { MobileCategoryMenu } from "@/components/mobile-category-menu";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import Image from "next/image";
 import UserNav from "@/components/user-nav";
 import { CartButton } from "@/components/cart-button";
@@ -48,6 +49,18 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  appleWebApp: {
+    capable: true,
+    title: "Zooprofi",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#F7A823",
 };
 
 const categories = PET_CATEGORIES;
@@ -69,14 +82,16 @@ export default function RootLayout({
               <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 md:py-3">
                 <MobileCategoryMenu />
 
-                <Link href="/">
+                <Link
+                  href="/"
+                  className="flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 md:flex-none md:px-0"
+                >
                   <Image
                     src="/zooprofi-blue.svg"
                     alt="Zooprofi"
                     width={1623}
                     height={452}
-                    className="h-14 w-auto max-sm:h-10"
-                    preload
+                    className="h-14 w-auto max-w-full object-contain max-sm:h-10 max-[359px]:h-8"
                   />
                 </Link>
 
@@ -104,7 +119,7 @@ export default function RootLayout({
                   </div>
                 </form>
 
-                <div className="flex items-center gap-2 md:gap-4">
+                <div className="flex shrink-0 items-center gap-1 md:gap-4">
                   <a
                     href="tel:+380507202232"
                     className="hidden md:flex items-center gap-1.5 text-sm font-medium hover:text-text-on-brand/70 transition-colors"
@@ -115,7 +130,7 @@ export default function RootLayout({
 
                   <Link
                     href="/search"
-                    className="md:hidden p-1.5 hover:text-text-on-brand/70 transition-colors"
+                    className="flex h-11 w-11 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors md:hidden"
                     aria-label="Пошук"
                   >
                     <Search size={20} />
@@ -124,7 +139,7 @@ export default function RootLayout({
                   <Link
                     href="/account/communications"
                     prefetch={false}
-                    className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
+                    className="hidden h-11 w-11 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors md:flex"
                     aria-label="Повідомлення"
                     title="Повідомлення"
                   >
@@ -162,7 +177,7 @@ export default function RootLayout({
           </header>
           <main className="flex-1">{children}</main>
           <footer className="bg-brand text-text-on-brand">
-            <div className="mx-auto max-w-7xl px-4 py-12">
+            <div className="mx-auto max-w-7xl px-4 pt-12 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-12">
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <Image
@@ -315,6 +330,7 @@ export default function RootLayout({
               </div>
             </div>
           </footer>
+          <MobileBottomNav />
           </Providers>
           <SpeedInsights />
       </body>

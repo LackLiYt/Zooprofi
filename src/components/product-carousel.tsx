@@ -49,9 +49,9 @@ export function ProductCarousel({ children }: ProductCarouselProps) {
   return (
     <section className="mx-auto max-w-7xl px-4 py-12" aria-labelledby="bestsellers-title">
       <div className="mb-6 flex items-center justify-between gap-3">
-        <h2 id="bestsellers-title" className="text-3xl font-bold text-gray-900">Хіти продажів</h2>
+        <h2 id="bestsellers-title" className="text-2xl font-bold text-gray-900 md:text-3xl">Хіти продажів</h2>
         {count > 0 && (
-          <div className="flex gap-2" aria-label="Гортання хітів продажів">
+          <div className="hidden gap-2 md:flex" aria-label="Гортання хітів продажів">
             <Button type="button" variant="outline" size="icon" className="size-10" aria-label="Попередній товар" aria-controls="bestsellers-track" disabled={!edges.prev} onClick={() => move(-1)}>
               <ChevronLeft size={20} aria-hidden="true" />
             </Button>

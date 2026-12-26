@@ -2,8 +2,8 @@ import Link from 'next/link'
 import { getActiveProducts, getCategories, getBrands } from '@/lib/queries/products'
 import { ProductCard } from '@/components/product-card'
 import { SearchFilters } from '@/components/search-filters'
+import { SearchBar } from '@/components/search-bar'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import type { Metadata } from 'next'
 
 const PAGE_SIZE = 20
@@ -62,15 +62,8 @@ export default async function SearchPage({ searchParams }: Props) {
         {brandSlug && <input type="hidden" name="brand" value={brandSlug} />}
         {petType && <input type="hidden" name="pet_type" value={petType} />}
         <div className="flex gap-2">
-          <Input
-            type="search"
-            name="q"
-            defaultValue={q}
-            aria-label="Пошук товарів"
-            placeholder="Пошук товарів..."
-            className="flex-1"
-          />
-          <Button type="submit">Знайти</Button>
+          <SearchBar defaultValue={q} />
+          <Button type="submit" className="min-h-11 shrink-0">Знайти</Button>
         </div>
       </form>
 
@@ -87,8 +80,17 @@ export default async function SearchPage({ searchParams }: Props) {
           <p className="text-muted-foreground">
             {result.count > 0 && page > totalPages
               ? 'Ця сторінка порожня.'
-              : 'Нічого не знайдено.'}
+              : q
+                ? `Нічого не знайдено за запитом «${q}».`
+                : 'Нічого не знайдено.'}
           </p>
+          {q && result.count === 0 && (
+            <div className="mt-4">
+              <Button variant="outline" nativeButton={false} render={<Link href="/search" />}>
+                Скинути пошук
+              </Button>
+            </div>
+          )}
           {result.count > 0 && page > totalPages && (
             <div className="mt-4">
               <Button variant="outline" nativeButton={false} render={<Link href={buildPageHref(totalPages)} />}>

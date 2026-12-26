@@ -7,6 +7,8 @@ import { ChevronRight, Menu, X } from 'lucide-react'
 import { PET_CATEGORIES } from '@/lib/pet-categories'
 import { PetIcon } from '@/components/pet-icon'
 
+export const OPEN_CATEGORIES_EVENT = 'zooprofi:open-categories'
+
 export function MobileCategoryMenu() {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -37,6 +39,17 @@ export function MobileCategoryMenu() {
   }, [pathname])
 
   useEffect(() => {
+    function onOpenRequest() {
+      const dialog = dialogRef.current
+      if (!dialog || dialog.open) return
+      dialog.showModal()
+      setIsOpen(true)
+    }
+    window.addEventListener(OPEN_CATEGORIES_EVENT, onOpenRequest)
+    return () => window.removeEventListener(OPEN_CATEGORIES_EVENT, onOpenRequest)
+  }, [])
+
+  useEffect(() => {
     if (!isOpen) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -47,7 +60,7 @@ export function MobileCategoryMenu() {
     <>
       <button
         type="button"
-        className="flex shrink-0 items-center justify-center rounded-lg p-1.5 md:hidden"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg md:hidden"
         aria-label="Меню категорій"
         aria-haspopup="dialog"
         aria-expanded={isOpen}
@@ -71,7 +84,7 @@ export function MobileCategoryMenu() {
             <h2 id="mobile-category-menu-title" className="text-lg font-semibold">Каталог</h2>
             <button
               type="button"
-              className="flex size-10 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+              className="flex size-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
               aria-label="Закрити меню"
               onClick={closeMenu}
               autoFocus

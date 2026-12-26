@@ -12,6 +12,7 @@ interface ComboboxProps {
   inputMode?: 'text' | 'numeric'
   maxSuggestions?: number
   id?: string
+  autoComplete?: string
 }
 
 export function Combobox({
@@ -22,6 +23,7 @@ export function Combobox({
   inputMode,
   maxSuggestions = 15,
   id,
+  autoComplete = 'off',
 }: ComboboxProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState(value)
@@ -106,6 +108,7 @@ export function Combobox({
           open && activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined
         }
         inputMode={inputMode}
+        autoComplete={autoComplete}
         value={query}
         required
         placeholder={placeholder}
@@ -117,14 +120,14 @@ export function Combobox({
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}
-        className="w-full rounded-lg border border-input bg-background px-3 py-2 pr-9 text-base outline-none focus:ring-2 focus:ring-brand/30"
+        className="min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 pr-11 text-base outline-none focus:ring-2 focus:ring-brand/30"
       />
       <button
         type="button"
         tabIndex={-1}
         onClick={() => setOpen((o) => !o)}
         aria-label="Показати список"
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+        className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted-foreground"
       >
         <ChevronsUpDown className="size-4" />
       </button>
@@ -132,7 +135,7 @@ export function Combobox({
         <ul
           id={listboxId}
           role="listbox"
-          className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-card py-1 shadow-lg"
+          className="absolute z-20 mt-1 max-h-[min(50dvh,20rem)] w-full overflow-auto overscroll-contain rounded-lg border bg-card py-1 shadow-lg"
         >
           {filtered.map((opt, idx) => (
             <li
@@ -149,7 +152,7 @@ export function Combobox({
                 }}
                 onClick={() => selectOption(opt)}
                 className={cn(
-                  'block w-full px-3 py-1.5 text-left text-sm hover:bg-muted',
+                  'flex min-h-11 w-full items-center px-3 py-2 text-left text-base hover:bg-muted',
                   idx === activeIndex && 'bg-muted',
                   opt === value && 'bg-brand/5 font-medium text-brand'
                 )}

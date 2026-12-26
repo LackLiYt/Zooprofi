@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -357,22 +358,40 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const totalItems = state.items.reduce((s, i) => s + i.qty, 0)
   const totalPrice = state.items.reduce((s, i) => s + i.price * i.qty, 0)
 
+  const value = useMemo(
+    () => ({
+      state,
+      hydrated,
+      addItem,
+      removeItem,
+      updateQty,
+      syncItems,
+      clearCart,
+      appliedPromo,
+      setAppliedPromo,
+      clearPromo,
+      totalItems,
+      totalPrice,
+    }),
+    [
+      state,
+      hydrated,
+      addItem,
+      removeItem,
+      updateQty,
+      syncItems,
+      clearCart,
+      appliedPromo,
+      setAppliedPromo,
+      clearPromo,
+      totalItems,
+      totalPrice,
+    ]
+  )
+
   return (
     <CartContext.Provider
-      value={{
-        state,
-        hydrated,
-        addItem,
-        removeItem,
-        updateQty,
-        syncItems,
-        clearCart,
-        appliedPromo,
-        setAppliedPromo,
-        clearPromo,
-        totalItems,
-        totalPrice,
-      }}
+      value={value}
     >
       {children}
       {toast && (

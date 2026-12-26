@@ -14,7 +14,7 @@ export default async function PromotionsPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
-      <h1 className="mb-2 text-3xl font-bold text-foreground">Акції</h1>
+      <h1 className="mb-2 text-2xl font-bold text-foreground md:text-3xl">Акції</h1>
       <p className="mb-8 text-base text-muted-foreground">
         {products.length > 0
           ? `Знижки на ${products.length} ${ukPlural(products.length, ['товар', 'товари', 'товарів'])} — вигідні ціни для ваших улюбленців.`

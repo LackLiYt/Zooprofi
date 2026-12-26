@@ -33,7 +33,6 @@ export default async function CheckoutPage() {
       fullName: profile?.full_name || (user.user_metadata?.full_name as string | undefined) || '',
       phone: profile?.phone || '',
       email: synthetic ? '' : (user.email ?? ''),
-      isSyntheticUser: synthetic,
       userEmail: synthetic ? null : (user.email ?? null),
       lastCity: addr?.city || '',
       lastNpBranch: addr?.np_branch || '',

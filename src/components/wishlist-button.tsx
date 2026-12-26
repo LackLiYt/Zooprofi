@@ -19,7 +19,7 @@ export function WishlistButton({ productId }: { productId: number }) {
         e.stopPropagation()
         toggle(productId)
       }}
-      className="group/wish flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm transition-colors hover:bg-white"
+      className="group/wish flex h-11 w-11 items-center justify-center rounded-full bg-white/90 shadow-sm transition-colors hover:bg-white"
     >
       <Heart
         size={16}

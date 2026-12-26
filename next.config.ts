@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    formats: ["image/avif", "image/webp"],
     remotePatterns: getSupabaseImageHostnames().map((hostname) => ({
       protocol: "https" as const,
       hostname,

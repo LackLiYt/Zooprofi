@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Agent briefs contain example class names (e.g. pb-[env(...)]) that are not real utilities. */
+@source not "../../docs";
+
 /* Keep class-based dark variant so Tailwind v4 never activates dark: utilities via prefers-color-scheme. */
 @custom-variant dark (&:is(.dark *));
 

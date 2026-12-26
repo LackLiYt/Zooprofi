@@ -112,11 +112,11 @@ export default async function AccountLayout({
                   </div>
                   <div className="mt-2 space-y-1 text-xs">
                     <div>
-                      <p className="text-[11px] text-muted-foreground">Номер мобільного</p>
+                      <p className="text-xs text-muted-foreground">Номер мобільного</p>
                       <p className="font-medium text-foreground">{displayPhone}</p>
                     </div>
                     <div>
-                      <p className="text-[11px] text-muted-foreground">E-mail</p>
+                      <p className="text-xs text-muted-foreground">E-mail</p>
                       <p className="truncate font-medium text-foreground">{displayEmail}</p>
                     </div>
                   </div>
@@ -132,7 +132,7 @@ export default async function AccountLayout({
                     <Award size={18} />
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground">Рівень акаунта</p>
+                    <p className="text-xs text-muted-foreground">Рівень акаунта</p>
                     <p className="text-sm font-bold text-foreground">{tierLabel}</p>
                   </div>
                 </div>
@@ -151,14 +151,14 @@ export default async function AccountLayout({
                   href="/account/orders"
                   className="rounded-xl bg-muted/60 px-3 py-2 transition-colors hover:bg-muted"
                 >
-                  <p className="text-[11px] text-muted-foreground">Замовлень</p>
+                  <p className="text-xs text-muted-foreground">Замовлень</p>
                   <p className="text-sm font-bold text-foreground">{stats.ordersCount}</p>
                 </Link>
                 <Link
                   href="/account/pets"
                   className="rounded-xl bg-muted/60 px-3 py-2 transition-colors hover:bg-muted"
                 >
-                  <p className="text-[11px] text-muted-foreground">Улюбленців</p>
+                  <p className="text-xs text-muted-foreground">Улюбленців</p>
                   <p className="text-sm font-bold text-foreground">{stats.petsCount}</p>
                 </Link>
               </div>

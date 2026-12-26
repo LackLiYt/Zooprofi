@@ -190,7 +190,7 @@ export function Contacts({
               onChange={(e) => setDraftPhone(e.target.value)}
             />
             {verifiedAt && draftPhone.trim() !== currentPhone && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 При зміні номера попереднє підтвердження буде скинуто.
               </p>
             )}
@@ -208,7 +208,7 @@ export function Contacts({
               onChange={(e) => setDraftEmail(e.target.value)}
               required={!syntheticEmail}
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {syntheticEmail
                 ? 'Акаунт створено через Telegram або SMS — додайте реальний email, якщо потрібні листи про замовлення.'
                 : 'Після зміни на нову пошту прийде лист підтвердження.'}

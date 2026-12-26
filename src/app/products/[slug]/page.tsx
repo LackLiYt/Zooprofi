@@ -6,8 +6,10 @@ import { WishlistDetailButton } from '@/components/wishlist-detail-button'
 import { ProductViewTracker } from '@/components/product-view-tracker'
 import { ProductGallery } from '@/components/product-gallery'
 import { ProductReviews } from '@/components/product-reviews'
+import { ProductStickyBar } from '@/components/product-sticky-bar'
 import { formatPrice, ukPlural } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
+import { ChevronDown } from 'lucide-react'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
@@ -139,7 +141,7 @@ export default async function ProductPage({ params }: Props) {
   }).replace(/</g, '\\u003c')
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 pb-24 lg:pb-8">
       <ProductViewTracker productId={product.id} />
       <div className="grid gap-8 md:grid-cols-2">
         <ProductGallery images={product.images} name={product.name} />
@@ -172,27 +174,44 @@ export default async function ProductPage({ params }: Props) {
           </div>
 
           {product.description && (
-            <div className="mb-6">
-              <h2 className="mb-2 font-semibold">Опис</h2>
-              <p className="text-base text-muted-foreground">{product.description}</p>
-            </div>
+            <details className="group mb-4 border-b pb-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden md:pointer-events-none md:cursor-default">
+                Опис
+                <ChevronDown
+                  className="size-5 text-muted-foreground transition-transform group-open:rotate-180 md:hidden"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="hidden pt-2 group-open:block md:block">
+                <p className="text-base text-muted-foreground">{product.description}</p>
+              </div>
+            </details>
           )}
 
           {product.attributes && Object.keys(product.attributes).length > 0 && (
-            <div className="mb-6">
-              <h2 className="mb-2 font-semibold">Характеристики</h2>
-              <dl className="space-y-1 text-base">
-                {Object.entries(product.attributes).map(([key, value]) => (
-                  <div key={key} className="flex gap-2">
-                    <dt className="w-36 shrink-0 font-medium capitalize">{formatAttributeLabel(key)}:</dt>
-                    <dd className="text-muted-foreground">{formatAttributeValue(value)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
+            <details className="group mb-4 border-b pb-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden md:pointer-events-none md:cursor-default">
+                Характеристики
+                <ChevronDown
+                  className="size-5 text-muted-foreground transition-transform group-open:rotate-180 md:hidden"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="hidden pt-2 group-open:block md:block">
+                <dl className="space-y-1 text-base">
+                  {Object.entries(product.attributes).map(([key, value]) => (
+                    <div key={key} className="flex gap-2">
+                      <dt className="w-36 shrink-0 font-medium capitalize">{formatAttributeLabel(key)}:</dt>
+                      <dd className="text-muted-foreground">{formatAttributeValue(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </details>
           )}
 
-          <div className="mb-6 flex flex-wrap gap-3">
+          {/* Observed by ProductStickyBar (id must match PRODUCT_CTA_ID) */}
+          <div id="product-main-cta" className="mb-6 flex flex-wrap gap-3">
             <AddToCartButton
               productId={product.id}
               slug={product.slug}
@@ -240,6 +259,18 @@ export default async function ProductPage({ params }: Props) {
       </div>
 
       <ProductReviews productId={product.id} initialReviews={product.reviews} />
+
+      <ProductStickyBar
+        productId={product.id}
+        slug={product.slug}
+        name={product.name}
+        price={product.price}
+        compareAtPrice={product.compare_at_price}
+        currency={product.currency}
+        sku={product.sku}
+        image={product.images[0] ?? null}
+        stockQty={product.stock_qty}
+      />
 
       <script
         type="application/ld+json"

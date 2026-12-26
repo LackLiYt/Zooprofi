@@ -29,7 +29,7 @@ export function AddToCartButton({
   const { state, addItem, updateQty, removeItem } = useCart()
 
   if (stockQty <= 0) {
-    return <Button disabled size="lg">Немає в наявності</Button>
+    return <Button disabled size="lg" className="min-h-12">Немає в наявності</Button>
   }
 
   const inCart = state.items.find((i) => i.productId === productId)
@@ -37,7 +37,7 @@ export function AddToCartButton({
   if (inCart) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex h-10 items-center rounded-lg border border-brand/60 bg-brand-light/25 px-1">
+        <div className="inline-flex h-12 items-center rounded-lg border border-brand/60 bg-brand-light/25 px-0.5">
           <button
             type="button"
             aria-label="Зменшити кількість"
@@ -45,7 +45,7 @@ export function AddToCartButton({
               if (inCart.qty <= 1) removeItem(productId)
               else updateQty(productId, inCart.qty - 1)
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-brand/30"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-brand/30"
           >
             <Minus size={15} />
           </button>
@@ -57,14 +57,14 @@ export function AddToCartButton({
             aria-label="Збільшити кількість"
             disabled={inCart.qty >= stockQty}
             onClick={() => updateQty(productId, inCart.qty + 1)}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-brand/30 disabled:pointer-events-none disabled:opacity-40"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-brand/30 disabled:pointer-events-none disabled:opacity-40"
           >
             <Plus size={15} />
           </button>
         </div>
         <Button
           size="lg"
-          className="gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
+          className="min-h-12 gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
           nativeButton={false}
           render={<Link href="/cart" />}
         >
@@ -78,7 +78,7 @@ export function AddToCartButton({
   return (
     <Button
       size="lg"
-      className="gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
+      className="min-h-12 gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
       onClick={() => {
         addItem({
           productId,

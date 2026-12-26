@@ -17,7 +17,7 @@ export default function UserNav() {
     <>
       <Link
         href={href}
-        className="hidden p-1.5 hover:text-text-on-brand/70 transition-colors md:flex"
+        className="hidden h-11 w-11 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors md:flex"
         aria-label="Профіль"
         title="Особистий кабінет"
       >
@@ -26,7 +26,7 @@ export default function UserNav() {
 
       <Menu.Root modal={false}>
         <Menu.Trigger
-          className="flex shrink-0 items-center justify-center rounded-md p-1.5 hover:text-text-on-brand/70 transition-colors md:hidden"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors md:hidden"
           aria-label="Профіль"
           title="Профіль"
         >

@@ -87,6 +87,25 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
   const [priceNotice, setPriceNotice] = useState<string | null>(null)
   const [issuesById, setIssuesById] = useState<Record<number, ValidationEntry['issue']>>({})
   const validationKeyRef = useRef('')
+  const checkoutCtaRef = useRef<HTMLDivElement>(null)
+  const [showStickyCheckout, setShowStickyCheckout] = useState(false)
+  const hasItems = hydrated && state.items.length > 0
+
+  // Mobile sticky checkout bar: hidden while the summary CTA is in the viewport
+  useEffect(() => {
+    if (!hasItems) {
+      queueMicrotask(() => setShowStickyCheckout(false))
+      return
+    }
+    const target = checkoutCtaRef.current
+    if (!target) return
+    const observer = new IntersectionObserver(
+      ([entry]) => setShowStickyCheckout(!entry.isIntersecting),
+      { threshold: 0 }
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [hasItems])
 
   // Live stock & price validation against Supabase on load / item set change
   const itemsKey = state.items.map((i) => `${i.productId}:${i.qty}`).join(',')
@@ -340,7 +359,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
 
   return (
     <div className="min-h-[70vh] bg-muted/40">
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:py-8">
+      <div className="mx-auto max-w-7xl px-4 pt-6 pb-24 lg:pt-8 lg:pb-8">
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -352,12 +371,12 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
           </div>
 
           {clearConfirm ? (
-            <div className="flex items-center gap-2 rounded-xl border bg-card px-3 py-1.5 text-xs">
+            <div className="flex items-center gap-1 rounded-xl border bg-card px-2 py-0.5 text-xs">
               <span className="text-muted-foreground">Очистити все?</span>
               <Button
                 type="button"
-                size="xs"
                 variant="destructive"
+                className="min-h-11 min-w-11"
                 onClick={() => {
                   clearCart()
                   setClearConfirm(false)
@@ -367,8 +386,8 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
               </Button>
               <Button
                 type="button"
-                size="xs"
                 variant="ghost"
+                className="min-h-11 min-w-11"
                 onClick={() => setClearConfirm(false)}
               >
                 Ні
@@ -378,7 +397,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
             <button
               type="button"
               onClick={() => setClearConfirm(true)}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-destructive"
+              className="inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground transition-colors hover:text-destructive"
             >
               <Trash2 size={15} />
               Очистити кошик
@@ -396,14 +415,14 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
               type="button"
               onClick={() => setPriceNotice(null)}
               aria-label="Закрити"
-              className="text-muted-foreground hover:text-foreground"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X size={15} />
             </button>
           </div>
         )}
 
-        <div className="grid gap-5 lg:grid-cols-[1fr_360px] lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px] lg:items-start">
           {/* Items list card */}
           <div className="rounded-2xl border bg-card shadow-xs">
             <div className="divide-y">
@@ -438,12 +457,12 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                             className="object-cover"
                           />
                         ) : (
-                          <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">
+                          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                             Немає фото
                           </div>
                         )}
                         {hasDiscount && !unavailable && (
-                          <span className="absolute left-1.5 top-1.5 rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold text-text-on-brand">
+                          <span className="absolute left-1.5 top-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-text-on-brand">
                             -{discountPct}%
                           </span>
                         )}
@@ -457,7 +476,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                           {item.name}
                         </Link>
                         {item.sku && (
-                          <p className="text-[11px] text-muted-foreground">Артикул {item.sku}</p>
+                          <p className="text-xs text-muted-foreground">Артикул {item.sku}</p>
                         )}
                         <div className="flex flex-wrap items-baseline gap-2">
                           <span className="text-sm font-semibold text-foreground">
@@ -483,14 +502,14 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
-                      <div className="inline-flex h-9 items-center rounded-lg border bg-background px-0.5">
+                    <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end sm:gap-3">
+                      <div className="inline-flex h-11 items-center rounded-lg border bg-background px-0.5">
                         <button
                           type="button"
                           aria-label="Зменшити кількість"
                           onClick={() => updateQty(item.productId, item.qty - 1)}
                           disabled={unavailable || item.qty <= 1}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
+                          className="flex h-11 w-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
                         >
                           <Minus size={14} />
                         </button>
@@ -502,7 +521,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                           aria-label="Збільшити кількість"
                           onClick={() => updateQty(item.productId, item.qty + 1)}
                           disabled={unavailable || item.qty >= item.maxQty}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
+                          className="flex h-11 w-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
                         >
                           <Plus size={14} />
                         </button>
@@ -513,7 +532,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                           {formatPrice(item.price * item.qty)}
                         </p>
                         {hasDiscount && (
-                          <p className="text-[11px] text-muted-foreground line-through">
+                          <p className="text-xs text-muted-foreground line-through">
                             {formatPrice(item.compareAtPrice! * item.qty)}
                           </p>
                         )}
@@ -523,7 +542,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                         type="button"
                         onClick={() => removeItem(item.productId)}
                         aria-label={`Видалити ${item.name}`}
-                        className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 size={16} />
                       </button>
@@ -559,7 +578,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                   style={{ width: `${totals.freeShippingProgress}%` }}
                 />
               </div>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">
+              <p className="mt-1.5 text-xs text-muted-foreground">
                 Безкоштовно від {formatPrice(FREE_SHIPPING_THRESHOLD)}
               </p>
             </div>
@@ -589,7 +608,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                       setPromoError('')
                     }}
                     aria-label="Прибрати промокод"
-                    className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <X size={15} />
                   </button>
@@ -606,9 +625,9 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
                     placeholder="Введіть код"
-                    className="font-mono uppercase"
+                    className="h-11 font-mono uppercase"
                   />
-                  <Button type="submit" variant="outline" disabled={promoBusy}>
+                  <Button type="submit" variant="outline" className="min-h-11 min-w-11" disabled={promoBusy}>
                     {promoBusy ? '...' : 'OK'}
                   </Button>
                 </form>
@@ -618,7 +637,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
 
               {!appliedPromo && suggestedPromos.length > 0 && (
                 <div className="mt-3 space-y-1.5">
-                  <p className="text-[11px] font-medium text-muted-foreground">
+                  <p className="text-xs font-medium text-muted-foreground">
                     Доступні для вас:
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -628,7 +647,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                         type="button"
                         disabled={promoBusy}
                         onClick={() => void applyPromoCode(p.code)}
-                        className="inline-flex items-center gap-1 rounded-full border border-brand/50 bg-brand-light/30 px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-brand-light/60"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-full border border-brand/50 bg-brand-light/30 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-brand-light/60"
                       >
                         <span className="font-mono">{p.code}</span>
                         <span className="text-brand-dark">
@@ -684,30 +703,32 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
                 </div>
               </div>
 
-              {hasBlockingIssues ? (
-                <div className="space-y-2">
-                  <Button size="lg" className="w-full" disabled>
+              <div ref={checkoutCtaRef}>
+                {hasBlockingIssues ? (
+                  <div className="space-y-2">
+                    <Button size="lg" className="min-h-12 w-full" disabled>
+                      Оформити замовлення
+                    </Button>
+                    <p className="text-center text-xs text-destructive">
+                      Видаліть недоступні товари, щоб продовжити.
+                    </p>
+                  </div>
+                ) : (
+                  <Button
+                    size="lg"
+                    className="min-h-12 w-full gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
+                    nativeButton={false}
+                    render={<Link href="/checkout" />}
+                  >
                     Оформити замовлення
+                    <ArrowRight size={16} />
                   </Button>
-                  <p className="text-center text-xs text-destructive">
-                    Видаліть недоступні товари, щоб продовжити.
-                  </p>
-                </div>
-              ) : (
-                <Button
-                  size="lg"
-                  className="w-full gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
-                  nativeButton={false}
-                  render={<Link href="/checkout" />}
-                >
-                  Оформити замовлення
-                  <ArrowRight size={16} />
-                </Button>
-              )}
+                )}
+              </div>
 
               <Link
                 href="/search"
-                className="mt-3 block text-center text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="mt-3 flex min-h-11 items-center justify-center text-center text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 Продовжити покупки
               </Link>
@@ -726,6 +747,45 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
           </section>
         )}
       </div>
+
+      {showStickyCheckout && (
+        <div
+          role="region"
+          aria-label="Оформлення замовлення"
+          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t bg-card/95 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur md:bottom-0 md:pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+          <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
+            <div className="min-w-0 shrink-0">
+              <p className="text-xs text-muted-foreground">До сплати</p>
+              <p className="text-lg font-bold leading-tight text-foreground">
+                {formatPrice(totals.total)}
+              </p>
+            </div>
+            <div className="min-w-0 flex-1">
+              {hasBlockingIssues ? (
+                <>
+                  <Button size="lg" className="min-h-12 w-full" disabled>
+                    Оформити замовлення
+                  </Button>
+                  <p className="mt-1 text-center text-xs text-destructive">
+                    Видаліть недоступні товари
+                  </p>
+                </>
+              ) : (
+                <Button
+                  size="lg"
+                  className="min-h-12 w-full gap-2 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white"
+                  nativeButton={false}
+                  render={<Link href="/checkout" />}
+                >
+                  Оформити замовлення
+                  <ArrowRight size={16} />
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

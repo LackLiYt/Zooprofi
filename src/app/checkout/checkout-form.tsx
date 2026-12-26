@@ -3,15 +3,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Banknote, CreditCard, Lock, Trash2, Truck, Store } from 'lucide-react'
+import { Banknote, ChevronDown, CreditCard, Lock, Trash2, Truck, Store } from 'lucide-react'
 import { useCart, type CartItem } from '@/context/cart'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/format'
 import {
   calculateCartTotals,
   FREE_SHIPPING_THRESHOLD,
+  pluralizeProducts,
 } from '@/lib/cart/utils'
 import { isSyntheticEmail, normalizePhoneE164 } from '@/lib/telegram/phone'
+import { formatPhoneInput } from '@/lib/phone-input'
 import { Combobox } from '@/components/combobox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -120,7 +122,6 @@ export interface CheckoutInitialData {
   fullName: string
   phone: string
   email: string
-  isSyntheticUser: boolean
   userEmail: string | null
   lastCity: string
   lastNpBranch: string
@@ -158,15 +159,15 @@ export function CheckoutForm({
   const [storeId, setStoreId] = useState('')
   const [storeError, setStoreError] = useState('')
   const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [isSyntheticUser, setIsSyntheticUser] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [promoNotice, setPromoNotice] = useState('')
   const ready = useRef(false)
   const validationKeyRef = useRef('')
+  const orderCompletedRef = useRef(false)
 
   useEffect(() => {
-    if (hydrated && state.items.length === 0) {
+    if (hydrated && state.items.length === 0 && !orderCompletedRef.current) {
       router.replace('/cart')
     }
   }, [hydrated, state.items.length, router])
@@ -308,7 +309,6 @@ export function CheckoutForm({
 
       if (!initialData) {
         setUserEmail(null)
-        setIsSyntheticUser(false)
         setForm((prev) => ({ ...prev, ...draft }))
         if (draft.deliveryMethod) setDeliveryMethod(draft.deliveryMethod)
         if (draft.paymentMethod === 'online_wayforpay' && onlinePaymentEnabled) {
@@ -320,7 +320,6 @@ export function CheckoutForm({
         ready.current = true
         return
       }
-      setIsSyntheticUser(initialData.isSyntheticUser)
       setUserEmail(initialData.userEmail)
 
       const cleanDraftEmail = draft.email && !isSyntheticEmail(draft.email) ? draft.email : ''
@@ -376,7 +375,7 @@ export function CheckoutForm({
     if (errors[key]) {
       setErrors((prev) => ({
         ...prev,
-        [key]: validate(key, value, deliveryMethod, isSyntheticUser),
+        [key]: validate(key, value, deliveryMethod, true),
       }))
     }
   }
@@ -395,7 +394,7 @@ export function CheckoutForm({
     if (errors.city) {
       setErrors((prev) => ({
         ...prev,
-        city: validate('city', value, deliveryMethod, isSyntheticUser),
+        city: validate('city', value, deliveryMethod, true),
       }))
     }
   }
@@ -405,19 +404,19 @@ export function CheckoutForm({
     setForm((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => ({
       ...prev,
-      [key]: validate(key, value, deliveryMethod, isSyntheticUser),
+      [key]: validate(key, value, deliveryMethod, true),
     }))
   }
 
   function validateAll(): boolean {
     const next: Partial<Record<FormKey, string>> = {}
     for (const field of FIELDS) {
-      const msg = validate(field.key, form[field.key], deliveryMethod, isSyntheticUser)
+      const msg = validate(field.key, form[field.key], deliveryMethod, true)
       if (msg) next[field.key] = msg
     }
     if (deliveryMethod === 'nova_poshta') {
       for (const key of ['city', 'npBranch'] as const) {
-        const msg = validate(key, form[key], deliveryMethod, isSyntheticUser)
+        const msg = validate(key, form[key], deliveryMethod, true)
         if (msg) next[key] = msg
       }
     }
@@ -527,6 +526,7 @@ export function CheckoutForm({
         /* ignore */
       }
       clearPromo()
+      orderCompletedRef.current = true
       clearCart()
 
       if (data.paymentUrl) {
@@ -540,6 +540,92 @@ export function CheckoutForm({
       setLoading(false)
     }
   }
+
+  function renderOrderItem(item: CartItem) {
+    const unavailable = item.maxQty <= 0
+    return (
+      <div
+        key={item.productId}
+        className={cn(
+          'flex items-center justify-between gap-3 text-base transition-opacity',
+          unavailable && 'opacity-50'
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 break-words">{item.name}</span>
+            <button
+              type="button"
+              onClick={() => removeItem(item.productId)}
+              aria-label={`Видалити ${item.name}`}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-red-500"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+          {unavailable && (
+            <p className="text-xs text-destructive">Немає в наявності — видаліть позицію</p>
+          )}
+          <div className="mt-1 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setQty(item.productId, item.qty - 1)}
+              disabled={unavailable || item.qty <= 1}
+              aria-label="Зменшити кількість"
+              className="flex h-11 w-11 items-center justify-center rounded-md border text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
+            >
+              −
+            </button>
+            <span className="min-w-8 text-center text-sm">{item.qty}</span>
+            <button
+              type="button"
+              onClick={() => setQty(item.productId, Math.min(item.maxQty, item.qty + 1))}
+              disabled={unavailable || item.qty >= item.maxQty}
+              aria-label="Збільшити кількість"
+              className="flex h-11 w-11 items-center justify-center rounded-md border text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <span className="shrink-0">{formatPrice(item.price * item.qty)}</span>
+      </div>
+    )
+  }
+
+  const orderTotals = (
+    <div className="space-y-1.5 border-t pt-3">
+      {appliedPromo && totals.promoSavings > 0 && (
+        <>
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <span>Сума товарів</span>
+            <span>{formatPrice(totals.subtotal)}</span>
+          </div>
+          <div className="flex items-center justify-between text-sm text-brand-dark">
+            <span>Промокод ({appliedPromo.code})</span>
+            <span className="font-medium">−{formatPrice(totals.promoSavings)}</span>
+          </div>
+        </>
+      )}
+      <div className="flex items-center justify-between text-base text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <Truck className="size-4" />
+          Доставка
+        </span>
+        <span>
+          {deliveryMethod === 'pickup'
+            ? 'Безкоштовно (самовивіз)'
+            : totals.qualifiesForFreeShipping
+              ? 'Безкоштовно (Нова Пошта)'
+              : `Нова Пошта (від ${formatPrice(FREE_SHIPPING_THRESHOLD)} безкоштовно)`}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center justify-between text-lg font-semibold">
+        <span>До сплати:</span>
+        <span>{formatPrice(totals.total)}</span>
+      </div>
+    </div>
+  )
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
@@ -560,22 +646,62 @@ export function CheckoutForm({
         </div>
       )}
 
+      {/* Mobile order summary: precedes the form on < lg; hidden on lg+ (right column is used) */}
+      <details className="group mb-6 rounded-xl border bg-card lg:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-foreground">Ваше замовлення</span>
+            <span className="block text-xs text-muted-foreground">
+              {totals.totalItems} {pluralizeProducts(totals.totalItems)} · показати склад
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">До сплати</span>
+            <span className="text-base font-bold text-foreground">{formatPrice(totals.total)}</span>
+            <ChevronDown
+              className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </span>
+        </summary>
+        <div className="space-y-4 border-t px-4 py-3">
+          <div className="space-y-3">{state.items.map(renderOrderItem)}</div>
+          {orderTotals}
+        </div>
+      </details>
+
       <div className="grid gap-8 lg:grid-cols-2">
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {FIELDS.map(({ key, label, type, autocomplete, inputMode, placeholder }) => (
             <div key={key} className="space-y-2">
-              <Label htmlFor={key}>{label}</Label>
+              <Label htmlFor={key}>
+                {label}
+                {key === 'email' && (
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">
+                    (необовʼязково)
+                  </span>
+                )}
+              </Label>
               <Input
                 id={key}
+                name={key}
                 type={type}
                 autoComplete={autocomplete}
                 inputMode={inputMode}
                 placeholder={placeholder}
                 value={form[key]}
-                onChange={(e) => updateField(key, e.target.value)}
+                onChange={(e) => {
+                  const raw = e.target.value
+                  const next =
+                    key === 'phone' && raw.length >= form.phone.length
+                      ? formatPhoneInput(raw)
+                      : raw
+                  updateField(key, next)
+                }}
                 onBlur={() => handleBlur(key)}
                 aria-invalid={Boolean(errors[key])}
-                required={!(key === 'email' && isSyntheticUser)}
+                required={key !== 'email'}
+                className="h-11"
               />
               {errors[key] ? (
                 <p className="text-sm text-red-500">{errors[key]}</p>
@@ -594,7 +720,7 @@ export function CheckoutForm({
                 type="button"
                 onClick={() => setDeliveryMethod('nova_poshta')}
                 className={cn(
-                  'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                  'flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors',
                   deliveryMethod === 'nova_poshta'
                     ? 'border-brand bg-brand/5 text-brand'
                     : 'text-muted-foreground hover:bg-muted'
@@ -607,7 +733,7 @@ export function CheckoutForm({
                 type="button"
                 onClick={() => setDeliveryMethod('pickup')}
                 className={cn(
-                  'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                  'flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors',
                   deliveryMethod === 'pickup'
                     ? 'border-brand bg-brand/5 text-brand'
                     : 'text-muted-foreground hover:bg-muted'
@@ -629,6 +755,7 @@ export function CheckoutForm({
                   onChange={handleCityChange}
                   options={NP_CITIES}
                   placeholder="Оберіть або введіть місто"
+                  autoComplete="address-level2"
                 />
                 {errors.city ? (
                   <p className="text-sm text-red-500">{errors.city}</p>
@@ -646,6 +773,7 @@ export function CheckoutForm({
                   onChange={(v) => updateField('npBranch', v)}
                   options={NP_BRANCHES[form.city] ?? []}
                   placeholder="Оберіть або введіть № відділення чи вулицю"
+                  autoComplete="off"
                 />
                 {errors.npBranch && <p className="text-sm text-red-500">{errors.npBranch}</p>}
               </div>
@@ -661,6 +789,7 @@ export function CheckoutForm({
                 placeholder={
                   locations.length === 0 ? 'Магазинів немає' : 'Оберіть або введіть магазин'
                 }
+                autoComplete="off"
               />
               {storeError && <p className="text-sm text-red-500">{storeError}</p>}
             </div>
@@ -675,7 +804,7 @@ export function CheckoutForm({
                 aria-checked={paymentMethod === 'cod'}
                 onClick={() => setPaymentMethod('cod')}
                 className={cn(
-                  'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                  'flex min-h-11 items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors',
                   paymentMethod === 'cod'
                     ? 'border-brand bg-brand/5 text-foreground'
                     : 'text-muted-foreground hover:bg-muted'
@@ -698,7 +827,7 @@ export function CheckoutForm({
                 disabled={!onlinePaymentEnabled}
                 onClick={() => setPaymentMethod('online_wayforpay')}
                 className={cn(
-                  'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+                  'flex min-h-11 items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55',
                   paymentMethod === 'online_wayforpay'
                     ? 'border-brand bg-brand/5 text-foreground'
                     : 'text-muted-foreground hover:bg-muted'
@@ -739,7 +868,7 @@ export function CheckoutForm({
           {promoNotice && <p className="text-sm text-amber-700">{promoNotice}</p>}
           {error && <p className="text-base text-red-500">{error}</p>}
 
-          <Button type="submit" size="lg" className="w-full" disabled={loading || hasUnavailable}>
+          <Button type="submit" size="lg" className="min-h-11 w-full" disabled={loading || hasUnavailable}>
             {loading
               ? 'Обробка...'
               : `Підтвердити замовлення (${formatPrice(totals.total)})`}
@@ -758,88 +887,8 @@ export function CheckoutForm({
         <div>
           <h2 className="mb-4 text-lg font-semibold">Ваше замовлення</h2>
           <div className="space-y-3 rounded-lg border p-4">
-            {state.items.map((item) => {
-              const unavailable = item.maxQty <= 0
-              return (
-                <div
-                  key={item.productId}
-                  className={cn(
-                    'flex items-center justify-between gap-3 text-base transition-opacity',
-                    unavailable && 'opacity-50'
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate">{item.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.productId)}
-                        aria-label={`Видалити ${item.name}`}
-                        className="shrink-0 text-muted-foreground transition-colors hover:text-red-500"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                    {unavailable && (
-                      <p className="text-xs text-destructive">Немає в наявності — видаліть позицію</p>
-                    )}
-                    <div className="mt-1 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setQty(item.productId, item.qty - 1)}
-                        disabled={unavailable || item.qty <= 1}
-                        aria-label="Зменшити кількість"
-                        className="flex h-6 w-6 items-center justify-center rounded-md border text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
-                      >
-                        −
-                      </button>
-                      <span className="min-w-6 text-center text-sm">{item.qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => setQty(item.productId, Math.min(item.maxQty, item.qty + 1))}
-                        disabled={unavailable || item.qty >= item.maxQty}
-                        aria-label="Збільшити кількість"
-                        className="flex h-6 w-6 items-center justify-center rounded-md border text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                  <span className="shrink-0">{formatPrice(item.price * item.qty)}</span>
-                </div>
-              )
-            })}
-            <div className="space-y-1.5 border-t pt-3">
-              {appliedPromo && totals.promoSavings > 0 && (
-                <>
-                  <div className="flex items-center justify-between text-sm text-muted-foreground">
-                    <span>Сума товарів</span>
-                    <span>{formatPrice(totals.subtotal)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm text-brand-dark">
-                    <span>Промокод ({appliedPromo.code})</span>
-                    <span className="font-medium">−{formatPrice(totals.promoSavings)}</span>
-                  </div>
-                </>
-              )}
-              <div className="flex items-center justify-between text-base text-muted-foreground">
-                <span className="flex items-center gap-1.5">
-                  <Truck className="size-4" />
-                  Доставка
-                </span>
-                <span>
-                  {deliveryMethod === 'pickup'
-                    ? 'Безкоштовно (самовивіз)'
-                    : totals.qualifiesForFreeShipping
-                      ? 'Безкоштовно (Нова Пошта)'
-                      : `Нова Пошта (від ${formatPrice(FREE_SHIPPING_THRESHOLD)} безкоштовно)`}
-                </span>
-              </div>
-              <div className="mt-2 flex items-center justify-between text-lg font-semibold">
-                <span>До сплати:</span>
-                <span>{formatPrice(totals.total)}</span>
-              </div>
-            </div>
+            {state.items.map(renderOrderItem)}
+            {orderTotals}
           </div>
         </div>
       </div>

@@ -30,7 +30,7 @@ export function BuyNowButton({
 
   if (stockQty <= 0) {
     return (
-      <Button size="lg" variant="outline" disabled>
+      <Button size="lg" variant="outline" className="min-h-12" disabled>
         Купити зараз
       </Button>
     )
@@ -40,6 +40,7 @@ export function BuyNowButton({
     <Button
       size="lg"
       variant="outline"
+      className="min-h-12"
       onClick={() => {
         addItem({
           productId,

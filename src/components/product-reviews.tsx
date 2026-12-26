@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Star } from 'lucide-react'
+import { ChevronDown, Star } from 'lucide-react'
 import { ReviewCard, type ReviewCardItem } from '@/components/review-card'
 import { ReviewForm } from '@/components/review-form'
 import { ukPlural } from '@/lib/format'
@@ -129,6 +129,15 @@ export function ProductReviews({ productId, initialReviews }: ProductReviewsProp
             </div>
           </div>
 
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg border px-3 text-base font-medium [&::-webkit-details-marker]:hidden md:hidden">
+              Показати відгуки ({stats.total})
+              <ChevronDown
+                className="size-5 text-muted-foreground transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="hidden space-y-6 pt-4 group-open:block md:block md:pt-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -200,21 +209,34 @@ export function ProductReviews({ productId, initialReviews }: ProductReviewsProp
               ))
             )}
           </div>
+            </div>
+          </details>
         </section>
       )}
 
       {checked && (
         <section className="mt-8">
-          <h2 className="mb-4 text-2xl font-semibold">Залишити відгук</h2>
-          <ReviewForm
-            productId={productId}
-            authenticated={authenticated}
-            hasExistingReview={myReviewId !== null}
-            onCreated={(created) => {
-              setReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)])
-              setMyReviewId(created.id)
-            }}
-          />
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg border px-3 text-base font-medium [&::-webkit-details-marker]:hidden md:hidden">
+              Залишити відгук
+              <ChevronDown
+                className="size-5 text-muted-foreground transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <h2 className="mb-4 hidden text-2xl font-semibold md:block">Залишити відгук</h2>
+            <div className="hidden pt-4 group-open:block md:block md:pt-0">
+              <ReviewForm
+                productId={productId}
+                authenticated={authenticated}
+                hasExistingReview={myReviewId !== null}
+                onCreated={(created) => {
+                  setReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)])
+                  setMyReviewId(created.id)
+                }}
+              />
+            </div>
+          </details>
         </section>
       )}
     </>
