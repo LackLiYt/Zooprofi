@@ -1,6 +1,8 @@
+import Image from 'next/image'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { updateProduct, createProduct, getProductPriceHistory } from '@/lib/admin/actions'
+import { attachProductImage } from '@/lib/admin/product-image-actions'
 import { formatKyivDateTime, formatPrice } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +14,7 @@ import Link from 'next/link'
 
 interface Props {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ image?: string }>
 }
 
 interface ProductEdit {
@@ -26,10 +29,12 @@ interface ProductEdit {
   brand_id: number | null
   attributes: Record<string, unknown> | null
   is_active: boolean
+  images: string[] | null
 }
 
-export default async function AdminProductEditPage({ params }: Props) {
+export default async function AdminProductEditPage({ params, searchParams }: Props) {
   const { id } = await params
+  const { image: imageResult } = await searchParams
   const isNew = id === 'new'
 
   const supabase = await createClient()
@@ -59,7 +64,7 @@ export default async function AdminProductEditPage({ params }: Props) {
       supabase
         .from('products')
         .select(
-          'sku, name, slug, description, price, compare_at_price, stock_qty, category_id, brand_id, attributes, is_active'
+          'sku, name, slug, description, price, compare_at_price, stock_qty, category_id, brand_id, attributes, is_active, images'
         )
         .eq('id', numId)
         .single(),
@@ -151,12 +156,30 @@ export default async function AdminProductEditPage({ params }: Props) {
 
     if (isNew) {
       const newId = await createProduct(data)
+      try {
+        await attachProductImage(newId)
+      } catch (err) {
+        console.error('Auto product image lookup failed:', err)
+      }
       redirect(`/admin/products/${newId}`)
     } else {
       await updateProduct(Number(id), data)
       redirect(`/admin/products/${id}`)
     }
   }
+
+  async function handleFindImage() {
+    'use server'
+    let found = false
+    try {
+      found = Boolean(await attachProductImage(Number(id)))
+    } catch (err) {
+      console.error('Product image lookup failed:', err)
+    }
+    redirect(`/admin/products/${id}${found ? '' : '?image=notfound'}`)
+  }
+
+  const images = (product?.images ?? []).filter((src) => typeof src === 'string' && src.trim())
 
   return (
     <div>
@@ -263,6 +286,12 @@ export default async function AdminProductEditPage({ params }: Props) {
           <span className="text-sm font-medium">Активний</span>
         </label>
 
+        {isNew && (
+          <p className="text-xs text-muted-foreground">
+            Фото виробника автоматично підтягнеться за назвою після створення товару.
+          </p>
+        )}
+
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit">{isNew ? 'Створити' : 'Зберегти'}</Button>
           <Button variant="outline" nativeButton={false} render={<Link href="/admin/products" />}>
@@ -271,6 +300,42 @@ export default async function AdminProductEditPage({ params }: Props) {
           {!isNew && <DeleteProductButton id={Number(id)} />}
         </div>
       </form>
+
+      {!isNew && (
+        <section className="mt-8 max-w-2xl rounded-xl border bg-white p-5">
+          <h2 className="mb-3 text-base font-semibold">Фото товару</h2>
+          {images.length > 0 ? (
+            <div className="flex flex-wrap gap-3">
+              {images.map((src, idx) => (
+                <Image
+                  key={`${src}-${idx}`}
+                  src={src}
+                  alt={product?.name ?? 'Фото товару'}
+                  width={112}
+                  height={112}
+                  unoptimized
+                  className="h-28 w-28 rounded-lg border bg-muted object-cover"
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Фото ще не додано.</p>
+          )}
+          {imageResult === 'notfound' && (
+            <p className="mt-2 text-sm text-destructive">
+              Не вдалося знайти фото виробника за назвою товару.
+            </p>
+          )}
+          <form action={handleFindImage} className="mt-3">
+            <Button type="submit" variant="outline" size="sm">
+              Підтягнути фото виробника
+            </Button>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Шукає зображення за назвою на офіційному сайті бренду, потім в інтернеті.
+          </p>
+        </section>
+      )}
 
       {!isNew && (
         <section className="mt-8 max-w-2xl rounded-xl border bg-white p-5">

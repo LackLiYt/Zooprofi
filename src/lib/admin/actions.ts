@@ -23,6 +23,7 @@ const ALLOWED_PRODUCT_FIELDS = [
   'is_active',
   'source',
   'attributes',
+  'images',
 ] as const
 
 const ALLOWED_LOCATION_FIELDS = [
@@ -41,6 +42,14 @@ const ALLOWED_LOCATION_FIELDS = [
 ] as const
 
 const ASSIGNABLE_ROLES = new Set(['customer', 'pet_owner', 'manager'])
+
+function sanitizeImages(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url.trim()))
+    .map((url) => url.trim())
+    .slice(0, 10)
+}
 
 function pickAllowed<T extends readonly string[]>(
   input: Record<string, unknown>,
@@ -106,6 +115,10 @@ export async function updateProduct(id: number, data: Record<string, unknown>) {
     }
   }
 
+  if ('images' in safeData) {
+    safeData.images = sanitizeImages(safeData.images)
+  }
+
   const { error } = await supabase.from('products').update(safeData).eq('id', id)
   if (error) {
     if (error.code === '23505') throw new Error('Товар із таким SKU або slug вже існує')
@@ -137,6 +150,9 @@ export async function createProduct(data: Record<string, unknown>) {
       : null
   safeData.compare_at_price = compareAt
   safeData.base_price = compareAt ?? safeData.price
+  if ('images' in safeData) {
+    safeData.images = sanitizeImages(safeData.images)
+  }
 
   const { data: product, error } = await supabase
     .from('products')
