@@ -23,8 +23,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Некоректний JSON' }, { status: 400 })
   }
 
-  const code = (body.code ?? '').trim()
-  const items = Array.isArray(body.items) ? body.items.slice(0, 100) : []
+  const code = typeof body?.code === 'string' ? body.code.trim() : ''
+  const items = (Array.isArray(body?.items) ? body.items : [])
+    .filter(
+      (i): i is { productId: number; qty: number } => Boolean(i) && typeof i === 'object'
+    )
+    .slice(0, 100)
   if (!code) {
     return NextResponse.json({ error: 'Введіть промокод.' }, { status: 400 })
   }

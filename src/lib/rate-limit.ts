@@ -26,13 +26,10 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
 }
 
 /**
- * Extracts a client IP preferring trusted single-value proxy headers (`x-real-ip`, `cf-connecting-ip`)
- * and falling back to the rightmost `x-forwarded-for` entry to reduce spoofing when proxies append.
+ * Trusts Vercel's `x-real-ip` and otherwise falls back to the rightmost `x-forwarded-for` entry.
+ * Client-sent headers such as `cf-connecting-ip` are ignored because they are spoofable on Vercel.
  */
 export function getClientIp(request: Request): string {
-  const cfIp = request.headers.get('cf-connecting-ip')?.trim()
-  if (cfIp) return cfIp
-
   const realIp = request.headers.get('x-real-ip')?.trim()
   if (realIp) return realIp
 

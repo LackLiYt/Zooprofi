@@ -30,7 +30,8 @@ export async function POST() {
     .eq('id', user.id)
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('telegram/unlink error:', error.message)
+    return NextResponse.json({ error: 'Не вдалося відв’язати Telegram. Спробуйте пізніше.' }, { status: 500 })
   }
 
   return NextResponse.json({ ok: true })

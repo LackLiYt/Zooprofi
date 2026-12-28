@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { rateLimit } from '@/lib/rate-limit'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ERROR_CODES = new Set(['order_not_found', 'not_allowed', 'cannot_cancel', 'cannot_edit'])
@@ -13,6 +14,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  if (!rateLimit(`order-actions:${user.id}`, 30, 10 * 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
+  }
 
   const body = (await request.json().catch(() => ({}))) as {
     action?: string

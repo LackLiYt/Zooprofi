@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server'
 import { getActiveProducts } from '@/lib/queries/products'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 
 export async function GET(request: Request) {
+  const ip = getClientIp(request)
+  if (!rateLimit(`search:suggest:${ip}`, 120, 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
+  }
+
   const q = (new URL(request.url).searchParams.get('q') ?? '').trim().slice(0, 120)
   if (q.length < 2) {
     return NextResponse.json({ items: [] })

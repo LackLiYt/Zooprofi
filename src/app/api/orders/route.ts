@@ -342,7 +342,7 @@ export async function POST(request: Request) {
   let paymentUrl: string | undefined
   if (paymentMethod === 'online_wayforpay' && wayforpayReady && total > 0) {
     try {
-      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.ua').replace(/\/+$/, '')
+      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.pp.ua').replace(/\/+$/, '')
       const payRes = await getPaymentProvider('wayforpay').createPayment({
         orderId: order.id,
         amount: total,

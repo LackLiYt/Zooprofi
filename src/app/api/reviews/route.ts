@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { rateLimit } from '@/lib/rate-limit'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 
 function deriveSafeAuthorName(
   profile: { full_name?: string | null; first_name?: string | null; last_name?: string | null } | null,
@@ -32,6 +32,11 @@ function revalidateProductReviewPaths(slug?: string | null) {
 }
 
 export async function GET(request: Request) {
+  const ip = getClientIp(request)
+  if (!rateLimit(`reviews:list:${ip}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
+  }
+
   const { searchParams } = new URL(request.url)
   const productId = Number(searchParams.get('productId'))
   if (!Number.isInteger(productId) || productId <= 0) {
@@ -67,12 +72,15 @@ export async function GET(request: Request) {
   }
 
   if (!user) {
-    return NextResponse.json({
-      authenticated: false,
-      myReviewId: null,
-      voteCounts,
-      myVotes: [],
-    })
+    return NextResponse.json(
+      {
+        authenticated: false,
+        myReviewId: null,
+        voteCounts,
+        myVotes: [],
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    )
   }
 
   const { data: myReview } = await admin
@@ -82,12 +90,15 @@ export async function GET(request: Request) {
     .eq('user_id', user.id)
     .maybeSingle()
 
-  return NextResponse.json({
-    authenticated: true,
-    myReviewId: myReview?.id ?? null,
-    voteCounts,
-    myVotes,
-  })
+  return NextResponse.json(
+    {
+      authenticated: true,
+      myReviewId: myReview?.id ?? null,
+      voteCounts,
+      myVotes,
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  )
 }
 
 export async function POST(request: Request) {
@@ -195,6 +206,10 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  if (!rateLimit(`reviews:modify:${user.id}`, 30, 10 * 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
+  }
+
   let body: {
     id?: unknown
     rating?: unknown
@@ -284,6 +299,10 @@ export async function DELETE(request: Request) {
   } = await supabase.auth.getUser()
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!rateLimit(`reviews:modify:${user.id}`, 30, 10 * 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
   }
 
   let reviewId = Number(new URL(request.url).searchParams.get('id'))

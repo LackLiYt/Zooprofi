@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server'
 import { createPublicClient } from '@/lib/supabase/server'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 
 export async function GET(request: Request) {
+  const ip = getClientIp(request)
+  if (!rateLimit(`wishlist-products:${ip}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
+  }
+
   const raw = new URL(request.url).searchParams.get('ids') ?? ''
   const ids = raw
     .split(',')
@@ -16,7 +22,10 @@ export async function GET(request: Request) {
     .select('id, sku, name, slug, price, compare_at_price, currency, stock_qty, images, is_active, brand:brands(name)')
     .in('id', ids)
     .eq('is_active', true)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('wishlist-products error:', error.message)
+    return NextResponse.json({ error: 'Не вдалося завантажити товари' }, { status: 500 })
+  }
 
   const rows = (data ?? []).map((p) => ({ ...p, images: Array.isArray(p.images) ? p.images : [], avg_rating: null as number | null }))
   if (rows.length > 0) {

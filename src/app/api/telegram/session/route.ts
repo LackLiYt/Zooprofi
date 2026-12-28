@@ -69,7 +69,8 @@ export async function POST(request: Request) {
   })
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('telegram/session insert error:', error.message)
+    return NextResponse.json({ error: 'Не вдалося створити сесію. Спробуйте ще раз.' }, { status: 500 })
   }
 
   return NextResponse.json({

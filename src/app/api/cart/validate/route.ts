@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createPublicClient } from '@/lib/supabase/server'
+import { getClientIp, rateLimit } from '@/lib/rate-limit'
 
 interface ValidateItemInput {
   productId: number
@@ -7,14 +8,21 @@ interface ValidateItemInput {
 }
 
 export async function POST(request: Request) {
-  let body: { items?: ValidateItemInput[] }
+  const ip = getClientIp(request)
+  if (!rateLimit(`cart:validate:${ip}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
+  }
+
+  let body: { items?: unknown }
   try {
-    body = (await request.json()) as { items?: ValidateItemInput[] }
+    body = (await request.json()) as { items?: unknown }
   } catch {
     return NextResponse.json({ error: 'Некоректний JSON' }, { status: 400 })
   }
 
-  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 100) : []
+  const rawItems = (Array.isArray(body?.items) ? body.items : [])
+    .filter((i): i is ValidateItemInput => Boolean(i) && typeof i === 'object')
+    .slice(0, 100)
   if (rawItems.length === 0) {
     return NextResponse.json({ items: [] })
   }
@@ -34,7 +42,8 @@ export async function POST(request: Request) {
     .in('id', ids)
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('cart validate error:', error.message)
+    return NextResponse.json({ error: 'Не вдалося перевірити кошик' }, { status: 500 })
   }
 
   const byId = new Map((products ?? []).map((p) => [p.id, p]))

@@ -13,6 +13,8 @@
     "test:cart": "tsx --test src/lib/cart/__tests__/cart.test.ts",
     "test:support": "tsx --test src/lib/support/__tests__/support.test.ts",
     "test:phone": "tsx --test src/lib/__tests__/phone-input.test.ts",
+    "test:health": "tsx --test src/lib/__tests__/health.test.ts",
+    "check:api": "node scripts/check-api.mjs",
     "tg:poll": "tsx scripts/telegram-poll.ts",
     "tg:webhook": "tsx scripts/telegram-set-webhook.ts"
   },

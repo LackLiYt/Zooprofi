@@ -28,7 +28,11 @@ export async function POST(request: Request) {
 
   let body: WayForPayWebhookBody
   try {
-    body = (await request.json()) as WayForPayWebhookBody
+    const parsed: unknown = await request.json()
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+    }
+    body = parsed as WayForPayWebhookBody
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
@@ -73,7 +77,7 @@ export async function POST(request: Request) {
   const currency = (body.currency ?? order.currency ?? 'UAH').trim().toUpperCase()
   const idempotencyKey = `wayforpay:${orderId}:${externalId ?? 'none'}:${mappedTxStatus}:${Number.isFinite(amountNum) ? amountNum.toFixed(2) : 'na'}`
 
-  await admin.from('payment_transactions').upsert(
+  const { error: txError } = await admin.from('payment_transactions').upsert(
     {
       order_id: orderId,
       provider: 'wayforpay',
@@ -87,36 +91,53 @@ export async function POST(request: Request) {
     },
     { onConflict: 'idempotency_key', ignoreDuplicates: true }
   )
+  // No ACK on storage failure: WayForPay retries until we persist the transaction.
+  if (txError) {
+    console.error('WayForPay webhook transaction upsert error:', txError.message)
+    return NextResponse.json({ error: 'Temporary storage error' }, { status: 500 })
+  }
 
   const currencyMatches = currency === String(order.currency ?? 'UAH').toUpperCase()
   const paid = rawStatus === 'Approved' || rawStatus === 'Settled'
   const declined = rawStatus === 'Declined' || rawStatus === 'Expired'
 
-  if (paid && order.payment_status !== 'paid') {
+  if (paid && order.payment_status !== 'paid' && order.payment_status !== 'refunded') {
     const amountMatches = Math.abs(amountNum - Number(order.total)) <= 0.01
     if (amountMatches && currencyMatches) {
-      await admin
+      const { error: paidErr } = await admin
         .from('orders')
         .update({
           payment_status: 'paid',
           payment_id: externalId ?? orderId,
         })
         .eq('id', orderId)
+      if (paidErr) {
+        console.error('WayForPay webhook order paid update error:', paidErr.message)
+        return NextResponse.json({ error: 'Temporary storage error' }, { status: 500 })
+      }
       revalidatePath(`/orders/${orderId}`)
       revalidatePath('/admin/orders')
       revalidatePath(`/admin/orders/${orderId}`)
     }
   } else if (declined && order.payment_status === 'pending') {
-    await admin
+    const { error: failErr } = await admin
       .from('orders')
       .update({ payment_status: 'failed' })
       .eq('id', orderId)
+    if (failErr) {
+      console.error('WayForPay webhook order failed update error:', failErr.message)
+      return NextResponse.json({ error: 'Temporary storage error' }, { status: 500 })
+    }
     revalidatePath(`/orders/${orderId}`)
   } else if (rawStatus === 'Refunded' && order.payment_status === 'paid') {
-    await admin
+    const { error: refundErr } = await admin
       .from('orders')
       .update({ payment_status: 'refunded' })
       .eq('id', orderId)
+    if (refundErr) {
+      console.error('WayForPay webhook order refunded update error:', refundErr.message)
+      return NextResponse.json({ error: 'Temporary storage error' }, { status: 500 })
+    }
     revalidatePath(`/orders/${orderId}`)
     revalidatePath('/admin/orders')
     revalidatePath(`/admin/orders/${orderId}`)

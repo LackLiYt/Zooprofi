@@ -1,0 +1,101 @@
+name: API health monitor
+
+on:
+  schedule:
+    # Every 15 minutes; GitHub may delay scheduled runs under load.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: api-health-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run read-only API checks
+        id: check
+        continue-on-error: true
+        run: node scripts/check-api.mjs https://zooprofi.pp.ua --json > check-result.json
+
+      - name: Create or close monitoring issue
+        uses: actions/github-script@v7
+        env:
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+        with:
+          script: |
+            const fs = require('fs')
+            const failed = process.env.CHECK_OUTCOME === 'failure'
+            let result = null
+            try { result = JSON.parse(fs.readFileSync('check-result.json', 'utf8')) } catch {}
+            const title = '[monitor] API health check failed'
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            })
+            const existing = issues.find((issue) => issue.title === title && !issue.pull_request)
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            if (failed) {
+              if (existing) return
+              const failedChecks = (result?.checks ?? [])
+                .filter((c) => !c.ok)
+                .map((c) => `- ${c.name}: ${c.detail}`)
+              const body = [
+                `Автоматична перевірка API виявила проблеми (${runUrl}):`,
+                '',
+                failedChecks.length
+                  ? failedChecks.join('\n')
+                  : 'check-api.mjs завершився з помилкою (див. лог запуску).',
+                '',
+                'Локально: `npm run check:api`. Гайд: `docs/health-and-monitoring.md`.',
+              ].join('\n')
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              })
+            } else if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `API знову в нормі (${runUrl}).`,
+              })
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+              })
+            }
+
+      - name: Optional Telegram alert
+        if: steps.check.outcome == 'failure'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl -fsS -o /dev/null -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=Zooprofi API check failed: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          fi
+
+      - name: Fail job when checks failed
+        if: steps.check.outcome == 'failure'
+        run: exit 1

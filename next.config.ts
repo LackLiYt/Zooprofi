@@ -15,6 +15,7 @@ function getSupabaseImageHostnames(): string[] {
 }
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   turbopack: {
     root: process.cwd(),
   },

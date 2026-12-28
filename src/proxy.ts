@@ -20,6 +20,6 @@ export const proxy = clerkMiddleware(async (auth, request) => {
 export const config = {
   matcher: [
     // Skip static assets, metadata endpoints, webhooks, and cron jobs that use their own signature/secret auth.
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|api/payments/wayforpay/webhook|api/telegram/webhook|api/sync/webhook|api/cron/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|css|js|xml|json)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|api/health|api/payments/wayforpay/webhook|api/telegram/webhook|api/sync/webhook|api/cron/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|css|js|xml|json)$).*)',
   ],
 }

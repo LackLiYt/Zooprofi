@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { rateLimit } from '@/lib/rate-limit'
 
 export async function POST(request: Request) {
   let body: { productId?: unknown }
@@ -21,6 +22,10 @@ export async function POST(request: Request) {
 
   if (!user) {
     return new NextResponse(null, { status: 204 })
+  }
+
+  if (!rateLimit(`product-views:${user.id}`, 120, 60_000)) {
+    return new NextResponse(null, { status: 429 })
   }
 
   const { error } = await supabase.from('product_views').upsert(

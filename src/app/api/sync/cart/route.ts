@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { rateLimit } from '@/lib/rate-limit'
 
 interface SyncCartItemInput {
   productId: number
@@ -111,7 +112,7 @@ export async function GET() {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    return NextResponse.json({ authenticated: false, items: [] })
+    return NextResponse.json({ authenticated: false, items: [] }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
   const { data: cart } = await supabase
@@ -121,11 +122,11 @@ export async function GET() {
     .maybeSingle()
 
   if (!cart?.id) {
-    return NextResponse.json({ authenticated: true, items: [] })
+    return NextResponse.json({ authenticated: true, items: [] }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
   const items = await hydrateCartItems(supabase, cart.id)
-  return NextResponse.json({ authenticated: true, items })
+  return NextResponse.json({ authenticated: true, items }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {
@@ -136,6 +137,10 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!rateLimit(`sync-cart:${user.id}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
   }
 
   let body: { items?: unknown; mode?: unknown }

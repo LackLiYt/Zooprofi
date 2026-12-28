@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { rateLimit } from '@/lib/rate-limit'
 
 export async function GET() {
   const supabase = await createClient()
@@ -19,10 +20,11 @@ export async function GET() {
     .order('updated_at', { ascending: false })
 
   if (error) {
+    console.error('addresses select error:', error.message)
     return NextResponse.json({ error: 'Не вдалося завантажити адреси' }, { status: 500 })
   }
 
-  return NextResponse.json({ addresses: data ?? [] })
+  return NextResponse.json({ addresses: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {
@@ -33,6 +35,10 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!rateLimit(`addresses:write:${user.id}`, 30, 10 * 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
   }
 
   let body: Record<string, unknown>
@@ -91,6 +97,10 @@ export async function DELETE(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!rateLimit(`addresses:delete:${user.id}`, 30, 10 * 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
   }
 
   const id = new URL(request.url).searchParams.get('id')?.trim()

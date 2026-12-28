@@ -15,11 +15,11 @@ export function isWayForPayConfigured(): boolean {
 }
 
 function extractDomainName(siteUrl?: string): string {
-  if (!siteUrl) return 'zooprofi.ua'
+  if (!siteUrl) return 'zooprofi.pp.ua'
   try {
     return new URL(siteUrl).hostname
   } catch {
-    return siteUrl.replace(/^https?:\/\//, '').split('/')[0] || 'zooprofi.ua'
+    return siteUrl.replace(/^https?:\/\//, '').split('/')[0] || 'zooprofi.pp.ua'
   }
 }
 
@@ -127,6 +127,7 @@ export class WayForPayProvider implements PaymentProvider {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {
@@ -141,7 +142,7 @@ export class WayForPayProvider implements PaymentProvider {
       invoiceUid?: string
     }
 
-    if (Number(result.reasonCode) === 1100 || result.reason === 'OK') {
+    if (Number(result.reasonCode) === 1100 || String(result.reason ?? '').toLowerCase() === 'ok') {
       return {
         success: true,
         paymentUrl: result.invoiceUrl ?? result.paymentUrl,
@@ -175,6 +176,7 @@ export class WayForPayProvider implements PaymentProvider {
         orderReference: params.orderId,
         merchantSignature,
       }),
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { rateLimit } from '@/lib/rate-limit'
 
 function normalizeIds(raw: unknown): number[] {
   if (!Array.isArray(raw)) return []
@@ -19,7 +20,7 @@ export async function GET() {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    return NextResponse.json({ authenticated: false, ids: [] })
+    return NextResponse.json({ authenticated: false, ids: [] }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
   const { data } = await supabase
@@ -28,10 +29,13 @@ export async function GET() {
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
 
-  return NextResponse.json({
-    authenticated: true,
-    ids: (data ?? []).map((r) => Number(r.product_id)),
-  })
+  return NextResponse.json(
+    {
+      authenticated: true,
+      ids: (data ?? []).map((r) => Number(r.product_id)),
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  )
 }
 
 export async function POST(request: Request) {
@@ -42,6 +46,10 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!rateLimit(`sync-wishlist:${user.id}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Забагато запитів. Спробуйте пізніше.' }, { status: 429 })
   }
 
   let body: { ids?: unknown; mode?: unknown }
