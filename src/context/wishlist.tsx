@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useReducer,
@@ -61,6 +62,7 @@ const WishlistContext = createContext<{
   hydrated: boolean
   isFavorite: (id: number) => boolean
   toggle: (id: number) => void
+  clearLocal: () => void
   count: number
 } | null>(null)
 
@@ -157,11 +159,27 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     if (!Number.isInteger(id) || id <= 0) return
     dispatch({ type: 'TOGGLE', payload: id })
   }
+  const clearLocal = useCallback(() => {
+    // Disarm server sync first so logout never replaces the saved DB wishlist with [].
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    isAuthRef.current = false
+    syncReadyRef.current = false
+    authSyncedRef.current = false
+    dispatch({ type: 'CLEAR' })
+    try {
+      window.localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // Ignore storage access errors in restricted browsing contexts
+    }
+  }, [])
   const count = state.ids.length
 
   return (
     <WishlistContext.Provider
-      value={{ ids: state.ids, hydrated: state.hydrated, isFavorite, toggle, count }}
+      value={{ ids: state.ids, hydrated: state.hydrated, isFavorite, toggle, clearLocal, count }}
     >
       {children}
     </WishlistContext.Provider>

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import { useClerk } from '@clerk/nextjs'
 import { Button } from '@/components/ui/button'
+import { useCart } from '@/context/cart'
+import { useWishlist } from '@/context/wishlist'
 import { cn } from '@/lib/utils'
 
 export function LogoutButton({
@@ -16,11 +18,15 @@ export function LogoutButton({
 }) {
   const router = useRouter()
   const { signOut } = useClerk()
+  const { resetLocalCart } = useCart()
+  const { clearLocal: clearLocalWishlist } = useWishlist()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function handleLogout() {
     setBusy(true)
+    resetLocalCart()
+    clearLocalWishlist()
     await signOut({ redirectUrl: '/login' })
     setBusy(false)
     setOpen(false)

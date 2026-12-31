@@ -126,6 +126,7 @@ const CartContext = createContext<{
   updateQty: (productId: number, qty: number) => void
   syncItems: (items: CartItem[]) => void
   clearCart: () => void
+  resetLocalCart: () => void
   appliedPromo: AppliedPromo | null
   setAppliedPromo: (promo: AppliedPromo | null) => void
   clearPromo: () => void
@@ -355,6 +356,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setAppliedPromoState(null)
   }, [])
 
+  const resetLocalCart = useCallback(() => {
+    // Disarm server sync first so logout never replaces the saved DB cart with [].
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current)
+      toastTimer.current = null
+    }
+    isAuthRef.current = false
+    syncReadyRef.current = false
+    authSyncedRef.current = false
+    setToast(null)
+    dispatch({ type: 'CLEAR' })
+    setAppliedPromoState(null)
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(PROMO_STORAGE_KEY)
+    } catch {
+      /* ignore quota/private-mode errors */
+    }
+  }, [])
+
   const totalItems = state.items.reduce((s, i) => s + i.qty, 0)
   const totalPrice = state.items.reduce((s, i) => s + i.price * i.qty, 0)
 
@@ -367,6 +392,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       updateQty,
       syncItems,
       clearCart,
+      resetLocalCart,
       appliedPromo,
       setAppliedPromo,
       clearPromo,
@@ -381,6 +407,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       updateQty,
       syncItems,
       clearCart,
+      resetLocalCart,
       appliedPromo,
       setAppliedPromo,
       clearPromo,
