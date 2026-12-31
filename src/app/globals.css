@@ -107,11 +107,22 @@
   }
   body {
     @apply bg-background text-foreground;
+    caret-color: var(--brand-dark);
   }
   /* Canvas matches the brand header/footer so iOS overscroll bounce never shows white. */
   html {
     @apply font-sans;
     background-color: var(--brand);
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+  ::selection {
+    background-color: color-mix(in srgb, var(--brand-light) 80%, transparent);
+    color: var(--text-on-brand);
   }
 }
 

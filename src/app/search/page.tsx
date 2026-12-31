@@ -55,25 +55,40 @@ export default async function SearchPage({ searchParams }: Props) {
     return qs ? `/search?${qs}` : '/search'
   }
 
+  const hasActiveFilters = Boolean(q || categorySlug || brandSlug || petType)
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <form action="/search" method="get" className="mb-8">
+    <div className="mx-auto max-w-7xl px-4 py-6 md:py-8">
+      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
+          {q ? `Пошук: «${q}»` : 'Пошук по каталогу'}
+        </h1>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="text-muted-foreground tabular-nums">Знайдено: {result.count}</span>
+          {hasActiveFilters && (
+            <Link
+              href="/search"
+              className="font-medium text-amber-800 underline-offset-4 hover:underline"
+            >
+              Скинути фільтри
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <form action="/search" method="get" className="mb-5">
         {categorySlug && <input type="hidden" name="category" value={categorySlug} />}
         {brandSlug && <input type="hidden" name="brand" value={brandSlug} />}
         {petType && <input type="hidden" name="pet_type" value={petType} />}
         <div className="flex gap-2">
           <SearchBar defaultValue={q} />
-          <Button type="submit" className="min-h-11 shrink-0">Знайти</Button>
+          <Button type="submit" className="min-h-11 shrink-0 bg-brand text-text-on-brand hover:bg-brand-dark hover:text-white">
+            Знайти
+          </Button>
         </div>
       </form>
 
       <SearchFilters categories={categories} brands={brands} />
-
-      {q && (
-        <p className="mb-4 text-muted-foreground">
-          Результати за запитом &quot;{q}&quot;: {result.count}
-        </p>
-      )}
 
       {result.products.length === 0 ? (
         <div className="rounded-xl border border-dashed py-10 text-center">
@@ -101,7 +116,7 @@ export default async function SearchPage({ searchParams }: Props) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5">
             {result.products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

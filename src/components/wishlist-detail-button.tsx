@@ -16,18 +16,18 @@ export function WishlistDetailButton({ productId }: { productId: number }) {
       className={cn(
         'group flex min-h-12 items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors',
         active
-          ? 'border-sky-300 bg-sky-100 text-sky-700 hover:bg-sky-200/70 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-400 dark:hover:bg-sky-500/20'
+          ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/80'
           : 'border-input bg-background text-foreground hover:bg-muted'
       )}
     >
       <Heart
         size={16}
         className={cn(
-          'transition-all duration-150 group-hover:scale-110',
-          active ? 'fill-sky-500 text-sky-500' : 'text-muted-foreground'
+          'transition-all duration-150 group-hover:scale-110 group-hover:text-rose-500',
+          active ? 'fill-rose-500 text-rose-500' : 'text-muted-foreground'
         )}
       />
-      {active ? 'Товар додано в обране' : 'Додати в обране'}
+      {active ? 'В обраному' : 'В обране'}
     </button>
   )
 }

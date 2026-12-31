@@ -17,6 +17,13 @@ export function MobileBottomNav() {
       'relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium transition-colors',
       active ? 'text-brand-dark' : 'text-muted-foreground hover:text-foreground'
     )
+  const activeBar = (active: boolean) =>
+    active ? (
+      <span
+        aria-hidden="true"
+        className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-brand"
+      />
+    ) : null
 
   return (
     <nav
@@ -30,6 +37,7 @@ export function MobileBottomNav() {
           aria-label="Каталог"
           className={itemClass(pathname.startsWith('/categories'))}
         >
+          {activeBar(pathname.startsWith('/categories'))}
           <LayoutGrid size={22} aria-hidden="true" />
           <span>Каталог</span>
         </button>
@@ -39,6 +47,7 @@ export function MobileBottomNav() {
           aria-current={isActive('/search') ? 'page' : undefined}
           className={itemClass(isActive('/search'))}
         >
+          {activeBar(isActive('/search'))}
           <Search size={22} aria-hidden="true" />
           <span>Пошук</span>
         </Link>
@@ -48,10 +57,16 @@ export function MobileBottomNav() {
           aria-current={isActive('/cart') ? 'page' : undefined}
           className={itemClass(isActive('/cart'))}
         >
+          {activeBar(isActive('/cart'))}
           <span className="relative">
             <ShoppingCart size={22} aria-hidden="true" />
             {hydrated && totalItems > 0 && (
-              <span className="absolute -right-3 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold leading-none text-text-on-brand">
+              <span
+                role="status"
+                aria-atomic="true"
+                aria-label={`У кошику: ${totalItems}`}
+                className="absolute -right-3 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold leading-none tabular-nums text-text-on-brand"
+              >
                 {totalItems > 99 ? '99+' : totalItems}
               </span>
             )}
@@ -64,6 +79,7 @@ export function MobileBottomNav() {
           aria-current={isActive('/account') ? 'page' : undefined}
           className={itemClass(isActive('/account'))}
         >
+          {activeBar(isActive('/account'))}
           <User size={22} aria-hidden="true" />
           <span>Профіль</span>
         </Link>

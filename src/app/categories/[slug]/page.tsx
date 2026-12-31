@@ -73,40 +73,43 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     return `/categories/${slug}${q.size ? '?' + q : ''}`
   }
   const chip =
-    'rounded-full border px-4 py-2 text-sm font-medium transition-colors hover:border-brand hover:text-gray-950'
+    'shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-medium transition-colors hover:border-brand hover:text-foreground'
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <nav aria-label="Навігація" className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/" className="hover:underline">Головна</Link>
-        <span>/</span>
+    <div className="mx-auto max-w-7xl px-4 py-6 md:py-8">
+      <nav aria-label="Навігація" className="mb-5 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <Link href="/" className="hover:text-foreground hover:underline">Головна</Link>
+        <span aria-hidden="true">/</span>
         {parentPet && (
           <>
-            <Link href={`/categories/${parentPet.slug}`} className="hover:underline">
+            <Link href={`/categories/${parentPet.slug}`} className="hover:text-foreground hover:underline">
               {parentPet.label}
             </Link>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
           </>
         )}
         <span className="text-foreground">{title}</span>
       </nav>
       <div className="mb-6 flex items-center gap-4">
         {pet && (
-          <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand/15 text-gray-800">
-            <PetIcon type={pet.petType} className="size-8" />
+          <div className="grid size-13 shrink-0 place-items-center rounded-2xl bg-brand/15 text-text-on-brand">
+            <PetIcon type={pet.petType} className="size-7" />
           </div>
         )}
         <div>
-          <h1 className="text-2xl font-bold leading-tight text-gray-900 md:text-3xl">{title}</h1>
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-foreground md:text-3xl">{title}</h1>
           {cat?.description && <p className="mt-1 text-base text-muted-foreground">{cat.description}</p>}
-          <p className="mt-1 text-sm text-muted-foreground">Товарів: {result.count}</p>
+          <p className="mt-1 text-sm text-muted-foreground tabular-nums">Товарів: {result.count}</p>
         </div>
       </div>
       {pet && (
-        <nav className="mb-7 flex flex-wrap gap-2" aria-label="Підкатегорії">
+        <nav
+          className="mb-6 flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          aria-label="Підкатегорії"
+        >
           <Link
             href={`/categories/${slug}`}
-            className={`${chip} ${!selected ? 'border-brand bg-brand text-gray-900' : 'bg-white text-gray-700'}`}
+            className={`${chip} ${!selected ? 'border-brand bg-brand text-text-on-brand shadow-xs' : 'border-border bg-card text-foreground/80'}`}
             aria-current={!selected ? 'page' : undefined}
           >
             Усі товари
@@ -115,7 +118,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             <Link
               key={c.id}
               href={`/categories/${slug}?category=${encodeURIComponent(c.slug)}`}
-              className={`${chip} ${selected?.id === c.id ? 'border-brand bg-brand text-gray-900' : 'bg-white text-gray-700'}`}
+              className={`${chip} ${selected?.id === c.id ? 'border-brand bg-brand text-text-on-brand shadow-xs' : 'border-border bg-card text-foreground/80'}`}
               aria-current={selected?.id === c.id ? 'page' : undefined}
             >
               {c.name}
@@ -158,17 +161,23 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
       )}
       {!isOutOfRange && totalPages > 1 && (
-        <nav className="mt-8 flex items-center justify-center gap-4" aria-label="Сторінки товарів">
+        <nav className="mt-8 flex items-center justify-center gap-3" aria-label="Сторінки товарів">
           {page > 1 && (
-            <Link href={href(page - 1)} className="rounded-lg border px-4 py-2 text-sm">
+            <Link
+              href={href(page - 1)}
+              className="inline-flex min-h-10 items-center rounded-lg border border-input bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
+            >
               Назад
             </Link>
           )}
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm text-muted-foreground tabular-nums">
             Сторінка {page} з {totalPages}
           </span>
           {page < totalPages && (
-            <Link href={href(page + 1)} className="rounded-lg border px-4 py-2 text-sm">
+            <Link
+              href={href(page + 1)}
+              className="inline-flex min-h-10 items-center rounded-lg border border-input bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
+            >
               Далі
             </Link>
           )}

@@ -106,13 +106,13 @@ export default function RootLayout({
                       type="search"
                       name="q"
                       aria-label="Пошук товару"
-                      placeholder="Пошук товару..."
-                      className="w-full rounded-lg bg-white/40 px-4 py-2 pr-10 text-base text-text-on-brand outline-none placeholder:text-text-on-brand/50 focus:bg-white/60 transition-colors"
+                      placeholder="Пошук товару, бренду або артикулу..."
+                      className="h-10 w-full rounded-xl bg-white/95 px-4 pr-11 text-sm text-foreground shadow-[0_1px_2px_rgba(47,54,64,0.08)] ring-1 ring-black/5 outline-none placeholder:text-muted-foreground transition-all focus:bg-white focus:ring-2 focus:ring-text-on-brand/25"
                     />
                     <button
                       type="submit"
                       aria-label="Шукати"
-                      className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                      className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-brand-light/40 hover:text-text-on-brand"
                     >
                       <Search size={16} />
                     </button>
@@ -159,14 +159,14 @@ export default function RootLayout({
 
             <nav
               aria-label="Товари за типом тварини"
-              className="hidden border-b border-gray-200 bg-white md:flex"
+              className="hidden border-b border-border/80 bg-background/95 md:flex"
             >
-              <div className="mx-auto flex w-full max-w-7xl items-center gap-5 overflow-x-auto whitespace-nowrap px-4 py-2.5 md:justify-center md:gap-8 [scrollbar-width:none]">
+              <div className="mx-auto flex w-full max-w-7xl items-center gap-2 overflow-x-auto whitespace-nowrap px-4 py-2 md:justify-center md:gap-3 [scrollbar-width:none]">
                 {categories.map((cat) => (
                   <Link
                     key={cat.slug}
                     href={`/categories/${cat.slug}`}
-                    className="flex shrink-0 items-center gap-2 text-sm font-medium text-gray-700 hover:text-brand transition-colors"
+                    className="flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-brand-light/45 hover:text-text-on-brand"
                   >
                     <PetIcon type={cat.petType} />
                     {cat.label}
@@ -187,7 +187,7 @@ export default function RootLayout({
                     height={452}
                     className="h-14 w-auto"
                   />
-                  <p className="mt-2 text-base text-text-on-brand/70">
+                  <p className="mt-2 text-base text-text-on-brand/85">
                     Товари для тварин з доставкою по Україні
                   </p>
                   <p className="mt-4 text-base font-medium text-text-on-brand">
@@ -232,7 +232,7 @@ export default function RootLayout({
                       <li key={cat.slug}>
                         <Link
                           href={`/categories/${cat.slug}`}
-                          className="inline-flex items-center gap-2 text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                          className="inline-flex items-center gap-2 text-text-on-brand/85 underline-offset-4 hover:text-text-on-brand hover:underline transition-colors"
                         >
                           <PetIcon type={cat.petType} className="size-4" /> {cat.label}
                         </Link>
@@ -248,7 +248,7 @@ export default function RootLayout({
                     <li>
                       <Link
                         href="/promotions"
-                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                        className="text-text-on-brand/85 underline-offset-4 hover:text-text-on-brand hover:underline transition-colors"
                       >
                         Акції
                       </Link>
@@ -256,7 +256,7 @@ export default function RootLayout({
                     <li>
                       <SmoothAnchorLink
                         sectionId="brands"
-                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                        className="text-text-on-brand/85 underline-offset-4 hover:text-text-on-brand hover:underline transition-colors"
                       >
                         Бренди
                       </SmoothAnchorLink>
@@ -264,7 +264,7 @@ export default function RootLayout({
                     <li>
                       <SmoothAnchorLink
                         sectionId="benefits"
-                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                        className="text-text-on-brand/85 underline-offset-4 hover:text-text-on-brand hover:underline transition-colors"
                       >
                         Оплата та доставка
                       </SmoothAnchorLink>
@@ -272,7 +272,7 @@ export default function RootLayout({
                     <li>
                       <SmoothAnchorLink
                         sectionId="stores"
-                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                        className="text-text-on-brand/85 underline-offset-4 hover:text-text-on-brand hover:underline transition-colors"
                       >
                         Наші магазини
                       </SmoothAnchorLink>
@@ -280,7 +280,7 @@ export default function RootLayout({
                     <li>
                       <Link
                         href="/search"
-                        className="text-text-on-brand/70 hover:text-text-on-brand transition-colors"
+                        className="text-text-on-brand/85 underline-offset-4 hover:text-text-on-brand hover:underline transition-colors"
                       >
                         Пошук по каталогу
                       </Link>
@@ -311,12 +311,12 @@ export default function RootLayout({
                       </svg>
                       +38 (050) 720 22 32
                     </a>
-                    <p className="text-sm text-text-on-brand/60">Відповідаємо з 9:00 до 20:00</p>
+                    <p className="text-sm text-text-on-brand/80">Відповідаємо з 9:00 до 20:00</p>
                     <div className="pt-2">
                       <h4 className="text-base font-semibold text-text-on-brand">
                         Графік роботи магазинів
                       </h4>
-                      <p className="mt-1 text-base text-text-on-brand/70">
+                      <p className="mt-1 text-base text-text-on-brand/85">
                         Пн-сб 09:00-20:00
                         <br />
                         Нд 09:00-18:00
@@ -325,7 +325,7 @@ export default function RootLayout({
                   </div>
                 </div>
               </div>
-              <div className="mt-8 border-t border-text-on-brand/20 pt-6 text-center text-sm text-text-on-brand/60">
+              <div className="mt-8 border-t border-text-on-brand/20 pt-6 text-center text-sm text-text-on-brand/80">
                 &copy; {new Date().getFullYear()} Zooprofi. Усі права захищені.
               </div>
             </div>

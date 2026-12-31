@@ -264,7 +264,7 @@ export function ProductGallery({ images, name }: ProductGalleryProps) {
         <div
           ref={scrollerRef}
           onScroll={handleScroll}
-          className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-xl border border-border/70 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {validImages.map((src, idx) => (
             <div
@@ -297,7 +297,7 @@ export function ProductGallery({ images, name }: ProductGalleryProps) {
       </div>
 
       {/* Desktop: main image + thumbnails */}
-      <div className="relative hidden aspect-square overflow-hidden rounded-lg bg-muted md:block">
+      <div className="relative hidden aspect-square overflow-hidden rounded-xl border border-border/70 bg-muted/40 md:block">
         {current && (
           <button
             type="button"
@@ -327,8 +327,8 @@ export function ProductGallery({ images, name }: ProductGalleryProps) {
               aria-label={`Фото ${idx + 1} з ${validImages.length}`}
               aria-current={idx === safeIndex ? 'true' : undefined}
               className={cn(
-                'relative h-16 w-16 shrink-0 overflow-hidden rounded-md border-2 bg-muted transition-colors',
-                idx === safeIndex ? 'border-brand' : 'border-transparent hover:border-gray-300'
+                'relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2 bg-muted/40 transition-colors',
+                idx === safeIndex ? 'border-brand' : 'border-border/60 hover:border-foreground/30'
               )}
             >
               <Image

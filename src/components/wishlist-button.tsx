@@ -19,13 +19,13 @@ export function WishlistButton({ productId }: { productId: number }) {
         e.stopPropagation()
         toggle(productId)
       }}
-      className="group/wish flex h-11 w-11 items-center justify-center rounded-full bg-white/90 shadow-sm transition-colors hover:bg-white"
+      className="group/wish flex h-9 w-9 items-center justify-center rounded-full bg-white/95 shadow-xs ring-1 ring-black/8 backdrop-blur-xs transition-all hover:scale-105 hover:bg-white sm:h-10 sm:w-10"
     >
       <Heart
         size={16}
         className={cn(
-          'transition-all duration-150 group-hover/wish:scale-110 group-hover/wish:text-pink-400',
-          active ? 'fill-red-500 text-red-500' : 'text-muted-foreground'
+          'transition-colors duration-150 group-hover/wish:text-rose-500',
+          active ? 'fill-rose-500 text-rose-500' : 'text-muted-foreground'
         )}
       />
     </button>

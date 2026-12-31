@@ -91,7 +91,7 @@ function LocationCard({
       }}
       className={`w-full cursor-pointer rounded-xl border p-4 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-brand ${
         isActive
-          ? 'border-brand bg-brand-light/20 shadow-sm dark:bg-brand/10'
+          ? 'border-brand bg-brand-light/20 shadow-sm'
           : 'border-border bg-card hover:border-brand/40 hover:shadow-sm'
       }`}
     >
@@ -106,7 +106,7 @@ function LocationCard({
               <span
                 className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                   isOpen
-                    ? 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400'
+                    ? 'bg-emerald-100 text-emerald-800'
                     : 'bg-muted text-muted-foreground'
                 }`}
               >
@@ -242,9 +242,9 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
   const storeWord = ukPlural(locations.length, ['магазин', 'магазини', 'магазинів'])
 
   return (
-    <section id="stores" className="scroll-mt-4 bg-muted/40 py-12">
+    <section id="stores" className="scroll-mt-4 bg-muted/40 py-10 md:py-14">
       <div className="mx-auto max-w-7xl px-4">
-        <h2 className="mb-2 text-2xl font-bold text-foreground md:text-[28px]">
+        <h2 className="mb-2 text-2xl font-bold tracking-tight text-foreground md:text-3xl">
           Наші магазини
         </h2>
         <p className="mb-6 text-muted-foreground">
