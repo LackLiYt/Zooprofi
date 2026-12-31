@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ClerkProvider } from '@clerk/nextjs'
-import { Award, SquarePen } from 'lucide-react'
+import { Award } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getAccountSidebarStats, getCurrentProfile } from '@/lib/queries/profile'
 import { formatPhoneDisplay, isSyntheticEmail } from '@/lib/telegram/phone'
@@ -75,14 +75,7 @@ export default async function AccountLayout({
                 <p className="truncate text-xs text-muted-foreground">{displayPhone}</p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Link
-                href="/account"
-                aria-label="Редагувати профіль"
-                className="rounded-lg p-2 text-brand-dark transition-colors hover:bg-brand-light/40"
-              >
-                <SquarePen size={17} />
-              </Link>
+            <div className="flex shrink-0 items-center">
               <LogoutButton variant="nav" className="w-auto px-2.5 py-2 text-xs" />
             </div>
           </div>
@@ -99,17 +92,7 @@ export default async function AccountLayout({
                   {monogram}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
-                    <Link
-                      href="/account"
-                      aria-label="Редагувати персональні дані"
-                      title="Персональні дані"
-                      className="shrink-0 text-brand-dark transition-opacity hover:opacity-75"
-                    >
-                      <SquarePen size={15} />
-                    </Link>
-                  </div>
+                  <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
                   <div className="mt-2 space-y-1 text-xs">
                     <div>
                       <p className="text-xs text-muted-foreground">Номер мобільного</p>
