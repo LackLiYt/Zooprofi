@@ -30,36 +30,39 @@ export function OrdersSummary({
         const names = order.itemNames
         const delivery = deliveryLabels[order.deliveryMethod ?? ''] ?? order.deliveryMethod
         return (
-          <div key={order.id} className="flex items-center justify-between gap-3 py-2.5">
+          <div
+            key={order.id}
+            className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+          >
             <Link
               href={`/orders/${order.id}`}
               className="min-w-0 flex-1 rounded-lg transition-colors hover:bg-muted/40"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    Замовлення #{order.id.slice(0, 8)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {new Date(order.created_at).toLocaleDateString('uk-UA')}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <Badge variant={statusVariants[order.status] ?? 'outline'}>
-                    {statusLabels[order.status] ?? order.status}
-                  </Badge>
-                  <span className="text-sm font-semibold">
-                    {formatPrice(order.total, order.currency)}
-                  </span>
-                </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <p className="text-sm font-medium whitespace-nowrap">
+                  Замовлення #{order.id.slice(0, 8)}
+                </p>
+                <span className="shrink-0 text-sm font-semibold tabular-nums">
+                  {formatPrice(order.total, order.currency)}
+                </span>
               </div>
-              <div className="mt-1 truncate text-xs text-muted-foreground">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <Badge variant={statusVariants[order.status] ?? 'outline'}>
+                  {statusLabels[order.status] ?? order.status}
+                </Badge>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {new Date(order.created_at).toLocaleDateString('uk-UA')}
+                </span>
+              </div>
+              <div className="mt-1.5 truncate text-xs text-muted-foreground">
                 {order.itemsCount} {pluralizeProducts(order.itemsCount)} · {names.slice(0, 3).join(', ')}
                 {names.length > 3 ? '…' : ''}
                 {delivery ? ` · ${delivery}` : ''}
               </div>
             </Link>
-            <RepeatOrderButton items={order.repeatItems} />
+            <div className="flex justify-end sm:shrink-0">
+              <RepeatOrderButton items={order.repeatItems} />
+            </div>
           </div>
         )
       })}
