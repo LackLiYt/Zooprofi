@@ -10,13 +10,13 @@ export function WishlistLink() {
   return (
     <Link
       href="/wishlist"
-      className="relative p-1.5 hover:text-text-on-brand/70 dark:hover:text-foreground/70 transition-colors"
+      className="relative flex h-11 w-11 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors"
       aria-label="Обране"
       title="Обране"
     >
       <Heart size={20} />
       {count > 0 && (
-        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-brand">
+        <span className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold leading-none text-text-on-brand tabular-nums">
           {count > 99 ? '99+' : count}
         </span>
       )}

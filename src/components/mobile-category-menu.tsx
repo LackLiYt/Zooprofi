@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ChevronRight, Menu, X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { PET_CATEGORIES } from '@/lib/pet-categories'
 import { PetIcon } from '@/components/pet-icon'
 
@@ -13,13 +13,6 @@ export function MobileCategoryMenu() {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [isOpen, setIsOpen] = useState(false)
   const pathname = usePathname()
-
-  function openMenu() {
-    const dialog = dialogRef.current
-    if (!dialog || dialog.open) return
-    dialog.showModal()
-    setIsOpen(true)
-  }
 
   function closeMenu() {
     dialogRef.current?.close()
@@ -57,18 +50,6 @@ export function MobileCategoryMenu() {
   }, [isOpen])
 
   return (
-    <>
-      <button
-        type="button"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg md:hidden"
-        aria-label="Меню категорій"
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-controls="mobile-category-menu"
-        onClick={openMenu}
-      >
-        <Menu size={22} aria-hidden="true" />
-      </button>
       <dialog
         ref={dialogRef}
         id="mobile-category-menu"
@@ -113,6 +94,5 @@ export function MobileCategoryMenu() {
           </nav>
         </div>
       </dialog>
-    </>
   )
 }

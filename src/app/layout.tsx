@@ -84,7 +84,7 @@ export default function RootLayout({
 
                 <Link
                   href="/"
-                  className="flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 md:flex-none md:px-0"
+                  className="flex min-h-11 min-w-0 flex-1 items-center justify-start pr-2 md:flex-none md:pr-0"
                 >
                   <Image
                     src="/zooprofi-blue.svg"
@@ -146,13 +146,15 @@ export default function RootLayout({
                     <MessageCircle size={20} />
                   </Link>
 
+                  <WishlistLink />
+
                   <div className="hidden md:flex">
-                    <WishlistLink />
+                    <UserNav />
                   </div>
 
-                  <UserNav />
-
-                  <CartButton />
+                  <div className="hidden md:flex">
+                    <CartButton />
+                  </div>
                 </div>
               </div>
             </div>

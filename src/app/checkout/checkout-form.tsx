@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import Image from 'next/image'
 import { Banknote, ChevronDown, CreditCard, Lock, Trash2, Truck, Store } from 'lucide-react'
 import { useCart, type CartItem } from '@/context/cart'
 import { cn } from '@/lib/utils'
@@ -646,30 +647,6 @@ export function CheckoutForm({
         </div>
       )}
 
-      {/* Mobile order summary: precedes the form on < lg; hidden on lg+ (right column is used) */}
-      <details className="group mb-6 rounded-xl border bg-card lg:hidden">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-foreground">Ваше замовлення</span>
-            <span className="block text-xs text-muted-foreground">
-              {totals.totalItems} {pluralizeProducts(totals.totalItems)} · показати склад
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">До сплати</span>
-            <span className="text-base font-bold text-foreground">{formatPrice(totals.total)}</span>
-            <ChevronDown
-              className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
-              aria-hidden="true"
-            />
-          </span>
-        </summary>
-        <div className="space-y-4 border-t px-4 py-3">
-          <div className="space-y-3">{state.items.map(renderOrderItem)}</div>
-          {orderTotals}
-        </div>
-      </details>
-
       <div className="grid gap-8 lg:grid-cols-2">
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {FIELDS.map(({ key, label, type, autocomplete, inputMode, placeholder }) => (
@@ -726,7 +703,13 @@ export function CheckoutForm({
                     : 'text-muted-foreground hover:bg-muted'
                 )}
               >
-                <Truck className="size-4 shrink-0" />
+                <Image
+                  src="/nova-poshta.jpg"
+                  alt=""
+                  width={18}
+                  height={18}
+                  className="size-[18px] shrink-0 rounded-[4px] object-cover"
+                />
                 Нова Пошта
               </button>
               <button
@@ -868,6 +851,30 @@ export function CheckoutForm({
           {promoNotice && <p className="text-sm text-amber-700">{promoNotice}</p>}
           {error && <p className="text-base text-red-500">{error}</p>}
 
+          {/* Mobile order summary placed right above submit on < lg; right column is used on lg+ */}
+          <details className="group rounded-xl border bg-card lg:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-foreground">Ваше замовлення</span>
+                <span className="block text-xs text-muted-foreground">
+                  {totals.totalItems} {pluralizeProducts(totals.totalItems)} · показати склад
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">До сплати</span>
+                <span className="text-base font-bold text-foreground">{formatPrice(totals.total)}</span>
+                <ChevronDown
+                  className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </span>
+            </summary>
+            <div className="space-y-4 border-t px-4 py-3">
+              <div className="space-y-3">{state.items.map(renderOrderItem)}</div>
+              {orderTotals}
+            </div>
+          </details>
+
           <Button type="submit" size="lg" className="min-h-11 w-full" disabled={loading || hasUnavailable}>
             {loading
               ? 'Обробка...'
@@ -884,7 +891,7 @@ export function CheckoutForm({
           </div>
         </form>
 
-        <div>
+        <div className="hidden lg:block">
           <h2 className="mb-4 text-lg font-semibold">Ваше замовлення</h2>
           <div className="space-y-3 rounded-lg border p-4">
             {state.items.map(renderOrderItem)}

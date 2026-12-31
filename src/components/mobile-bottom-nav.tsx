@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutGrid, Search, ShoppingCart, User } from 'lucide-react'
+import { LayoutGrid, ShoppingCart, User } from 'lucide-react'
 import { useCart } from '@/context/cart'
 import { cn } from '@/lib/utils'
 import { OPEN_CATEGORIES_EVENT } from '@/components/mobile-category-menu'
@@ -41,16 +41,6 @@ export function MobileBottomNav() {
           <LayoutGrid size={22} aria-hidden="true" />
           <span>Каталог</span>
         </button>
-
-        <Link
-          href="/search"
-          aria-current={isActive('/search') ? 'page' : undefined}
-          className={itemClass(isActive('/search'))}
-        >
-          {activeBar(isActive('/search'))}
-          <Search size={22} aria-hidden="true" />
-          <span>Пошук</span>
-        </Link>
 
         <Link
           href="/cart"
