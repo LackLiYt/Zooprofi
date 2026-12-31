@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Search, MessageCircle, Phone } from "lucide-react";
-import { MobileCategoryMenu } from "@/components/mobile-category-menu";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import Image from "next/image";
 import UserNav from "@/components/user-nav";
@@ -80,8 +79,6 @@ export default function RootLayout({
           <header>
             <div className="bg-brand text-text-on-brand">
               <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 md:py-3">
-                <MobileCategoryMenu />
-
                 <Link
                   href="/"
                   className="flex min-h-11 min-w-0 flex-1 items-center justify-start pr-2 md:flex-none md:pr-0"

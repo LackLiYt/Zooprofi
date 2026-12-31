@@ -422,7 +422,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     >
       {children}
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 md:bottom-5">
           <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-lg">
             <ShoppingCart className="size-4 shrink-0" />
             <span className="truncate font-medium">{toast.message}</span>

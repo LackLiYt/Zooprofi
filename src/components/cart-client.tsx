@@ -752,7 +752,7 @@ export function CartClient({ recommended, suggestedPromos }: CartClientProps) {
         <div
           role="region"
           aria-label="Оформлення замовлення"
-          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t bg-card/95 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur md:bottom-0 md:pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 rounded-2xl border bg-card/95 shadow-[0_8px_24px_rgba(47,54,64,0.12)] backdrop-blur md:inset-x-0 md:bottom-0 md:rounded-none md:border-x-0 md:border-b-0 md:pb-[env(safe-area-inset-bottom)] md:shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:hidden"
         >
           <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
             <div className="min-w-0 shrink-0">

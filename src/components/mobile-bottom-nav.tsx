@@ -2,52 +2,52 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutGrid, ShoppingCart, User } from 'lucide-react'
+import { Home, LayoutGrid, ShoppingCart, User } from 'lucide-react'
 import { useCart } from '@/context/cart'
 import { cn } from '@/lib/utils'
-import { OPEN_CATEGORIES_EVENT } from '@/components/mobile-category-menu'
 
 export function MobileBottomNav() {
   const pathname = usePathname()
   const { totalItems, hydrated } = useCart()
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+  const catalogActive =
+    isActive('/catalog') || pathname.startsWith('/categories') || isActive('/promotions')
   const itemClass = (active: boolean) =>
     cn(
-      'relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium transition-colors',
-      active ? 'text-brand-dark' : 'text-muted-foreground hover:text-foreground'
+      'relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full px-1 text-[11px] leading-none font-medium whitespace-nowrap transition-colors',
+      active ? 'bg-brand/15 text-text-on-brand' : 'text-muted-foreground hover:text-foreground'
     )
-  const activeBar = (active: boolean) =>
-    active ? (
-      <span
-        aria-hidden="true"
-        className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-brand"
-      />
-    ) : null
 
   return (
     <nav
       aria-label="Мобільна навігація"
-      className="fixed inset-x-0 bottom-0 z-40 h-[calc(4rem+env(safe-area-inset-bottom))] border-t bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur md:hidden"
+      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto h-16 max-w-md rounded-full border border-border/80 bg-card/95 p-1.5 shadow-[0_8px_28px_rgba(47,54,64,0.14)] backdrop-blur-md md:hidden"
     >
-      <div className="mx-auto flex h-full max-w-7xl items-stretch">
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event(OPEN_CATEGORIES_EVENT))}
-          aria-label="Каталог"
-          className={itemClass(pathname.startsWith('/categories'))}
+      <div className="flex h-full items-stretch gap-1">
+        <Link
+          href="/"
+          aria-current={pathname === '/' ? 'page' : undefined}
+          className={itemClass(pathname === '/')}
         >
-          {activeBar(pathname.startsWith('/categories'))}
+          <Home size={22} aria-hidden="true" />
+          <span>Головна</span>
+        </Link>
+
+        <Link
+          href="/catalog"
+          aria-current={catalogActive ? 'page' : undefined}
+          className={itemClass(catalogActive)}
+        >
           <LayoutGrid size={22} aria-hidden="true" />
           <span>Каталог</span>
-        </button>
+        </Link>
 
         <Link
           href="/cart"
           aria-current={isActive('/cart') ? 'page' : undefined}
           className={itemClass(isActive('/cart'))}
         >
-          {activeBar(isActive('/cart'))}
           <span className="relative">
             <ShoppingCart size={22} aria-hidden="true" />
             {hydrated && totalItems > 0 && (
@@ -55,7 +55,7 @@ export function MobileBottomNav() {
                 role="status"
                 aria-atomic="true"
                 aria-label={`У кошику: ${totalItems}`}
-                className="absolute -right-3 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold leading-none tabular-nums text-text-on-brand"
+                className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold leading-none tabular-nums text-text-on-brand"
               >
                 {totalItems > 99 ? '99+' : totalItems}
               </span>
@@ -69,9 +69,8 @@ export function MobileBottomNav() {
           aria-current={isActive('/account') ? 'page' : undefined}
           className={itemClass(isActive('/account'))}
         >
-          {activeBar(isActive('/account'))}
           <User size={22} aria-hidden="true" />
-          <span>Профіль</span>
+          <span>Кабінет</span>
         </Link>
       </div>
     </nav>
