@@ -154,11 +154,35 @@ test('formats personal promo notification safely and guards localhost URL', () =
   )
 })
 
-test('shows Delivered button for shipped orders in admin Telegram keyboard', () => {
-  const kb = buildAdminOrderKeyboard('ord-ship', 'https://zooprofi.ua', 'shipped')
-  const callbacks = (kb?.inline_keyboard ?? []).flat().map((b) => b.callback_data)
-  assert.ok(callbacks.includes('adm:st:ord-ship:delivered'))
-  assert.ok(!callbacks.includes('adm:st:ord-ship:shipped'))
+test('admin Telegram keyboard only offers forward status transitions', () => {
+  const callbacksFor = (status: string) =>
+    (buildAdminOrderKeyboard('ord-1', 'https://zooprofi.ua', status)?.inline_keyboard ?? [])
+      .flat()
+      .map((b) => b.callback_data)
+      .filter((d): d is string => Boolean(d))
+
+  assert.deepEqual(callbacksFor('pending'), [
+    'adm:st:ord-1:confirmed',
+    'adm:st:ord-1:processing',
+    'adm:st:ord-1:shipped',
+    'adm:st:ord-1:cancelled',
+  ])
+  assert.deepEqual(callbacksFor('confirmed'), [
+    'adm:st:ord-1:processing',
+    'adm:st:ord-1:shipped',
+    'adm:st:ord-1:cancelled',
+  ])
+  assert.deepEqual(callbacksFor('processing'), [
+    'adm:st:ord-1:shipped',
+    'adm:st:ord-1:cancelled',
+  ])
+  assert.deepEqual(callbacksFor('shipped'), [
+    'adm:st:ord-1:delivered',
+    'adm:st:ord-1:cancelled',
+  ])
+  assert.deepEqual(callbacksFor('delivered'), [])
+  assert.deepEqual(callbacksFor('cancelled'), [])
+  assert.deepEqual(callbacksFor('refunded'), [])
 })
 
 test('signs and verifies WayForPay webhook HMAC-MD5 signatures and ACK payload', () => {

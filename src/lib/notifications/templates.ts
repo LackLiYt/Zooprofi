@@ -70,42 +70,51 @@ export function buildOrderCustomerKeyboard(
   return rows.length > 0 ? { inline_keyboard: rows } : undefined
 }
 
+const ADMIN_NEXT_ACTIONS: Record<string, Array<Array<{ status: string; label: string }>>> = {
+  pending: [
+    [
+      { status: 'confirmed', label: '✅ Підтвердити' },
+      { status: 'processing', label: '⚙️ В обробку' },
+    ],
+    [
+      { status: 'shipped', label: '🚚 Відправлено' },
+      { status: 'cancelled', label: '❌ Скасувати' },
+    ],
+  ],
+  confirmed: [
+    [
+      { status: 'processing', label: '⚙️ В обробку' },
+      { status: 'shipped', label: '🚚 Відправлено' },
+    ],
+    [{ status: 'cancelled', label: '❌ Скасувати' }],
+  ],
+  processing: [
+    [
+      { status: 'shipped', label: '🚚 Відправлено' },
+      { status: 'cancelled', label: '❌ Скасувати' },
+    ],
+  ],
+  shipped: [
+    [
+      { status: 'delivered', label: '📦 Доставлено' },
+      { status: 'cancelled', label: '❌ Скасувати' },
+    ],
+  ],
+}
+
 export function buildAdminOrderKeyboard(
   orderId: string,
   siteUrl: string,
   currentStatus?: string
 ): TelegramReplyMarkup | undefined {
   const cleanUrl = siteUrl.replace(/\/$/, '')
-  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
-
-  const actions: Array<{ status: string; label: string }> = []
-  if (currentStatus !== 'confirmed' && currentStatus !== 'delivered' && currentStatus !== 'cancelled') {
-    actions.push({ status: 'confirmed', label: '✅ Підтвердити' })
-  }
-  if (currentStatus !== 'processing' && currentStatus !== 'delivered' && currentStatus !== 'cancelled') {
-    actions.push({ status: 'processing', label: '⚙️ В обробку' })
-  }
-  if (actions.length > 0) {
-    rows.push(
-      actions.map((a) => ({
-        text: a.label,
-        callback_data: `adm:st:${orderId}:${a.status}`,
-      }))
-    )
-  }
-
-  const secondRow: Array<{ text: string; callback_data: string }> = []
-  if (currentStatus !== 'cancelled' && currentStatus !== 'delivered' && currentStatus !== 'refunded') {
-    if (currentStatus === 'shipped') {
-      secondRow.push({ text: '📦 Доставлено', callback_data: `adm:st:${orderId}:delivered` })
-    } else {
-      secondRow.push({ text: '🚚 Відправлено', callback_data: `adm:st:${orderId}:shipped` })
-    }
-    secondRow.push({ text: '❌ Скасувати', callback_data: `adm:st:${orderId}:cancelled` })
-  }
-  if (secondRow.length > 0) {
-    rows.push(secondRow)
-  }
+  const nextRows = ADMIN_NEXT_ACTIONS[currentStatus ?? 'pending'] ?? []
+  const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = nextRows.map((row) =>
+    row.map((a) => ({
+      text: a.label,
+      callback_data: `adm:st:${orderId}:${a.status}`,
+    }))
+  )
 
   const adminBtn = optionalUrlButton('🔗 Відкрити в адмінці', `${cleanUrl}/admin/orders/${orderId}`)
   if (adminBtn.length > 0) {
