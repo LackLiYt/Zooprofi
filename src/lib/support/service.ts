@@ -269,36 +269,70 @@ export async function updateSupportTicketByStaff(
     actorId: string
     action: 'take' | 'close'
   }
-): Promise<{ ok: true; ticket: SupportTicketRow } | { ok: false; error: string }> {
-  const { data: ticket } = await admin
-    .from('support_tickets')
-    .select('*')
-    .eq('id', params.ticketId)
-    .maybeSingle()
-
-  if (!ticket) return { ok: false, error: 'Звернення не знайдено.' }
-
-  const patch =
+): Promise<
+  | { ok: true; ticket: SupportTicketRow }
+  | { ok: false; error: string; ticket?: SupportTicketRow }
+> {
+  const nowIso = new Date().toISOString()
+  // Atomic conditional update prevents two admins from claiming or closing the same ticket concurrently.
+  const baseUpdate =
     params.action === 'take'
-      ? {
-          status: 'human_active',
-          assigned_to: params.actorId,
-          last_message_at: new Date().toISOString(),
-        }
-      : {
-          status: 'closed',
-          closed_at: new Date().toISOString(),
-          last_message_at: new Date().toISOString(),
-        }
+      ? admin
+          .from('support_tickets')
+          .update({
+            status: 'human_active',
+            assigned_to: params.actorId,
+            last_message_at: nowIso,
+          })
+          .eq('id', params.ticketId)
+          .in('status', ['waiting_human', 'ai_active'])
+          .is('assigned_to', null)
+      : admin
+          .from('support_tickets')
+          .update({
+            status: 'closed',
+            closed_at: nowIso,
+            last_message_at: nowIso,
+          })
+          .eq('id', params.ticketId)
+          .neq('status', 'closed')
 
-  const { data: updated, error } = await admin
-    .from('support_tickets')
-    .update(patch)
-    .eq('id', params.ticketId)
-    .select('*')
-    .single()
-
+  const { data: updated, error } = await baseUpdate.select('*').maybeSingle()
   if (error) return { ok: false, error: error.message }
+
+  if (!updated) {
+    const { data: existing } = await admin
+      .from('support_tickets')
+      .select('*')
+      .eq('id', params.ticketId)
+      .maybeSingle()
+
+    if (!existing) return { ok: false, error: 'Звернення не знайдено.' }
+    const ticket = existing as SupportTicketRow
+
+    if (ticket.status === 'closed') {
+      return { ok: false, error: 'Звернення вже закрите.', ticket }
+    }
+    if (params.action === 'take') {
+      if (ticket.assigned_to === params.actorId) {
+        return { ok: false, error: 'Це звернення вже у вашій роботі.', ticket }
+      }
+      if (ticket.assigned_to) {
+        const { data: owner } = await admin
+          .from('profiles')
+          .select('full_name')
+          .eq('id', ticket.assigned_to)
+          .maybeSingle()
+        const who = owner?.full_name?.trim()
+        return {
+          ok: false,
+          error: who ? `Звернення вже взяв(ла) ${who}.` : 'Звернення вже взяв інший менеджер.',
+          ticket,
+        }
+      }
+    }
+    return { ok: false, error: 'Звернення вже оновив інший менеджер.', ticket }
+  }
 
   await admin.from('support_messages').insert({
     ticket_id: params.ticketId,

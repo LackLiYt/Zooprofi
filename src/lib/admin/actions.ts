@@ -1096,22 +1096,13 @@ export async function assignSupportTicket(ticketId: string) {
   if (!SUPPORT_UUID_RE.test(ticketId)) throw new Error('Некоректний ID звернення')
   const admin = createAdminClient()
 
-  const { error } = await admin
-    .from('support_tickets')
-    .update({
-      status: 'human_active',
-      assigned_to: user.id,
-      last_message_at: new Date().toISOString(),
-    })
-    .eq('id', ticketId)
-  if (error) throw new Error(error.message)
-
-  await admin.from('support_messages').insert({
-    ticket_id: ticketId,
-    sender_type: 'system',
-    sender_user_id: user.id,
-    body: 'Менеджер взяв звернення в роботу.',
+  const { updateSupportTicketByStaff } = await import('@/lib/support/service')
+  const res = await updateSupportTicketByStaff(admin, {
+    ticketId,
+    actorId: user.id,
+    action: 'take',
   })
+  if (!res.ok) throw new Error(res.error)
 
   await auditLog(user.id, 'assign_support_ticket', 'support_tickets', ticketId)
   revalidatePath('/admin/support')
@@ -1126,11 +1117,36 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
   const admin = createAdminClient()
   const { data: ticket, error: ticketErr } = await admin
     .from('support_tickets')
-    .select('id, telegram_chat_id, status')
+    .select('id, telegram_chat_id, status, assigned_to, closed_at')
     .eq('id', ticketId)
     .maybeSingle()
 
   if (ticketErr || !ticket) throw new Error('Звернення не знайдено')
+  if (ticket.assigned_to && ticket.assigned_to !== user.id) {
+    throw new Error('Це звернення вже веде інший менеджер.')
+  }
+
+  const nowIso = new Date().toISOString()
+  let claimedHere = false
+  if (!ticket.assigned_to) {
+    // Claim before sending to Telegram so two managers cannot reply at the same time.
+    const { data: claimed } = await admin
+      .from('support_tickets')
+      .update({
+        status: 'human_active',
+        assigned_to: user.id,
+        last_message_at: nowIso,
+        closed_at: null,
+      })
+      .eq('id', ticketId)
+      .is('assigned_to', null)
+      .select('id')
+      .maybeSingle()
+    if (!claimed) {
+      throw new Error('Це звернення щойно взяв інший менеджер.')
+    }
+    claimedHere = true
+  }
 
   const api = createTelegramApiClient()
   try {
@@ -1146,12 +1162,22 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
       }
     )
   } catch (err) {
+    if (claimedHere) {
+      await admin
+        .from('support_tickets')
+        .update({
+          status: ticket.status,
+          assigned_to: null,
+          closed_at: ticket.closed_at,
+        })
+        .eq('id', ticketId)
+        .eq('assigned_to', user.id)
+    }
     throw new Error(
       `Не вдалося надіслати повідомлення в Telegram: ${err instanceof Error ? err.message : String(err)}`
     )
   }
 
-  const nowIso = new Date().toISOString()
   await admin.from('support_messages').insert({
     ticket_id: ticketId,
     sender_type: 'agent',
@@ -1159,15 +1185,17 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
     body: cleanText,
   })
 
-  await admin
-    .from('support_tickets')
-    .update({
-      status: 'human_active',
-      assigned_to: user.id,
-      last_message_at: nowIso,
-      closed_at: null,
-    })
-    .eq('id', ticketId)
+  if (!claimedHere) {
+    await admin
+      .from('support_tickets')
+      .update({
+        status: 'human_active',
+        last_message_at: nowIso,
+        closed_at: null,
+      })
+      .eq('id', ticketId)
+      .eq('assigned_to', user.id)
+  }
 
   await auditLog(user.id, 'reply_support_ticket', 'support_tickets', ticketId)
   revalidatePath('/admin/support')

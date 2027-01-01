@@ -265,6 +265,15 @@ test('handler protects awaiting_contact verification and restricts sup:take to s
     },
     async updateSupportTicketAsStaff({ action }) {
       staffTakeCalls += 1
+      if (staffTakeCalls > 1) {
+        return {
+          ok: false,
+          error: 'Звернення вже взяв інший менеджер.',
+          status: 'human_active',
+          subject: 'Питання',
+          assigned: true,
+        }
+      }
       return { ok: true, status: action === 'take' ? 'human_active' : 'closed', subject: 'Питання' }
     },
   }
@@ -319,4 +328,21 @@ test('handler protects awaiting_contact verification and restricts sup:take to s
   assert.equal(r4.reason, 'support_taken')
   assert.equal(staffTakeCalls, 1)
   assert.match(edited[edited.length - 1].text, /Взято в роботу/)
+
+  // 5) Second manager clicking sup:take on stale card gets alert + refreshed markup without sup:take
+  const r5 = await handleTelegramUpdate(
+    {
+      update_id: 5,
+      callback_query: {
+        id: 'cq-mgr-2',
+        from: { id: 3003 },
+        message: { message_id: 52, chat: { id: 3003 } },
+        data: 'sup:take:00000000-0000-0000-0000-000000000001',
+      },
+    },
+    deps
+  )
+  assert.equal(r5.reason, 'support_admin_failed')
+  assert.equal(answers[answers.length - 1].showAlert, true)
+  assert.match(edited[edited.length - 1].text, /Вже в роботі/)
 })

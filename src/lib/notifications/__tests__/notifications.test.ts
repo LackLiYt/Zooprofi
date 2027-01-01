@@ -8,8 +8,10 @@ import {
 } from '../../payment/wayforpay'
 import {
   buildAdminOrderKeyboard,
+  buildAdminSupportKeyboard,
   buildOrderCustomerKeyboard,
   buildPersonalPromoKeyboard,
+  canAdminTransitionOrder,
   escapeHtml,
   formatAdminNewOrderMessage,
   formatAdminOrderUpdatedMessage,
@@ -183,6 +185,16 @@ test('admin Telegram keyboard only offers forward status transitions', () => {
   assert.deepEqual(callbacksFor('delivered'), [])
   assert.deepEqual(callbacksFor('cancelled'), [])
   assert.deepEqual(callbacksFor('refunded'), [])
+
+  assert.equal(canAdminTransitionOrder('pending', 'confirmed'), true)
+  assert.equal(canAdminTransitionOrder('processing', 'confirmed'), false)
+  assert.equal(canAdminTransitionOrder('shipped', 'delivered'), true)
+  assert.equal(canAdminTransitionOrder('delivered', 'cancelled'), false)
+
+  const takenKb = buildAdminSupportKeyboard('t-1', 'https://zooprofi.ua', false, true)
+  const takenCallbacks = (takenKb?.inline_keyboard ?? []).flat().map((b) => b.callback_data)
+  assert.ok(!takenCallbacks.includes('sup:take:t-1'))
+  assert.ok(takenCallbacks.includes('sup:adm_close:t-1'))
 })
 
 test('signs and verifies WayForPay webhook HMAC-MD5 signatures and ACK payload', () => {

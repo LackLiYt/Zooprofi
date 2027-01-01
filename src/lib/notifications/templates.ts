@@ -102,6 +102,11 @@ const ADMIN_NEXT_ACTIONS: Record<string, Array<Array<{ status: string; label: st
   ],
 }
 
+export function canAdminTransitionOrder(fromStatus: string, toStatus: string): boolean {
+  const rows = ADMIN_NEXT_ACTIONS[fromStatus] ?? []
+  return rows.some((row) => row.some((a) => a.status === toStatus))
+}
+
 export function buildAdminOrderKeyboard(
   orderId: string,
   siteUrl: string,
@@ -315,15 +320,19 @@ export interface SupportAlertNotificationData {
 export function buildAdminSupportKeyboard(
   ticketId: string,
   siteUrl: string,
-  closed = false
+  closed = false,
+  assigned = false
 ): TelegramReplyMarkup | undefined {
   const cleanUrl = siteUrl.replace(/\/$/, '')
   const rows: NonNullable<TelegramReplyMarkup['inline_keyboard']> = []
   if (!closed) {
-    rows.push([
-      { text: '✅ Взяти в роботу', callback_data: `sup:take:${ticketId}` },
-      { text: '✔️ Закрити', callback_data: `sup:adm_close:${ticketId}` },
-    ])
+    const actions = assigned
+      ? [{ text: '✔️ Закрити', callback_data: `sup:adm_close:${ticketId}` }]
+      : [
+          { text: '✅ Взяти в роботу', callback_data: `sup:take:${ticketId}` },
+          { text: '✔️ Закрити', callback_data: `sup:adm_close:${ticketId}` },
+        ]
+    rows.push(actions)
   }
   const adminBtn = optionalUrlButton(
     '💬 Відкрити в адмінці',

@@ -9,6 +9,7 @@ import {
   buildAdminOrderKeyboard,
   buildAdminSupportKeyboard,
   buildOrderCustomerKeyboard,
+  canAdminTransitionOrder,
   escapeHtml,
   formatAdminNewOrderMessage,
   formatDeliveryLine,
@@ -126,7 +127,10 @@ export interface TelegramHandlerDeps {
     orderId: string
     actorId: string
     newStatus: string
-  }) => Promise<{ ok: true; oldStatus: string; order: BotOrderSummary } | { ok: false; error: string }>
+  }) => Promise<
+    | { ok: true; oldStatus: string; order: BotOrderSummary }
+    | { ok: false; error: string; order?: BotOrderSummary }
+  >
   toggleNotificationPref?: (params: {
     userId: string
     field: 'telegram_notifications_enabled' | 'telegram_promo_opt_in' | 'personal_promo_enabled'
@@ -160,7 +164,10 @@ export interface TelegramHandlerDeps {
     ticketId: string
     actorId: string
     action: 'take' | 'close'
-  }) => Promise<{ ok: true; status: string; subject: string | null } | { ok: false; error: string }>
+  }) => Promise<
+    | { ok: true; status: string; subject: string | null }
+    | { ok: false; error: string; status?: string; subject?: string | null; assigned?: boolean }
+  >
   siteUrl?: string
 }
 
@@ -374,15 +381,36 @@ export function createSupabaseTelegramDeps(
       if (!ALLOWED_ADMIN_STATUSES.has(newStatus)) {
         return { ok: false, error: 'Недозволений статус.' }
       }
+      const current = await fetchFullOrder(admin, orderId)
+      if (!current) return { ok: false, error: 'Замовлення не знайдено.' }
+      const expectedStatus = current.status ?? 'pending'
+      if (!canAdminTransitionOrder(expectedStatus, newStatus)) {
+        return {
+          ok: false,
+          error: `Статус уже змінено на «${statusLabels[expectedStatus] ?? expectedStatus}».`,
+          order: current,
+        }
+      }
       const { data, error } = await admin.rpc('set_order_status_with_audit', {
         p_order_id: orderId,
         p_new_status: newStatus,
         p_source: 'telegram_bot',
         p_actor_id: actorId,
         p_note: 'Оновлено менеджером через Telegram-бот',
+        p_expected_status: expectedStatus,
         p_log_admin_audit: true,
       })
-      if (error) return { ok: false, error: error.message }
+      if (error) {
+        if (error.message.includes('invalid_status_transition')) {
+          const latest = await fetchFullOrder(admin, orderId)
+          return {
+            ok: false,
+            error: 'Статус щойно змінив інший менеджер. Оновив картку.',
+            order: latest ?? undefined,
+          }
+        }
+        return { ok: false, error: error.message }
+      }
 
       try {
         await dispatchPendingNotifications(admin, { orderId, api })
@@ -556,7 +584,15 @@ export function createSupabaseTelegramDeps(
         return { ok: false, error: 'Некоректний ID звернення.' }
       }
       const res = await updateSupportTicketByStaff(admin, { ticketId, actorId, action })
-      if (!res.ok) return res
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: res.error,
+          status: res.ticket?.status,
+          subject: res.ticket?.subject,
+          assigned: Boolean(res.ticket?.assigned_to),
+        }
+      }
       return { ok: true, status: res.ticket.status, subject: res.ticket.subject }
     },
   }
@@ -959,6 +995,22 @@ async function handleCallbackQuery(
       newStatus: nextStatus,
     })
     if (!res || !res.ok) {
+      if (res?.order) {
+        const currentLabel = statusLabels[res.order.status ?? 'pending'] ?? res.order.status ?? ''
+        await safeEdit(
+          chatId,
+          messageId,
+          [
+            formatAdminNewOrderMessage(res.order),
+            '',
+            `ℹ️ Поточний статус: <b>${escapeHtml(currentLabel)}</b>`,
+          ].join('\n'),
+          {
+            parseMode: 'HTML',
+            replyMarkup: buildAdminOrderKeyboard(res.order.id, siteUrl, res.order.status),
+          }
+        )
+      }
       await answer(res?.error ?? 'Не вдалося оновити статус.', true)
       return { handled: true, reason: 'admin_status_failed' }
     }
@@ -1031,6 +1083,28 @@ async function handleCallbackQuery(
       action,
     })
     if (!res || !res.ok) {
+      if (res?.status) {
+        const shortId = escapeHtml(ticketId.slice(0, 8))
+        const stateLabel =
+          res.status === 'closed'
+            ? 'Закрито'
+            : res.assigned
+              ? 'Вже в роботі'
+              : 'Очікує'
+        const bodyLines = [
+          `🎫 <b>Звернення #${shortId}</b> — <b>${stateLabel}</b>`,
+          res.subject ? `Тема: ${escapeHtml(res.subject)}` : '',
+        ].filter(Boolean)
+        await safeEdit(chatId, messageId, bodyLines.join('\n'), {
+          parseMode: 'HTML',
+          replyMarkup: buildAdminSupportKeyboard(
+            ticketId,
+            siteUrl,
+            res.status === 'closed',
+            Boolean(res.assigned)
+          ),
+        })
+      }
       await answer(res?.error ?? 'Не вдалося оновити звернення.', true)
       return { handled: true, reason: 'support_admin_failed' }
     }
@@ -1043,7 +1117,7 @@ async function handleCallbackQuery(
     ].filter(Boolean)
     await safeEdit(chatId, messageId, bodyLines.join('\n'), {
       parseMode: 'HTML',
-      replyMarkup: buildAdminSupportKeyboard(ticketId, siteUrl, action === 'close'),
+      replyMarkup: buildAdminSupportKeyboard(ticketId, siteUrl, action === 'close', action === 'take'),
     })
     await answer(`${stateLabel} ✓`)
     return { handled: true, reason: action === 'take' ? 'support_taken' : 'support_admin_closed' }
