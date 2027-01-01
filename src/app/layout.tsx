@@ -3,12 +3,13 @@ import { Inter } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Search, MessageCircle, Phone } from "lucide-react";
+import { Search, Phone } from "lucide-react";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import Image from "next/image";
 import UserNav from "@/components/user-nav";
 import { CartButton } from "@/components/cart-button";
 import { WishlistLink } from "@/components/wishlist-link";
+import { NotificationsLink } from "@/components/notifications-link";
 import { PET_CATEGORIES } from "@/lib/pet-categories";
 import { PetIcon } from "@/components/pet-icon";
 import { SmoothAnchorLink } from "@/components/smooth-anchor-link";
@@ -133,15 +134,7 @@ export default function RootLayout({
                     <Search size={20} />
                   </Link>
 
-                  <Link
-                    href="/account/communications"
-                    prefetch={false}
-                    className="hidden h-11 w-11 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors md:flex"
-                    aria-label="Повідомлення"
-                    title="Повідомлення"
-                  >
-                    <MessageCircle size={20} />
-                  </Link>
+                  <NotificationsLink />
 
                   <WishlistLink />
 

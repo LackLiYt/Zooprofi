@@ -1244,6 +1244,7 @@ export type Database = {
           id: string
           last_name: string | null
           middle_name: string | null
+          notifications_read_at: string
           personal_promo_enabled: boolean
           pet_tier: string | null
           phone: string | null
@@ -1268,6 +1269,7 @@ export type Database = {
           id: string
           last_name?: string | null
           middle_name?: string | null
+          notifications_read_at?: string
           personal_promo_enabled?: boolean
           pet_tier?: string | null
           phone?: string | null
@@ -1291,6 +1293,7 @@ export type Database = {
           id?: string
           last_name?: string | null
           middle_name?: string | null
+          notifications_read_at?: string
           personal_promo_enabled?: boolean
           pet_tier?: string | null
           phone?: string | null

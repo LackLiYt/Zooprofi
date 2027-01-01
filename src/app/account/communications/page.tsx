@@ -4,6 +4,7 @@ import { getCurrentProfile } from '@/lib/queries/profile'
 import { createClient } from '@/lib/supabase/server'
 import { ReviewCard } from '@/components/review-card'
 import { NotificationPreferences } from '@/components/notification-preferences'
+import { MarkNotificationsRead } from '@/components/mark-notifications-read'
 import { Badge } from '@/components/ui/badge'
 import { notificationEventLabels, notificationStatusLabels } from '@/lib/order-labels'
 import { formatKyivDateTime } from '@/lib/format'
@@ -28,9 +29,18 @@ export default async function AccountCommunicationsPage() {
   ])
 
   const notifications = notificationsRes.data ?? []
+  const readAtMs = profile?.notifications_read_at
+    ? new Date(profile.notifications_read_at).getTime()
+    : 0
+  const hasUnread =
+    Boolean(user && profile) &&
+    notifications.some(
+      (n) => n.status !== 'skipped' && new Date(n.created_at).getTime() > readAtMs
+    )
 
   return (
     <div className="space-y-8">
+      {hasUnread && <MarkNotificationsRead />}
       <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
         Історія комунікацій
       </h1>

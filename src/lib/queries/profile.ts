@@ -9,7 +9,7 @@ export const getCurrentProfile = cache(async () => {
   const { data } = await supabase
     .from('profiles')
     .select(
-      'id, full_name, first_name, last_name, middle_name, birth_date, phone, role, progress, pet_tier, telegram_user_id, telegram_username, phone_verified_at, phone_verified_via, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts, personal_promo_enabled, promo_tags'
+      'id, full_name, first_name, last_name, middle_name, birth_date, phone, role, progress, pet_tier, telegram_user_id, telegram_username, phone_verified_at, phone_verified_via, telegram_notifications_enabled, telegram_promo_opt_in, telegram_staff_alerts, personal_promo_enabled, promo_tags, notifications_read_at'
     )
     .eq('id', user.id)
     .single()
