@@ -145,6 +145,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const syncReadyRef = useRef(false)
   const authSyncedRef = useRef(false)
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const skipEmptySyncRef = useRef(false)
 
   // Hydrate cart and promo strictly ONCE before enabling localStorage persistence
   useEffect(() => {
@@ -235,6 +236,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       /* ignore quota/private-mode errors */
     }
     if (!isAuthRef.current || !syncReadyRef.current) return
+    if (skipEmptySyncRef.current && state.items.length === 0) {
+      skipEmptySyncRef.current = false
+      return
+    }
+    skipEmptySyncRef.current = false
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
     syncTimerRef.current = setTimeout(() => {
       fetch('/api/sync/cart', {
@@ -352,8 +358,35 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const clearCart = useCallback(() => {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current)
+      toastTimer.current = null
+    }
+    setToast(null)
+    skipEmptySyncRef.current = true
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(PROMO_STORAGE_KEY)
+    } catch {
+      /* ignore quota/private-mode errors */
+    }
     dispatch({ type: 'CLEAR' })
     setAppliedPromoState(null)
+    if (isAuthRef.current && syncReadyRef.current) {
+      // Flush empty cart immediately so redirects (e.g. WayForPay) do not kill the debounce timer.
+      fetch('/api/sync/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [], mode: 'replace' }),
+        keepalive: true,
+      }).catch(() => {
+        /* ignore offline sync errors */
+      })
+    }
   }, [])
 
   const resetLocalCart = useCallback(() => {

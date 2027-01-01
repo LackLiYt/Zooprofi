@@ -338,6 +338,22 @@ export async function POST(request: Request) {
     }
   }
 
+  // Clear authenticated user's server cart so redirects/refreshes never restore ordered items
+  if (user) {
+    try {
+      const { data: userCart } = await admin
+        .from('carts')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (userCart?.id) {
+        await admin.from('cart_items').delete().eq('cart_id', userCart.id)
+      }
+    } catch (err) {
+      console.error('order cart cleanup error:', err)
+    }
+  }
+
   // Optional online payment invoice when customer selected WayForPay
   let paymentUrl: string | undefined
   if (paymentMethod === 'online_wayforpay' && wayforpayReady && total > 0) {
