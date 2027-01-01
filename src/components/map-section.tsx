@@ -76,7 +76,12 @@ function LocationCard({
       ? kyivMinutes >= parseClockMinutes(loc.hours.open) &&
         kyivMinutes < parseClockMinutes(loc.hours.close)
       : null
-  const mapsUrl = googleMapsPlaceUrl(loc.lat, loc.lng, `${loc.name}, ${loc.addressShort}`)
+  const mapsUrl = googleMapsPlaceUrl(
+    loc.lat,
+    loc.lng,
+    `${loc.name}, ${loc.addressShort}`,
+    loc.googlePlaceId
+  )
 
   return (
     <div
@@ -310,7 +315,12 @@ export function MapSection({ locations }: { locations: StoreLocation[] }) {
                   </a>
                   <span className="hidden text-muted-foreground/60 sm:inline">·</span>
                   <a
-                    href={googleMapsPlaceUrl(activeLoc.lat, activeLoc.lng, `${activeLoc.name}, ${activeLoc.addressShort}`)}
+                    href={googleMapsPlaceUrl(
+                      activeLoc.lat,
+                      activeLoc.lng,
+                      `${activeLoc.name}, ${activeLoc.addressShort}`,
+                      activeLoc.googlePlaceId
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-brand transition-colors"

@@ -184,12 +184,12 @@ export function EditLocationButton({ location }: { location: AdminLocationRow })
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor={`${idPrefix}-place-id`}>Google Place ID (необов’язково)</Label>
+                <Label htmlFor={`${idPrefix}-place-id`}>Google Place ID або посилання Google Maps</Label>
                 <Input
                   id={`${idPrefix}-place-id`}
                   name="googlePlaceId"
                   defaultValue={location.google_place_id ?? ''}
-                  placeholder="ChIJ..."
+                  placeholder="ChIJ... або https://maps.app.goo.gl/..."
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">

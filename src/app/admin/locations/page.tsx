@@ -149,8 +149,12 @@ export default async function AdminLocationsPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="loc-place-id">Google Place ID (необов’язково)</Label>
-              <Input id="loc-place-id" name="googlePlaceId" placeholder="ChIJ..." />
+              <Label htmlFor="loc-place-id">Google Place ID або посилання Google Maps</Label>
+              <Input
+                id="loc-place-id"
+                name="googlePlaceId"
+                placeholder="ChIJ... або https://maps.app.goo.gl/..."
+              />
             </div>
             <div className="space-y-2 md:col-span-2 lg:col-span-3">
               <Label htmlFor="loc-features">Переваги (через кому)</Label>
@@ -207,7 +211,12 @@ export default async function AdminLocationsPage() {
               <TableCell className="text-right">{l.sort_order}</TableCell>
               <TableCell>
                 <a
-                  href={googleMapsPlaceUrl(l.lat, l.lng, `${l.name}, ${l.address_short}`)}
+                  href={googleMapsPlaceUrl(
+                    l.lat,
+                    l.lng,
+                    `${l.name}, ${l.address_short}`,
+                    l.google_place_id
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sm font-medium text-primary hover:underline"
