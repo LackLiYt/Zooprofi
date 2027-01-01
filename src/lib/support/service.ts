@@ -4,8 +4,8 @@ import {
   resolveAdminChatIds,
   syncAdminSupportCards,
 } from '../notifications/dispatcher'
-import { buildAdminSupportKeyboard, escapeHtml } from '../notifications/templates'
-import type { TelegramApiClient, TelegramSupportMedia } from '../telegram/api'
+import { escapeHtml } from '../notifications/templates'
+import type { TelegramApiClient } from '../telegram/api'
 import {
   buildSupportLiveContext,
   looksLikeHumanEscalationRequest,
@@ -256,48 +256,6 @@ async function checkAiRateLimit(
   return recentCount < limits.tenMin && dayCount < limits.day
 }
 
-function describeMedia(media: TelegramSupportMedia): string {
-  if (media.kind === 'animation') {
-    const caption = media.caption?.trim().slice(0, 500)
-    return caption ? `[GIF] ${caption}` : '[GIF]'
-  }
-  return media.emoji ? `[Стікер ${media.emoji}]` : '[Стікер]'
-}
-
-async function resolveSupportStaffChatIds(
-  admin: SupabaseClient,
-  ticket: SupportTicketRow,
-  eventType: 'support_escalation' | 'support_user_message'
-): Promise<number[]> {
-  if (eventType === 'support_user_message' && ticket.status === 'human_active' && ticket.assigned_to) {
-    const { data: owner } = await admin
-      .from('profiles')
-      .select('telegram_user_id')
-      .eq('id', ticket.assigned_to)
-      .maybeSingle()
-    if (typeof owner?.telegram_user_id === 'number' && Number.isInteger(owner.telegram_user_id)) {
-      return [owner.telegram_user_id]
-    }
-  }
-  return resolveAdminChatIds(admin)
-}
-
-async function resolveCustomerDisplayName(
-  admin: SupabaseClient,
-  userId: string | null | undefined
-): Promise<string | null> {
-  if (!userId) return null
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('full_name, first_name, last_name, middle_name')
-    .eq('id', userId)
-    .maybeSingle()
-  const parts = [profile?.last_name, profile?.first_name, profile?.middle_name]
-    .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
-    .map((p) => p.trim())
-  return profile?.full_name?.trim() || (parts.length > 0 ? parts.join(' ') : null)
-}
-
 async function enqueueSupportStaffAlert(
   admin: SupabaseClient,
   params: {
@@ -311,10 +269,38 @@ async function enqueueSupportStaffAlert(
 ): Promise<void> {
   try {
     // Route active-ticket follow-ups only to the assigned manager; fall back to all admins if unlinked.
-    const chatIds = await resolveSupportStaffChatIds(admin, params.ticket, params.eventType)
+    let chatIds: number[] = []
+    if (
+      params.eventType === 'support_user_message' &&
+      params.ticket.status === 'human_active' &&
+      params.ticket.assigned_to
+    ) {
+      const { data: owner } = await admin
+        .from('profiles')
+        .select('telegram_user_id')
+        .eq('id', params.ticket.assigned_to)
+        .maybeSingle()
+      if (typeof owner?.telegram_user_id === 'number' && Number.isInteger(owner.telegram_user_id)) {
+        chatIds = [owner.telegram_user_id]
+      }
+    }
+    if (chatIds.length === 0) {
+      chatIds = await resolveAdminChatIds(admin)
+    }
     if (chatIds.length === 0) return
 
-    const customerName = await resolveCustomerDisplayName(admin, params.ticket.user_id)
+    let customerName: string | null = null
+    if (params.ticket.user_id) {
+      const { data: profile } = await admin
+        .from('profiles')
+        .select('full_name, first_name, last_name, middle_name')
+        .eq('id', params.ticket.user_id)
+        .maybeSingle()
+      const parts = [profile?.last_name, profile?.first_name, profile?.middle_name]
+        .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+        .map((p) => p.trim())
+      customerName = profile?.full_name?.trim() || (parts.length > 0 ? parts.join(' ') : null)
+    }
 
     const rows = chatIds.map((chatId) => ({
       channel: 'telegram',
@@ -560,13 +546,13 @@ export async function updateSupportTicketByStaff(
 }
 
 /**
- * Forwards a staff member's Telegram reply (text, GIF, or sticker) to their most recently active assigned ticket.
+ * Forwards a staff member's plain-text Telegram reply to their most recently active assigned ticket.
  * Returns null when the staff member has no active assigned ticket.
  */
 export async function replyToAssignedSupportTicketFromStaff(
   admin: SupabaseClient,
   api: TelegramApiClient,
-  params: { staffUserId: string; text?: string; media?: TelegramSupportMedia }
+  params: { staffUserId: string; text: string }
 ): Promise<{ ok: true; ticketId: string } | { ok: false; error: string } | null> {
   const { data: ticket } = await admin
     .from('support_tickets')
@@ -585,53 +571,29 @@ export async function replyToAssignedSupportTicketFromStaff(
     return null
   }
 
-  const targetChatId = Number(ticket.telegram_chat_id)
-  const closeMarkup = {
-    inline_keyboard: [[{ text: '✔️ Питання вирішено', callback_data: 'sup:close' }]],
-  }
+  const cleanText = params.text.trim().slice(0, 3500)
+  if (!cleanText) return null
 
-  let bodyForDb = ''
   let sentRes: { message_id?: number } | void
   try {
-    if (params.media?.kind === 'animation') {
-      if (!api.sendAnimation) return { ok: false, error: 'Надсилання GIF тимчасово недоступне.' }
-      const captionText = params.media.caption?.trim().slice(0, 800)
-      const caption = captionText
-        ? `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(captionText)}`
-        : '<b>👨‍💼 Підтримка Zooprofi</b>'
-      sentRes = await api.sendAnimation(targetChatId, params.media.fileId, {
-        caption,
+    sentRes = await api.sendMessage(
+      Number(ticket.telegram_chat_id),
+      `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(cleanText)}`,
+      {
         parseMode: 'HTML',
-        replyMarkup: closeMarkup,
-      })
-      bodyForDb = describeMedia(params.media)
-    } else if (params.media?.kind === 'sticker') {
-      if (!api.sendSticker) return { ok: false, error: 'Надсилання стікерів тимчасово недоступне.' }
-      sentRes = await api.sendSticker(targetChatId, params.media.fileId, {
-        replyMarkup: closeMarkup,
-      })
-      bodyForDb = describeMedia(params.media)
-    } else {
-      const cleanText = (params.text ?? '').trim().slice(0, 3500)
-      if (!cleanText) return null
-      sentRes = await api.sendMessage(
-        targetChatId,
-        `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(cleanText)}`,
-        {
-          parseMode: 'HTML',
-          disableWebPagePreview: true,
-          replyMarkup: closeMarkup,
-        }
-      )
-      bodyForDb = cleanText
-    }
+        disableWebPagePreview: true,
+        replyMarkup: {
+          inline_keyboard: [[{ text: '✔️ Питання вирішено', callback_data: 'sup:close' }]],
+        },
+      }
+    )
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
 
   await syncCustomerPromptMessage(admin, api, {
     ticketId: String(ticket.id),
-    chatId: targetChatId,
+    chatId: Number(ticket.telegram_chat_id),
     previousMessageId:
       typeof ticket.last_customer_prompt_message_id === 'number'
         ? ticket.last_customer_prompt_message_id
@@ -644,7 +606,7 @@ export async function replyToAssignedSupportTicketFromStaff(
     ticket_id: ticket.id,
     sender_type: 'agent',
     sender_user_id: params.staffUserId,
-    body: bodyForDb,
+    body: cleanText,
   })
   await admin
     .from('support_tickets')
@@ -653,120 +615,6 @@ export async function replyToAssignedSupportTicketFromStaff(
     .eq('assigned_to', params.staffUserId)
 
   return { ok: true, ticketId: String(ticket.id) }
-}
-
-/**
- * Forwards customer GIFs and stickers by Telegram file_id when waiting for or chatting with a live manager.
- */
-export async function forwardSupportMediaToHuman(
-  admin: SupabaseClient,
-  api: TelegramApiClient,
-  params: {
-    chatId: number
-    telegramUserId: number
-    telegramUsername: string | null
-    userId?: string | null
-    media: TelegramSupportMedia
-    siteUrl: string
-  }
-): Promise<{ forwarded: boolean; ticketId?: string; status?: SupportTicketStatus }> {
-  const ticket = await getActiveSupportTicketByChat(admin, params.chatId)
-  if (!ticket || (ticket.status !== 'waiting_human' && ticket.status !== 'human_active')) {
-    return { forwarded: false }
-  }
-
-  const bodyForDb = describeMedia(params.media)
-  const { data: insertedMsg } = await admin
-    .from('support_messages')
-    .insert({
-      ticket_id: ticket.id,
-      telegram_user_id: params.telegramUserId,
-      sender_type: 'user',
-      sender_user_id: params.userId ?? null,
-      body: bodyForDb,
-    })
-    .select('id')
-    .maybeSingle()
-
-  await admin
-    .from('support_tickets')
-    .update({ last_message_at: new Date().toISOString() })
-    .eq('id', ticket.id)
-
-  const chatIds = await resolveSupportStaffChatIds(admin, ticket, 'support_user_message')
-  const customerName = await resolveCustomerDisplayName(admin, ticket.user_id)
-  const clientLabel = customerName
-    ? escapeHtml(customerName)
-    : params.telegramUsername
-      ? `@${escapeHtml(params.telegramUsername)}`
-      : 'Telegram'
-  const shortId = escapeHtml(ticket.id.slice(0, 8))
-  const replyMarkup = buildAdminSupportKeyboard(
-    ticket.id,
-    params.siteUrl,
-    false,
-    ticket.status === 'human_active'
-  )
-
-  for (const targetChatId of chatIds) {
-    try {
-      let sent: { message_id?: number } | void
-      if (params.media.kind === 'animation' && api.sendAnimation) {
-        const captionText = params.media.caption?.trim().slice(0, 500)
-        const caption = [
-          `💬 <b>Звернення #${shortId}</b>`,
-          `Клієнт: ${clientLabel}`,
-          captionText ? escapeHtml(captionText) : '',
-        ]
-          .filter(Boolean)
-          .join('\n')
-        sent = await api.sendAnimation(targetChatId, params.media.fileId, {
-          caption,
-          parseMode: 'HTML',
-          replyMarkup,
-        })
-      } else if (params.media.kind === 'sticker' && api.sendSticker) {
-        await api.sendMessage(targetChatId, `💬 <b>Звернення #${shortId}</b> · ${clientLabel}`, {
-          parseMode: 'HTML',
-        })
-        sent = await api.sendSticker(targetChatId, params.media.fileId, { replyMarkup })
-      } else {
-        sent = await api.sendMessage(
-          targetChatId,
-          `💬 <b>Звернення #${shortId}</b>\nКлієнт: ${clientLabel}\n${escapeHtml(bodyForDb)}`,
-          { parseMode: 'HTML', replyMarkup }
-        )
-      }
-
-      const msgId = sent && typeof sent.message_id === 'number' ? sent.message_id : null
-      if (insertedMsg?.id && msgId !== null) {
-        await admin.from('notification_log').upsert(
-          {
-            channel: 'telegram',
-            event_type: 'support_user_message',
-            dedupe_key: `support_media:${insertedMsg.id}:${targetChatId}`,
-            recipient_chat_id: targetChatId,
-            order_id: null,
-            payload: {
-              ticketId: ticket.id,
-              customerName,
-              telegramUsername: params.telegramUsername,
-              message: bodyForDb,
-              status: ticket.status,
-            },
-            status: 'sent',
-            sent_at: new Date().toISOString(),
-            telegram_message_id: msgId,
-          },
-          { onConflict: 'dedupe_key', ignoreDuplicates: true }
-        )
-      }
-    } catch (err) {
-      console.error('forwardSupportMediaToHuman send error:', err)
-    }
-  }
-
-  return { forwarded: true, ticketId: ticket.id, status: ticket.status }
 }
 
 export async function handleSupportMessage(params: {

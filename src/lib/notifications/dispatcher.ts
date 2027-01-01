@@ -639,25 +639,7 @@ export async function syncAdminSupportCards(
         return true
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        const lower = msg.toLowerCase()
-        if (lower.includes('there is no text in the message') && api.editMessageReplyMarkup) {
-          // Sticker/GIF alerts have no text body; still update or clear their inline buttons.
-          try {
-            await api.editMessageReplyMarkup(
-              Number(row.recipient_chat_id),
-              Number(row.telegram_message_id),
-              replyMarkup ?? { inline_keyboard: [] }
-            )
-            return true
-          } catch (markupErr) {
-            const m = markupErr instanceof Error ? markupErr.message : String(markupErr)
-            if (!m.toLowerCase().includes('message is not modified')) {
-              console.error('syncAdminSupportCards markup error:', m)
-            }
-            return false
-          }
-        }
-        if (!lower.includes('message is not modified')) {
+        if (!msg.toLowerCase().includes('message is not modified')) {
           console.error('syncAdminSupportCards edit error:', msg)
         }
         return false
