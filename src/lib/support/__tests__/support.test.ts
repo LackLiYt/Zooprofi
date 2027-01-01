@@ -503,3 +503,76 @@ test('updateSupportTicketByStaff blocks taking your own ticket by user_id or tel
   assert.equal(r2.ok, false)
   assert.equal(byTg.wasUpdated(), false)
 })
+
+test('staff plain text forwards to assigned ticket instead of AI bot', async () => {
+  let aiCalls = 0
+  const forwarded: Array<{ staffUserId: string; text: string }> = []
+  const sent: Array<{ chatId: number; text: string }> = []
+
+  const deps: TelegramHandlerDeps = {
+    siteUrl: 'https://zooprofi.ua',
+    api: {
+      async sendMessage(chatId, text) {
+        sent.push({ chatId, text })
+      },
+    },
+    async claimUpdateId() {
+      return true
+    },
+    async findActiveTokenByHash() {
+      return null
+    },
+    async findAwaitingTokenByTelegramUser() {
+      return null
+    },
+    async updateToken() {},
+    async linkVerifiedPhoneToUser() {
+      return { ok: true }
+    },
+    async registerDirectFromTelegram() {
+      return { ok: true, created: true }
+    },
+    async findProfileByTelegramUser() {
+      return {
+        id: 'mgr-1',
+        role: 'manager',
+        full_name: 'magford',
+        phone: '+380501112233',
+        telegram_notifications_enabled: true,
+        telegram_promo_opt_in: true,
+        telegram_staff_alerts: true,
+      }
+    },
+    async forwardStaffSupportReply(params) {
+      forwarded.push(params)
+      return { ok: true, ticketId: '9a713e12-0000-0000-0000-000000000000' }
+    },
+    async handleSupportMessage() {
+      aiCalls += 1
+      return {
+        ticketId: 'ai-1',
+        mode: 'ai_replied',
+        replyText: 'Привіт!',
+        needsEscalationButton: true,
+      }
+    },
+  }
+
+  const res = await handleTelegramUpdate(
+    {
+      update_id: 99,
+      message: {
+        message_id: 1,
+        from: { id: 3003 },
+        chat: { id: 3003 },
+        text: 'Добрий день, чим допомогти?',
+      },
+    },
+    deps
+  )
+
+  assert.equal(res.reason, 'support_staff_replied')
+  assert.equal(aiCalls, 0)
+  assert.deepEqual(forwarded, [{ staffUserId: 'mgr-1', text: 'Добрий день, чим допомогти?' }])
+  assert.match(sent[0].text, /#9a713e12/)
+})

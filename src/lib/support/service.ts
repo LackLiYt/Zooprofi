@@ -4,6 +4,7 @@ import {
   resolveAdminChatIds,
   syncAdminSupportCards,
 } from '../notifications/dispatcher'
+import { escapeHtml } from '../notifications/templates'
 import type { TelegramApiClient } from '../telegram/api'
 import { buildSupportLiveContext, looksLikeHumanEscalationRequest } from './context'
 import { buildSupportSystemPrompt, STORE_SUPPORT_PHONE } from './knowledge'
@@ -457,6 +458,67 @@ export async function updateSupportTicketByStaff(
   })
 
   return { ok: true, ticket: updated as SupportTicketRow }
+}
+
+/**
+ * Forwards a staff member's plain-text Telegram reply to their most recently active assigned ticket.
+ * Returns null when the staff member has no active assigned ticket.
+ */
+export async function replyToAssignedSupportTicketFromStaff(
+  admin: SupabaseClient,
+  api: TelegramApiClient,
+  params: { staffUserId: string; text: string }
+): Promise<{ ok: true; ticketId: string } | { ok: false; error: string } | null> {
+  const { data: ticket } = await admin
+    .from('support_tickets')
+    .select('id, telegram_chat_id, last_message_at')
+    .eq('status', 'human_active')
+    .eq('assigned_to', params.staffUserId)
+    .order('last_message_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (!ticket) return null
+
+  const lastActivityMs = Date.parse(String(ticket.last_message_at))
+  if (Number.isFinite(lastActivityMs) && Date.now() - lastActivityMs >= SUPPORT_AUTO_CLOSE_MS) {
+    await closeStaleSupportTickets(admin, { chatId: Number(ticket.telegram_chat_id) })
+    return null
+  }
+
+  const cleanText = params.text.trim().slice(0, 3500)
+  if (!cleanText) return null
+
+  try {
+    await api.sendMessage(
+      Number(ticket.telegram_chat_id),
+      `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(cleanText)}`,
+      {
+        parseMode: 'HTML',
+        disableWebPagePreview: true,
+        replyMarkup: {
+          inline_keyboard: [[{ text: '✔️ Питання вирішено', callback_data: 'sup:close' }]],
+        },
+      }
+    )
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+
+  const nowIso = new Date().toISOString()
+  await admin.from('support_messages').insert({
+    ticket_id: ticket.id,
+    sender_type: 'agent',
+    sender_user_id: params.staffUserId,
+    body: cleanText,
+  })
+  await admin
+    .from('support_tickets')
+    .update({ last_message_at: nowIso })
+    .eq('id', ticket.id)
+    .eq('assigned_to', params.staffUserId)
+
+  return { ok: true, ticketId: String(ticket.id) }
 }
 
 export async function handleSupportMessage(params: {

@@ -26,6 +26,7 @@ import {
   getActiveSupportTicketByChat,
   handleSupportMessage,
   openOrGetActiveSupportTicket,
+  replyToAssignedSupportTicketFromStaff,
   updateSupportTicketByStaff,
   type HandleSupportMessageResult,
 } from '../support/service'
@@ -165,6 +166,10 @@ export interface TelegramHandlerDeps {
     reason: string
   }) => Promise<void>
   closeSupport?: (chatId: number) => Promise<boolean>
+  forwardStaffSupportReply?: (params: {
+    staffUserId: string
+    text: string
+  }) => Promise<{ ok: true; ticketId: string } | { ok: false; error: string } | null>
   updateSupportTicketAsStaff?: (params: {
     ticketId: string
     actorId: string
@@ -615,6 +620,9 @@ export function createSupabaseTelegramDeps(
     },
     async closeSupport(chatId) {
       return closeSupportTicketByUser(admin, chatId)
+    },
+    async forwardStaffSupportReply({ staffUserId, text }) {
+      return replyToAssignedSupportTicketFromStaff(admin, api, { staffUserId, text })
     },
     async updateSupportTicketAsStaff({
       ticketId,
@@ -1194,6 +1202,7 @@ async function handleCallbackQuery(
     const bodyLines = [
       `🎫 <b>Звернення #${shortId}</b> — <b>${stateLabel}</b> (${actorName})`,
       res.subject ? `Тема: ${escapeHtml(res.subject)}` : '',
+      action === 'take' ? 'Напишіть відповідь просто сюди — я передам її клієнту.' : '',
     ].filter(Boolean)
     await safeEdit(chatId, messageId, bodyLines.join('\n'), {
       parseMode: 'HTML',
@@ -1541,6 +1550,31 @@ export async function handleTelegramUpdate(
     }
 
     const linked = await deps.findProfileByTelegramUser?.(from.id)
+    if (
+      linked &&
+      ['admin', 'manager'].includes(linked.role) &&
+      deps.forwardStaffSupportReply &&
+      !looksLikePhoneEntry(text)
+    ) {
+      const fwd = await deps.forwardStaffSupportReply({
+        staffUserId: linked.id,
+        text,
+      })
+      if (fwd) {
+        await deps.api.sendMessage(
+          chatId,
+          fwd.ok
+            ? `✅ Відповідь надіслано клієнту (звернення #${escapeHtml(fwd.ticketId.slice(0, 8))}).`
+            : `⚠️ Не вдалося надіслати відповідь: ${escapeHtml(fwd.error)}`,
+          { parseMode: 'HTML' }
+        )
+        return {
+          handled: true,
+          reason: fwd.ok ? 'support_staff_replied' : 'support_staff_reply_failed',
+        }
+      }
+    }
+
     const activeTicket =
       !linked && deps.hasActiveSupportTicket ? await deps.hasActiveSupportTicket(chatId) : false
 
