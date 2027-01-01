@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronRight, Percent, Search } from 'lucide-react'
+import { ChevronRight, Percent } from 'lucide-react'
 import { PET_CATEGORIES } from '@/lib/pet-categories'
 import { PetIcon } from '@/components/pet-icon'
+import { MobileSearchTrigger } from '@/components/mobile-search-trigger'
 
 export const metadata: Metadata = {
   title: 'Каталог',
@@ -33,24 +34,9 @@ export default function CatalogPage() {
           Каталог
         </h1>
 
-        <form action="/search" method="get" role="search" className="mt-4 md:hidden">
-          <div className="relative">
-            <input
-              type="search"
-              name="q"
-              aria-label="Пошук товару"
-              placeholder="Пошук корму, бренду або артикулу..."
-              className="h-11 w-full rounded-xl border border-border/80 bg-white px-4 pr-12 text-sm text-foreground shadow-[0_2px_6px_rgba(47,54,64,0.06)] outline-none placeholder:text-muted-foreground transition-[border-color,box-shadow] focus:border-brand focus:ring-2 focus:ring-brand/25"
-            />
-            <button
-              type="submit"
-              aria-label="Шукати"
-              className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-text-on-brand/70 transition-colors hover:bg-brand-light/40 hover:text-text-on-brand"
-            >
-              <Search size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
+        <div className="mt-4 md:hidden">
+          <MobileSearchTrigger variant="input" />
+        </div>
 
         <nav aria-label="Товари за типом тварини" className="mt-5">
           <div className="grid grid-cols-2 gap-3">

@@ -3,12 +3,14 @@ import { Inter } from "next/font/google";
 import Link from "next/link";
 import { Providers } from "@/components/providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Search, Phone } from "lucide-react";
+import { Phone } from "lucide-react";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import Image from "next/image";
 import UserNav from "@/components/user-nav";
 import { CartButton } from "@/components/cart-button";
 import { WishlistLink } from "@/components/wishlist-link";
+import { SearchBar } from "@/components/search-bar";
+import { MobileSearchTrigger } from "@/components/mobile-search-trigger";
 import { NotificationsLink } from "@/components/notifications-link";
 import { PET_CATEGORIES } from "@/lib/pet-categories";
 import { PetIcon } from "@/components/pet-icon";
@@ -97,24 +99,15 @@ export default function RootLayout({
                   action="/search"
                   method="get"
                   role="search"
-                  className="hidden md:flex flex-1 max-w-md mx-6 lg:mx-12"
+                  className="hidden md:flex flex-1 max-w-xl mx-6 lg:mx-10 items-center gap-2"
                 >
-                  <div className="relative w-full">
-                    <input
-                      type="search"
-                      name="q"
-                      aria-label="Пошук товару"
-                      placeholder="Пошук товару, бренду або артикулу..."
-                      className="h-10 w-full rounded-xl bg-white/95 px-4 pr-11 text-sm text-foreground shadow-[0_1px_2px_rgba(47,54,64,0.08)] ring-1 ring-black/5 outline-none placeholder:text-muted-foreground transition-all focus:bg-white focus:ring-2 focus:ring-text-on-brand/25"
-                    />
-                    <button
-                      type="submit"
-                      aria-label="Шукати"
-                      className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-brand-light/40 hover:text-text-on-brand"
-                    >
-                      <Search size={16} />
-                    </button>
-                  </div>
+                  <SearchBar variant="header" />
+                  <button
+                    type="submit"
+                    className="h-10 shrink-0 rounded-xl bg-text-on-brand px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-text-on-brand/90"
+                  >
+                    Знайти
+                  </button>
                 </form>
 
                 <div className="flex shrink-0 items-center gap-1 md:gap-4">
@@ -126,13 +119,7 @@ export default function RootLayout({
                     +38 (050) 720 22 32
                   </a>
 
-                  <Link
-                    href="/search"
-                    className="flex h-11 w-11 items-center justify-center rounded-md hover:text-text-on-brand/70 transition-colors md:hidden"
-                    aria-label="Пошук"
-                  >
-                    <Search size={20} />
-                  </Link>
+                  <MobileSearchTrigger />
 
                   <NotificationsLink />
 
