@@ -35,6 +35,9 @@ export function EditLocationButton({ location }: { location: AdminLocationRow })
             .split(',')
             .map((f) => f.trim())
             .filter(Boolean),
+          rating: parseFloat(get('rating') || '0') || 0,
+          review_count: parseInt(get('reviewCount') || '0', 10) || 0,
+          google_place_id: get('googlePlaceId') || null,
           sort_order: parseInt(get('sortOrder') || '0', 10) || 0,
           is_active: formData.get('isActive') === 'on',
         })
@@ -155,6 +158,38 @@ export function EditLocationButton({ location }: { location: AdminLocationRow })
                   name="hoursClose"
                   type="time"
                   defaultValue={location.hours_close}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`${idPrefix}-rating`}>Рейтинг (0–5)</Label>
+                <Input
+                  id={`${idPrefix}-rating`}
+                  name="rating"
+                  type="number"
+                  min={0}
+                  max={5}
+                  step="0.1"
+                  defaultValue={location.rating}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`${idPrefix}-reviews`}>Кількість відгуків</Label>
+                <Input
+                  id={`${idPrefix}-reviews`}
+                  name="reviewCount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  defaultValue={location.review_count}
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor={`${idPrefix}-place-id`}>Google Place ID (необов’язково)</Label>
+                <Input
+                  id={`${idPrefix}-place-id`}
+                  name="googlePlaceId"
+                  defaultValue={location.google_place_id ?? ''}
+                  placeholder="ChIJ..."
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">

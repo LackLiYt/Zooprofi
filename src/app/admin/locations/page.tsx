@@ -54,6 +54,9 @@ export default async function AdminLocationsPage() {
         .split(',')
         .map((f) => f.trim())
         .filter(Boolean),
+      rating: Math.min(5, Math.max(0, Math.round((parseFloat(get('rating') || '0') || 0) * 10) / 10)),
+      review_count: Math.max(0, parseInt(get('reviewCount') || '0', 10) || 0),
+      google_place_id: get('googlePlaceId') || null,
       sort_order: parseInt(get('sortOrder') || '0', 10) || 0,
     })
   }
@@ -122,7 +125,34 @@ export default async function AdminLocationsPage() {
               <Label htmlFor="loc-hours-close">Години (закриття)</Label>
               <Input id="loc-hours-close" name="hoursClose" type="time" defaultValue="18:00" />
             </div>
-            <div className="space-y-2 md:col-span-2">
+            <div className="space-y-2">
+              <Label htmlFor="loc-rating">Рейтинг (0–5)</Label>
+              <Input
+                id="loc-rating"
+                name="rating"
+                type="number"
+                min={0}
+                max={5}
+                step="0.1"
+                defaultValue={0}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-reviews">Кількість відгуків</Label>
+              <Input
+                id="loc-reviews"
+                name="reviewCount"
+                type="number"
+                min={0}
+                step={1}
+                defaultValue={0}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="loc-place-id">Google Place ID (необов’язково)</Label>
+              <Input id="loc-place-id" name="googlePlaceId" placeholder="ChIJ..." />
+            </div>
+            <div className="space-y-2 md:col-span-2 lg:col-span-3">
               <Label htmlFor="loc-features">Переваги (через кому)</Label>
               <Input
                 id="loc-features"
@@ -147,6 +177,7 @@ export default async function AdminLocationsPage() {
             <TableHead>Назва</TableHead>
             <TableHead>Місто</TableHead>
             <TableHead>Адреса</TableHead>
+            <TableHead>Рейтинг</TableHead>
             <TableHead>Координати</TableHead>
             <TableHead>Порядок</TableHead>
             <TableHead>Google Maps</TableHead>
@@ -156,7 +187,7 @@ export default async function AdminLocationsPage() {
         <TableBody>
           {locations.length === 0 && (
             <TableRow>
-              <TableCell colSpan={7} className="text-center text-muted-foreground">
+              <TableCell colSpan={8} className="text-center text-muted-foreground">
                 Магазинів поки немає
               </TableCell>
             </TableRow>
@@ -169,6 +200,9 @@ export default async function AdminLocationsPage() {
               </TableCell>
               <TableCell>{l.city}</TableCell>
               <TableCell>{l.address_short}</TableCell>
+              <TableCell className="tabular-nums whitespace-nowrap">
+                {Number(l.rating).toFixed(1)} ({l.review_count})
+              </TableCell>
               <TableCell className="font-mono text-xs">{l.lat}, {l.lng}</TableCell>
               <TableCell className="text-right">{l.sort_order}</TableCell>
               <TableCell>

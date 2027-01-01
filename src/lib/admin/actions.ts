@@ -37,6 +37,9 @@ const ALLOWED_LOCATION_FIELDS = [
   'hours_open',
   'hours_close',
   'features',
+  'rating',
+  'review_count',
+  'google_place_id',
   'sort_order',
   'is_active',
 ] as const
@@ -618,6 +621,7 @@ export interface AdminLocationRow {
   lng: number
   rating: number
   review_count: number
+  google_place_id: string | null
   hours_open: string
   hours_close: string
   features: string[]
@@ -631,7 +635,7 @@ export async function getAdminLocations(): Promise<AdminLocationRow[]> {
   const { data } = await supabase
     .from('locations')
     .select(
-      'id, name, city, address, address_short, phone, lat, lng, rating, review_count, hours_open, hours_close, features, is_active, sort_order, created_at'
+      'id, name, city, address, address_short, phone, lat, lng, rating, review_count, google_place_id, hours_open, hours_close, features, is_active, sort_order, created_at'
     )
     .order('sort_order', { ascending: true })
     .returns<AdminLocationRow[]>()
@@ -708,6 +712,14 @@ export async function updateLocation(id: string, input: Record<string, unknown>)
   const features = Array.isArray(safeData.features)
     ? safeData.features.map((f) => String(f).trim()).filter(Boolean)
     : []
+  const ratingRaw = Number(safeData.rating)
+  const rating = Number.isFinite(ratingRaw) ? Math.min(5, Math.max(0, Math.round(ratingRaw * 10) / 10)) : 0
+  const reviewCountRaw = Number(safeData.review_count)
+  const reviewCount = Number.isFinite(reviewCountRaw) ? Math.max(0, Math.trunc(reviewCountRaw)) : 0
+  const googlePlaceId =
+    typeof safeData.google_place_id === 'string' && safeData.google_place_id.trim()
+      ? safeData.google_place_id.trim()
+      : null
   const sortOrderRaw = Number(safeData.sort_order)
   const sortOrder = Number.isFinite(sortOrderRaw) ? Math.trunc(sortOrderRaw) : 0
 
@@ -722,6 +734,9 @@ export async function updateLocation(id: string, input: Record<string, unknown>)
     hours_open: typeof safeData.hours_open === 'string' && safeData.hours_open.trim() ? safeData.hours_open.trim() : '09:00',
     hours_close: typeof safeData.hours_close === 'string' && safeData.hours_close.trim() ? safeData.hours_close.trim() : '18:00',
     features,
+    rating,
+    review_count: reviewCount,
+    google_place_id: googlePlaceId,
     sort_order: sortOrder,
     is_active: Boolean(safeData.is_active),
   }
