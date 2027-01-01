@@ -509,7 +509,7 @@ test('updateSupportTicketByStaff blocks taking your own ticket by user_id or tel
 
 test('staff plain text forwards to assigned ticket instead of AI bot', async () => {
   let aiCalls = 0
-  const forwarded: Array<{ staffUserId: string; text: string }> = []
+  const forwarded: Array<{ staffUserId: string; text?: string }> = []
   const sent: Array<{ chatId: number; text: string }> = []
 
   const deps: TelegramHandlerDeps = {
@@ -747,4 +747,90 @@ test('blocks coding, homework, and prompt-injection requests without blocking st
     sanitizeAiReplyText('Ось відповідь ```python\nprint("secret")\n``` Дякую!'),
     'Ось відповідь  Дякую!'
   )
+})
+
+test('forwards GIF and sticker messages in staff/customer chats without calling AI', async () => {
+  let aiCalls = 0
+  const staffForwarded: Array<{ kind: string; fileId: string }> = []
+  const customerForwarded: Array<{ kind: string; fileId: string; emoji?: string }> = []
+
+  const makeDeps = (role: 'manager' | 'customer'): TelegramHandlerDeps => ({
+    siteUrl: 'https://zooprofi.ua',
+    api: { async sendMessage() {} },
+    async claimUpdateId() {
+      return true
+    },
+    async findActiveTokenByHash() {
+      return null
+    },
+    async findAwaitingTokenByTelegramUser() {
+      return null
+    },
+    async updateToken() {},
+    async linkVerifiedPhoneToUser() {
+      return { ok: true }
+    },
+    async registerDirectFromTelegram() {
+      return { ok: true, created: true }
+    },
+    async findProfileByTelegramUser() {
+      return {
+        id: role === 'manager' ? 'mgr-1' : 'cust-1',
+        role,
+        full_name: 'Тест',
+        phone: '+380501112233',
+        telegram_notifications_enabled: true,
+        telegram_promo_opt_in: true,
+        telegram_staff_alerts: role === 'manager',
+      }
+    },
+    async forwardStaffSupportReply({ media }) {
+      if (media) staffForwarded.push({ kind: media.kind, fileId: media.fileId })
+      return { ok: true, ticketId: '9a713e12-0000-0000-0000-000000000000' }
+    },
+    async forwardCustomerSupportMedia({ media }) {
+      customerForwarded.push({
+        kind: media.kind,
+        fileId: media.fileId,
+        emoji: media.kind === 'sticker' ? media.emoji : undefined,
+      })
+      return { forwarded: true, ticketId: '9a713e12-0000-0000-0000-000000000000' }
+    },
+    async handleSupportMessage() {
+      aiCalls += 1
+      return { ticketId: 'ai-1', mode: 'ai_replied', replyText: 'nope', needsEscalationButton: false }
+    },
+  })
+
+  const r1 = await handleTelegramUpdate(
+    {
+      update_id: 201,
+      message: {
+        message_id: 1,
+        from: { id: 1 },
+        chat: { id: 1 },
+        sticker: { file_id: 'stk-123', emoji: '🐾' },
+      },
+    },
+    makeDeps('manager')
+  )
+  const r2 = await handleTelegramUpdate(
+    {
+      update_id: 202,
+      message: {
+        message_id: 2,
+        from: { id: 2 },
+        chat: { id: 2 },
+        animation: { file_id: 'gif-456' },
+        caption: 'Ось такий корм',
+      },
+    },
+    makeDeps('customer')
+  )
+
+  assert.equal(r1.reason, 'support_staff_replied')
+  assert.equal(r2.reason, 'support_media_forwarded')
+  assert.equal(aiCalls, 0)
+  assert.deepEqual(staffForwarded, [{ kind: 'sticker', fileId: 'stk-123' }])
+  assert.deepEqual(customerForwarded, [{ kind: 'animation', fileId: 'gif-456', emoji: undefined }])
 })

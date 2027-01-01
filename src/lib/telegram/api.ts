@@ -13,12 +13,33 @@ export interface TelegramContact {
   user_id?: number
 }
 
+export interface TelegramAnimation {
+  file_id: string
+  file_name?: string
+  mime_type?: string
+}
+
+export interface TelegramSticker {
+  file_id: string
+  emoji?: string
+  set_name?: string
+  is_animated?: boolean
+  is_video?: boolean
+}
+
+export type TelegramSupportMedia =
+  | { kind: 'animation'; fileId: string; caption?: string }
+  | { kind: 'sticker'; fileId: string; emoji?: string }
+
 export interface TelegramMessage {
   message_id: number
   from?: TelegramUser
   chat: { id: number; type?: string }
   text?: string
+  caption?: string
   contact?: TelegramContact
+  animation?: TelegramAnimation
+  sticker?: TelegramSticker
 }
 
 export interface TelegramCallbackQuery {
@@ -59,6 +80,16 @@ export interface TelegramApiClient {
     chatId: number,
     text: string,
     replyMarkupOrOptions?: TelegramReplyMarkup | TelegramSendOptions
+  ) => Promise<{ message_id?: number } | void>
+  sendAnimation?: (
+    chatId: number,
+    animation: string,
+    options?: TelegramSendOptions & { caption?: string }
+  ) => Promise<{ message_id?: number } | void>
+  sendSticker?: (
+    chatId: number,
+    sticker: string,
+    options?: TelegramSendOptions
   ) => Promise<{ message_id?: number } | void>
   answerCallbackQuery?: (
     callbackQueryId: string,
@@ -190,6 +221,24 @@ export function createTelegramApiClient(botToken?: string): TelegramApiClient {
         ...(opts.disableWebPagePreview
           ? { link_preview_options: { is_disabled: true } }
           : {}),
+      })
+      return typeof result?.message_id === 'number' ? { message_id: result.message_id } : undefined
+    },
+    async sendAnimation(chatId, animation, options) {
+      const result = await callTelegramApi<{ message_id?: number }>(token, 'sendAnimation', {
+        chat_id: chatId,
+        animation,
+        ...(options?.caption ? { caption: options.caption } : {}),
+        ...(options?.parseMode ? { parse_mode: options.parseMode } : {}),
+        ...(options?.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+      })
+      return typeof result?.message_id === 'number' ? { message_id: result.message_id } : undefined
+    },
+    async sendSticker(chatId, sticker, options) {
+      const result = await callTelegramApi<{ message_id?: number }>(token, 'sendSticker', {
+        chat_id: chatId,
+        sticker,
+        ...(options?.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
       })
       return typeof result?.message_id === 'number' ? { message_id: result.message_id } : undefined
     },

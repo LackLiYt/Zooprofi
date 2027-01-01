@@ -23,6 +23,7 @@ import { STORE_SUPPORT_PHONE } from '../support/knowledge'
 import {
   closeSupportTicketByUser,
   escalateSupportTicket,
+  forwardSupportMediaToHuman,
   getActiveSupportTicketByChat,
   handleSupportMessage,
   openOrGetActiveSupportTicket,
@@ -38,6 +39,7 @@ import {
   requestContactKeyboard,
   type TelegramApiClient,
   type TelegramReplyMarkup,
+  type TelegramSupportMedia,
   type TelegramUpdate,
 } from './api'
 import { formatPhoneDisplay, normalizePhoneE164 } from './phone'
@@ -174,8 +176,16 @@ export interface TelegramHandlerDeps {
   }) => Promise<void>
   forwardStaffSupportReply?: (params: {
     staffUserId: string
-    text: string
+    text?: string
+    media?: TelegramSupportMedia
   }) => Promise<{ ok: true; ticketId: string } | { ok: false; error: string } | null>
+  forwardCustomerSupportMedia?: (params: {
+    chatId: number
+    telegramUserId: number
+    telegramUsername: string | null
+    userId?: string | null
+    media: TelegramSupportMedia
+  }) => Promise<{ forwarded: boolean; ticketId?: string }>
   updateSupportTicketAsStaff?: (params: {
     ticketId: string
     actorId: string
@@ -637,8 +647,18 @@ export function createSupabaseTelegramDeps(
         nextMessageId: messageId ?? null,
       })
     },
-    async forwardStaffSupportReply({ staffUserId, text }) {
-      return replyToAssignedSupportTicketFromStaff(admin, api, { staffUserId, text })
+    async forwardStaffSupportReply({ staffUserId, text, media }) {
+      return replyToAssignedSupportTicketFromStaff(admin, api, { staffUserId, text, media })
+    },
+    async forwardCustomerSupportMedia({ chatId, telegramUserId, telegramUsername, userId, media }) {
+      return forwardSupportMediaToHuman(admin, api, {
+        chatId,
+        telegramUserId,
+        telegramUsername,
+        userId,
+        media,
+        siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zooprofi.ua').replace(/\/$/, ''),
+      })
     },
     async updateSupportTicketAsStaff({
       ticketId,
@@ -1264,6 +1284,15 @@ export async function handleTelegramUpdate(
   const chatId = msg.chat.id
   const from = msg.from
   const text = (msg.text ?? '').trim()
+  const media: TelegramSupportMedia | null = msg.animation?.file_id
+    ? {
+        kind: 'animation',
+        fileId: msg.animation.file_id,
+        caption: msg.caption?.trim() || undefined,
+      }
+    : msg.sticker?.file_id
+      ? { kind: 'sticker', fileId: msg.sticker.file_id, emoji: msg.sticker.emoji }
+      : null
   const siteUrl = deps.siteUrl ?? 'https://zooprofi.ua'
 
   // 1. /cancel command
@@ -1567,9 +1596,9 @@ export async function handleTelegramUpdate(
     return { handled: true, reason: 'help_shown' }
   }
 
-  // 7. Plain text routing: protect awaiting_contact phone verification first,
-  // then route to AI/human support for linked users or users with an open support ticket.
-  if (text) {
+  // 7. Plain text & media routing: protect awaiting_contact phone verification first,
+  // then forward manager replies, customer GIFs/stickers in human chats, or AI support.
+  if (text || media) {
     const awaiting = await deps.findAwaitingTokenByTelegramUser(from.id)
     if (awaiting) {
       await deps.api.sendMessage(
@@ -1585,17 +1614,24 @@ export async function handleTelegramUpdate(
       linked &&
       ['admin', 'manager'].includes(linked.role) &&
       deps.forwardStaffSupportReply &&
-      !looksLikePhoneEntry(text)
+      (media || !looksLikePhoneEntry(text))
     ) {
       const fwd = await deps.forwardStaffSupportReply({
         staffUserId: linked.id,
-        text,
+        ...(text ? { text } : {}),
+        ...(media ? { media } : {}),
       })
       if (fwd) {
+        const label =
+          media?.kind === 'animation'
+            ? 'GIF надіслано клієнту'
+            : media?.kind === 'sticker'
+              ? 'Стікер надіслано клієнту'
+              : 'Відповідь надіслано клієнту'
         await deps.api.sendMessage(
           chatId,
           fwd.ok
-            ? `✅ Відповідь надіслано клієнту (звернення #${escapeHtml(fwd.ticketId.slice(0, 8))}).`
+            ? `✅ ${label} (звернення #${escapeHtml(fwd.ticketId.slice(0, 8))}).`
             : `⚠️ Не вдалося надіслати відповідь: ${escapeHtml(fwd.error)}`,
           { parseMode: 'HTML' }
         )
@@ -1604,6 +1640,41 @@ export async function handleTelegramUpdate(
           reason: fwd.ok ? 'support_staff_replied' : 'support_staff_reply_failed',
         }
       }
+    }
+
+    if (media) {
+      const fwdRes = deps.forwardCustomerSupportMedia
+        ? await deps.forwardCustomerSupportMedia({
+            chatId,
+            telegramUserId: from.id,
+            telegramUsername: from.username ?? null,
+            userId: linked?.id ?? null,
+            media,
+          })
+        : { forwarded: false }
+
+      const kindLabel = media.kind === 'animation' ? 'GIF' : 'Стікер'
+      const buttons = fwdRes.forwarded
+        ? [{ text: '✔️ Вирішено', callback_data: 'sup:close' }]
+        : [
+            { text: '👨‍💼 Покликати оператора', callback_data: 'sup:escalate' },
+            { text: '✔️ Вирішено', callback_data: 'sup:close' },
+          ]
+      const replySent = await deps.api.sendMessage(
+        chatId,
+        fwdRes.forwarded
+          ? `${kindLabel} передано менеджеру.`
+          : 'GIF і стікери передаються лише в діалозі з менеджером — напишіть питання текстом або натисніть «Покликати оператора».',
+        { parseMode: 'HTML', replyMarkup: { inline_keyboard: [buttons] } }
+      )
+      if (fwdRes.ticketId) {
+        await deps.trackCustomerPrompt?.({
+          ticketId: fwdRes.ticketId,
+          chatId,
+          messageId: replySent && typeof replySent.message_id === 'number' ? replySent.message_id : null,
+        })
+      }
+      return { handled: true, reason: fwdRes.forwarded ? 'support_media_forwarded' : 'support_media_hint' }
     }
 
     const activeTicket =
