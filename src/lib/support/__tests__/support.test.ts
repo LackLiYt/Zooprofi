@@ -16,7 +16,9 @@ import {
 import { buildSupportSystemPrompt } from '../knowledge'
 import {
   closeStaleSupportTickets,
+  handleSupportMessage,
   SUPPORT_AUTO_CLOSE_MS,
+  syncCustomerPromptMessage,
   updateSupportTicketByStaff,
 } from '../service'
 import {
@@ -575,4 +577,159 @@ test('staff plain text forwards to assigned ticket instead of AI bot', async () 
   assert.equal(aiCalls, 0)
   assert.deepEqual(forwarded, [{ staffUserId: 'mgr-1', text: 'Добрий день, чим допомогти?' }])
   assert.match(sent[0].text, /#9a713e12/)
+})
+
+test('rapid customer follow-ups in human_active ticket are never debounced away and go to assigned manager', async () => {
+  let msgSeq = 0
+  const upserts: Array<{ dedupe_key: string; recipient_chat_id: number }> = []
+  const nowIso = new Date().toISOString()
+
+  const activeTicket = {
+    id: 'ticket-live-1',
+    telegram_chat_id: 555,
+    telegram_user_id: 555,
+    telegram_username: 'cust',
+    user_id: 'cust-1',
+    status: 'human_active',
+    assigned_to: 'mgr-1',
+    subject: 'Питання',
+    escalation_reason: null,
+    ai_turns: 0,
+    last_message_at: nowIso,
+    closed_at: null,
+    created_at: nowIso,
+    updated_at: nowIso,
+  }
+
+  const admin = {
+    from(table: string) {
+      if (table === 'support_tickets') {
+        const chain = {
+          select: () => chain,
+          update: () => chain,
+          eq: () => chain,
+          in: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          maybeSingle: async () => ({ data: activeTicket, error: null }),
+        }
+        return chain
+      }
+      if (table === 'support_messages') {
+        return {
+          insert: () => ({
+            select: () => ({
+              maybeSingle: async () => ({ data: { id: `msg-${++msgSeq}` }, error: null }),
+            }),
+          }),
+        }
+      }
+      if (table === 'profiles') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          in: () => chain,
+          not: async () => ({ data: [], error: null }),
+          maybeSingle: async () => ({
+            data: { telegram_user_id: 9001, full_name: 'Клієнт Тест', first_name: null, last_name: null, middle_name: null },
+            error: null,
+          }),
+        }
+        return chain
+      }
+      if (table === 'notification_log') {
+        const chain = {
+          upsert: async (rows: Array<{ dedupe_key: string; recipient_chat_id: number }>) => {
+            upserts.push(...rows)
+            return { error: null }
+          },
+          update: () => chain,
+          eq: () => chain,
+          lt: () => chain,
+          in: () => chain,
+          order: () => chain,
+          limit: async () => ({ data: [], error: null }),
+        }
+        return chain
+      }
+      throw new Error(`Unexpected table ${table}`)
+    },
+  } as unknown as Parameters<typeof handleSupportMessage>[0]['admin']
+
+  const api = { async sendMessage() {} }
+  await handleSupportMessage({
+    admin,
+    api,
+    chatId: 555,
+    telegramUserId: 555,
+    telegramUsername: 'cust',
+    userId: 'cust-1',
+    text: 'Перше повідомлення',
+    siteUrl: 'https://zooprofi.ua',
+  })
+  await handleSupportMessage({
+    admin,
+    api,
+    chatId: 555,
+    telegramUserId: 555,
+    telegramUsername: 'cust',
+    userId: 'cust-1',
+    text: 'Друге повідомлення через секунду',
+    siteUrl: 'https://zooprofi.ua',
+  })
+
+  assert.equal(upserts.length, 2)
+  assert.notEqual(upserts[0].dedupe_key, upserts[1].dedupe_key)
+  assert.equal(upserts[0].recipient_chat_id, 9001)
+  assert.equal(upserts[1].recipient_chat_id, 9001)
+})
+
+test('syncCustomerPromptMessage clears previous Вирішено button and stores next message ID', async () => {
+  const cleared: Array<{ chatId: number; messageId: number; rows: number }> = []
+  let savedNext: number | null | undefined
+
+  const admin = {
+    from() {
+      const chain = {
+        update: (patch: { last_customer_prompt_message_id?: number | null }) => {
+          savedNext = patch.last_customer_prompt_message_id
+          return chain
+        },
+        eq: async () => ({ error: null }),
+      }
+      return chain
+    },
+  } as unknown as Parameters<typeof syncCustomerPromptMessage>[0]
+
+  const api = {
+    async sendMessage() {},
+    async editMessageReplyMarkup(
+      chatId: number,
+      messageId: number,
+      markup?: { inline_keyboard?: unknown[] }
+    ) {
+      cleared.push({ chatId, messageId, rows: markup?.inline_keyboard?.length ?? 0 })
+    },
+  }
+
+  await syncCustomerPromptMessage(admin, api, {
+    ticketId: 't-1',
+    chatId: 777,
+    previousMessageId: 101,
+    nextMessageId: 102,
+  })
+  assert.deepEqual(cleared, [{ chatId: 777, messageId: 101, rows: 0 }])
+  assert.equal(savedNext, 102)
+
+  await syncCustomerPromptMessage(admin, api, {
+    ticketId: 't-1',
+    chatId: 777,
+    previousMessageId: 102,
+    nextMessageId: null,
+  })
+  assert.deepEqual(cleared, [
+    { chatId: 777, messageId: 101, rows: 0 },
+    { chatId: 777, messageId: 102, rows: 0 },
+  ])
+  assert.equal(savedNext, null)
 })

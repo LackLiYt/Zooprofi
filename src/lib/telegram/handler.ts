@@ -27,6 +27,7 @@ import {
   handleSupportMessage,
   openOrGetActiveSupportTicket,
   replyToAssignedSupportTicketFromStaff,
+  syncCustomerPromptMessage,
   updateSupportTicketByStaff,
   type HandleSupportMessageResult,
 } from '../support/service'
@@ -166,6 +167,11 @@ export interface TelegramHandlerDeps {
     reason: string
   }) => Promise<void>
   closeSupport?: (chatId: number) => Promise<boolean>
+  trackCustomerPrompt?: (params: {
+    ticketId?: string
+    chatId: number
+    messageId?: number | null
+  }) => Promise<void>
   forwardStaffSupportReply?: (params: {
     staffUserId: string
     text: string
@@ -619,7 +625,17 @@ export function createSupabaseTelegramDeps(
       })
     },
     async closeSupport(chatId) {
-      return closeSupportTicketByUser(admin, chatId)
+      return closeSupportTicketByUser(admin, chatId, api)
+    },
+    async trackCustomerPrompt({ ticketId, chatId, messageId }) {
+      const targetTicketId =
+        ticketId ?? (await getActiveSupportTicketByChat(admin, chatId))?.id ?? null
+      if (!targetTicketId) return
+      await syncCustomerPromptMessage(admin, api, {
+        ticketId: targetTicketId,
+        chatId,
+        nextMessageId: messageId ?? null,
+      })
     },
     async forwardStaffSupportReply({ staffUserId, text }) {
       return replyToAssignedSupportTicketFromStaff(admin, api, { staffUserId, text })
@@ -646,6 +662,17 @@ export function createSupabaseTelegramDeps(
         }
       }
       try {
+        if (action === 'close') {
+          await syncCustomerPromptMessage(admin, api, {
+            ticketId,
+            chatId: Number(res.ticket.telegram_chat_id),
+            previousMessageId:
+              typeof res.ticket.last_customer_prompt_message_id === 'number'
+                ? res.ticket.last_customer_prompt_message_id
+                : null,
+            nextMessageId: null,
+          })
+        }
         await syncAdminSupportCards(admin, {
           ticketId,
           closed: action === 'close',
@@ -1487,7 +1514,7 @@ export async function handleTelegramUpdate(
       telegramUsername: from.username ?? null,
       userId: profile?.id ?? null,
     })
-    await deps.api.sendMessage(
+    const welcomeSent = await deps.api.sendMessage(
       chatId,
       [
         '<b>💬 Підтримка Zooprofi</b>',
@@ -1507,6 +1534,10 @@ export async function handleTelegramUpdate(
         },
       }
     )
+    await deps.trackCustomerPrompt?.({
+      chatId,
+      messageId: welcomeSent && typeof welcomeSent.message_id === 'number' ? welcomeSent.message_id : null,
+    })
     return { handled: true, reason: 'support_opened' }
   }
 
@@ -1593,10 +1624,15 @@ export async function handleTelegramUpdate(
       }
       buttons.push({ text: '✔️ Вирішено', callback_data: 'sup:close' })
 
-      await deps.api.sendMessage(chatId, escapeHtml(supRes.replyText), {
+      const supSent = await deps.api.sendMessage(chatId, escapeHtml(supRes.replyText), {
         parseMode: 'HTML',
         disableWebPagePreview: true,
         replyMarkup: { inline_keyboard: [buttons] },
+      })
+      await deps.trackCustomerPrompt?.({
+        ticketId: supRes.ticketId,
+        chatId,
+        messageId: supSent && typeof supSent.message_id === 'number' ? supSent.message_id : null,
       })
       return { handled: true, reason: `support_${supRes.mode}` }
     }

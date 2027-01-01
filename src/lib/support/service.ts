@@ -28,6 +28,7 @@ export interface SupportTicketRow {
   subject: string | null
   escalation_reason: string | null
   ai_turns: number
+  last_customer_prompt_message_id?: number | null
   last_message_at: string
   closed_at: string | null
   created_at: string
@@ -43,12 +44,56 @@ export interface HandleSupportMessageResult {
 
 const MAX_MESSAGE_LENGTH = 600
 const HISTORY_LIMIT = 8
-const USER_MSG_NOTIFY_DEBOUNCE_MS = 2 * 60_000
 export const SUPPORT_AUTO_CLOSE_MS = 2 * 60 * 60_000
+
+/**
+ * Clears inline buttons on the ticket's previous customer prompt and records the new prompt message ID.
+ * Guarantees at most one active "Вирішено" / "Покликати оператора" button stays in the chat.
+ */
+export async function syncCustomerPromptMessage(
+  admin: SupabaseClient,
+  api: TelegramApiClient | undefined,
+  params: {
+    ticketId: string
+    chatId: number
+    previousMessageId?: number | null
+    nextMessageId?: number | null
+  }
+): Promise<void> {
+  let prevId = params.previousMessageId
+  if (prevId === undefined) {
+    const { data } = await admin
+      .from('support_tickets')
+      .select('last_customer_prompt_message_id')
+      .eq('id', params.ticketId)
+      .maybeSingle()
+    prevId =
+      typeof data?.last_customer_prompt_message_id === 'number'
+        ? data.last_customer_prompt_message_id
+        : null
+  }
+
+  const nextId = typeof params.nextMessageId === 'number' ? params.nextMessageId : null
+  if (prevId && prevId !== nextId && api?.editMessageReplyMarkup) {
+    try {
+      await api.editMessageReplyMarkup(params.chatId, prevId, { inline_keyboard: [] })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!msg.toLowerCase().includes('message is not modified')) {
+        console.error('syncCustomerPromptMessage clear error:', msg)
+      }
+    }
+  }
+
+  await admin
+    .from('support_tickets')
+    .update({ last_customer_prompt_message_id: nextId })
+    .eq('id', params.ticketId)
+}
 
 export async function closeStaleSupportTickets(
   admin: SupabaseClient,
-  options?: { chatId?: number; nowMs?: number }
+  options?: { chatId?: number; nowMs?: number; api?: TelegramApiClient }
 ): Promise<number> {
   const nowMs = options?.nowMs ?? Date.now()
   const nowIso = new Date(nowMs).toISOString()
@@ -64,7 +109,9 @@ export async function closeStaleSupportTickets(
     query = query.eq('telegram_chat_id', options.chatId)
   }
 
-  const { data, error } = await query.select('id, telegram_user_id')
+  const { data, error } = await query.select(
+    'id, telegram_user_id, telegram_chat_id, last_customer_prompt_message_id'
+  )
   if (error || !data || data.length === 0) return 0
 
   await admin.from('support_messages').insert(
@@ -77,6 +124,14 @@ export async function closeStaleSupportTickets(
   )
 
   for (const row of data) {
+    if (options?.api && typeof row.last_customer_prompt_message_id === 'number') {
+      await syncCustomerPromptMessage(admin, options.api, {
+        ticketId: row.id,
+        chatId: Number(row.telegram_chat_id),
+        previousMessageId: row.last_customer_prompt_message_id,
+        nextMessageId: null,
+      })
+    }
     try {
       await syncAdminSupportCards(admin, {
         ticketId: row.id,
@@ -209,7 +264,25 @@ async function enqueueSupportStaffAlert(
   }
 ): Promise<void> {
   try {
-    const chatIds = await resolveAdminChatIds(admin)
+    // Route active-ticket follow-ups only to the assigned manager; fall back to all admins if unlinked.
+    let chatIds: number[] = []
+    if (
+      params.eventType === 'support_user_message' &&
+      params.ticket.status === 'human_active' &&
+      params.ticket.assigned_to
+    ) {
+      const { data: owner } = await admin
+        .from('profiles')
+        .select('telegram_user_id')
+        .eq('id', params.ticket.assigned_to)
+        .maybeSingle()
+      if (typeof owner?.telegram_user_id === 'number' && Number.isInteger(owner.telegram_user_id)) {
+        chatIds = [owner.telegram_user_id]
+      }
+    }
+    if (chatIds.length === 0) {
+      chatIds = await resolveAdminChatIds(admin)
+    }
     if (chatIds.length === 0) return
 
     let customerName: string | null = null
@@ -248,7 +321,7 @@ async function enqueueSupportStaffAlert(
       ignoreDuplicates: true,
     })
 
-    await dispatchPendingNotifications(admin, { limit: 10, api: params.api })
+    await dispatchPendingNotifications(admin, { limit: 25, api: params.api })
   } catch (err) {
     console.error('enqueueSupportStaffAlert error:', err)
   }
@@ -313,7 +386,8 @@ export async function escalateSupportTicket(
 
 export async function closeSupportTicketByUser(
   admin: SupabaseClient,
-  chatId: number
+  chatId: number,
+  api?: TelegramApiClient
 ): Promise<boolean> {
   const active = await getActiveSupportTicketByChat(admin, chatId)
   if (!active) return false
@@ -332,6 +406,13 @@ export async function closeSupportTicketByUser(
     telegram_user_id: active.telegram_user_id,
     sender_type: 'system',
     body: 'Діалог закрито клієнтом у Telegram.',
+  })
+
+  await syncCustomerPromptMessage(admin, api, {
+    ticketId: active.id,
+    chatId,
+    previousMessageId: active.last_customer_prompt_message_id ?? null,
+    nextMessageId: null,
   })
 
   try {
@@ -471,7 +552,7 @@ export async function replyToAssignedSupportTicketFromStaff(
 ): Promise<{ ok: true; ticketId: string } | { ok: false; error: string } | null> {
   const { data: ticket } = await admin
     .from('support_tickets')
-    .select('id, telegram_chat_id, last_message_at')
+    .select('id, telegram_chat_id, last_message_at, last_customer_prompt_message_id')
     .eq('status', 'human_active')
     .eq('assigned_to', params.staffUserId)
     .order('last_message_at', { ascending: false })
@@ -482,15 +563,16 @@ export async function replyToAssignedSupportTicketFromStaff(
 
   const lastActivityMs = Date.parse(String(ticket.last_message_at))
   if (Number.isFinite(lastActivityMs) && Date.now() - lastActivityMs >= SUPPORT_AUTO_CLOSE_MS) {
-    await closeStaleSupportTickets(admin, { chatId: Number(ticket.telegram_chat_id) })
+    await closeStaleSupportTickets(admin, { chatId: Number(ticket.telegram_chat_id), api })
     return null
   }
 
   const cleanText = params.text.trim().slice(0, 3500)
   if (!cleanText) return null
 
+  let sentRes: { message_id?: number } | void
   try {
-    await api.sendMessage(
+    sentRes = await api.sendMessage(
       Number(ticket.telegram_chat_id),
       `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(cleanText)}`,
       {
@@ -504,6 +586,16 @@ export async function replyToAssignedSupportTicketFromStaff(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
+
+  await syncCustomerPromptMessage(admin, api, {
+    ticketId: String(ticket.id),
+    chatId: Number(ticket.telegram_chat_id),
+    previousMessageId:
+      typeof ticket.last_customer_prompt_message_id === 'number'
+        ? ticket.last_customer_prompt_message_id
+        : null,
+    nextMessageId: sentRes && typeof sentRes.message_id === 'number' ? sentRes.message_id : null,
+  })
 
   const nowIso = new Date().toISOString()
   await admin.from('support_messages').insert({
@@ -556,14 +648,18 @@ export async function handleSupportMessage(params: {
     subject: rawText.slice(0, 120),
   })
 
-  // Persist user message first so full history is never lost
-  await params.admin.from('support_messages').insert({
-    ticket_id: ticket.id,
-    telegram_user_id: params.telegramUserId,
-    sender_type: 'user',
-    sender_user_id: params.userId ?? null,
-    body: rawText,
-  })
+  // Persist user message first so full history is never lost and each message gets a unique dedupe key
+  const { data: insertedUserMsg } = await params.admin
+    .from('support_messages')
+    .insert({
+      ticket_id: ticket.id,
+      telegram_user_id: params.telegramUserId,
+      sender_type: 'user',
+      sender_user_id: params.userId ?? null,
+      body: rawText,
+    })
+    .select('id')
+    .maybeSingle()
 
   const patchSubject = !ticket.subject ? { subject: rawText.slice(0, 120) } : {}
   await params.admin
@@ -576,12 +672,12 @@ export async function handleSupportMessage(params: {
 
   // If ticket is already waiting for or handled by a human manager -> AI stays silent
   if (ticket.status === 'waiting_human' || ticket.status === 'human_active') {
-    const bucket = String(Math.floor(Date.now() / USER_MSG_NOTIFY_DEBOUNCE_MS))
+    const dedupeBucket = insertedUserMsg?.id ? String(insertedUserMsg.id) : crypto.randomUUID()
     await enqueueSupportStaffAlert(params.admin, {
       eventType: 'support_user_message',
       ticket,
       message: rawText,
-      dedupeBucket: bucket,
+      dedupeBucket,
       api: params.api,
     })
 

@@ -1140,7 +1140,7 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
   const admin = createAdminClient()
   const { data: ticket, error: ticketErr } = await admin
     .from('support_tickets')
-    .select('id, telegram_chat_id, status, assigned_to, closed_at')
+    .select('id, telegram_chat_id, status, assigned_to, closed_at, last_customer_prompt_message_id')
     .eq('id', ticketId)
     .maybeSingle()
 
@@ -1172,8 +1172,9 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
   }
 
   const api = createTelegramApiClient()
+  let sentRes: { message_id?: number } | void
   try {
-    await api.sendMessage(
+    sentRes = await api.sendMessage(
       Number(ticket.telegram_chat_id),
       `<b>👨‍💼 Підтримка Zooprofi:</b>\n${escapeHtml(cleanText)}`,
       {
@@ -1207,6 +1208,21 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
     sender_user_id: user.id,
     body: cleanText,
   })
+
+  try {
+    const { syncCustomerPromptMessage } = await import('@/lib/support/service')
+    await syncCustomerPromptMessage(admin, api, {
+      ticketId,
+      chatId: Number(ticket.telegram_chat_id),
+      previousMessageId:
+        typeof ticket.last_customer_prompt_message_id === 'number'
+          ? ticket.last_customer_prompt_message_id
+          : null,
+      nextMessageId: sentRes && typeof sentRes.message_id === 'number' ? sentRes.message_id : null,
+    })
+  } catch (err) {
+    console.error('replySupportTicket clear prompt error:', err)
+  }
 
   if (!claimedHere) {
     await admin
@@ -1244,7 +1260,7 @@ export async function closeSupportTicket(ticketId: string) {
 
   const { data: ticket } = await admin
     .from('support_tickets')
-    .select('id, telegram_chat_id')
+    .select('id, telegram_chat_id, last_customer_prompt_message_id')
     .eq('id', ticketId)
     .maybeSingle()
   if (!ticket) throw new Error('Звернення не знайдено')
@@ -1266,9 +1282,19 @@ export async function closeSupportTicket(ticketId: string) {
     body: 'Звернення закрито менеджером.',
   })
 
-  // Best-effort notify customer
+  // Best-effort notify customer and clear previous Вирішено button
   try {
     const api = createTelegramApiClient()
+    const { syncCustomerPromptMessage } = await import('@/lib/support/service')
+    await syncCustomerPromptMessage(admin, api, {
+      ticketId,
+      chatId: Number(ticket.telegram_chat_id),
+      previousMessageId:
+        typeof ticket.last_customer_prompt_message_id === 'number'
+          ? ticket.last_customer_prompt_message_id
+          : null,
+      nextMessageId: null,
+    })
     await api.sendMessage(
       Number(ticket.telegram_chat_id),
       'Ваше звернення закрито менеджером Zooprofi ✅ Якщо залишаться питання — просто напишіть нам знову або натисніть /support.'

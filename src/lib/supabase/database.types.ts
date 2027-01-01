@@ -1813,6 +1813,7 @@ export type Database = {
           created_at: string
           escalation_reason: string | null
           id: string
+          last_customer_prompt_message_id: number | null
           last_message_at: string
           status: string
           subject: string | null
@@ -1830,6 +1831,7 @@ export type Database = {
           created_at?: string
           escalation_reason?: string | null
           id?: string
+          last_customer_prompt_message_id?: number | null
           last_message_at?: string
           status?: string
           subject?: string | null
@@ -1846,6 +1848,7 @@ export type Database = {
           created_at?: string
           escalation_reason?: string | null
           id?: string
+          last_customer_prompt_message_id?: number | null
           last_message_at?: string
           status?: string
           subject?: string | null
