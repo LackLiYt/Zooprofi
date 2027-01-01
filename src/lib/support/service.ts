@@ -6,7 +6,11 @@ import {
 } from '../notifications/dispatcher'
 import { escapeHtml } from '../notifications/templates'
 import type { TelegramApiClient } from '../telegram/api'
-import { buildSupportLiveContext, looksLikeHumanEscalationRequest } from './context'
+import {
+  buildSupportLiveContext,
+  looksLikeHumanEscalationRequest,
+  looksLikeOffTopicOrCodingRequest,
+} from './context'
 import { buildSupportSystemPrompt, STORE_SUPPORT_PHONE } from './knowledge'
 import {
   callOpenRouterSupport,
@@ -37,7 +41,7 @@ export interface SupportTicketRow {
 
 export interface HandleSupportMessageResult {
   ticketId: string
-  mode: 'ai_replied' | 'escalated' | 'forwarded_to_human' | 'rate_limited' | 'too_long'
+  mode: 'ai_replied' | 'escalated' | 'forwarded_to_human' | 'rate_limited' | 'too_long' | 'off_topic'
   replyText: string
   needsEscalationButton: boolean
 }
@@ -707,6 +711,17 @@ export async function handleSupportMessage(params: {
       ticketId: ticket.id,
       mode: 'escalated',
       replyText: `Зрозумів! Передав ваше звернення менеджеру Zooprofi. Він відповість просто сюди найближчим часом (робочі години: 09:00–20:00, тел. ${STORE_SUPPORT_PHONE}).`,
+      needsEscalationButton: false,
+    }
+  }
+
+  // Block obvious coding, homework, translation, and prompt-injection requests before calling the LLM.
+  if (looksLikeOffTopicOrCodingRequest(rawText)) {
+    return {
+      ticketId: ticket.id,
+      mode: 'off_topic',
+      replyText:
+        'Я допомагаю лише з питаннями про зоомагазин Zooprofi: товари, ціни та наявність, доставка, оплата, графік магазинів і ваші замовлення.',
       needsEscalationButton: false,
     }
   }

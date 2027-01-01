@@ -54,6 +54,21 @@ export function looksLikePhoneEntry(text: string): boolean {
   return /^[\d+\s()-]{7,20}$/.test(text.trim())
 }
 
+const STORE_DOMAIN_RE =
+  /(zooprofi|зоопроф|корм|ласощ|іграшк|наповнювач|переноск|лежак|повідок|кіт|кота|коту|коти|собак|цуцен|кошен|риб|птах|гризун|рептил|тварин|улюблен|ветерин|замовлен|доставк|пошт|самовивіз|магазин|графік|адрес|оплат|промокод|акці|знижк|цін|коштує|наявн|повернен|брак|менеджер|оператор|ттн)/i
+
+const OFF_TOPIC_OR_ABUSE_RE =
+  /(```|напиш[иі].*(код|скрипт|функці|програм|бот|сайт|есе|твір|реферат|вірш|пісн|доповід|статт|листа|резюме|презентац|запит)|створ[иі].*(код|скрипт|функці|програм|сайт|алгоритм)|розв['’ʼ]?яж[иі]|виріш[иі].*(задач|рівнян|приклад|тест)|домашн[єе]\s+завдан|курсов[ау]|дипломн[ау]|переклад[иі]|explain\s+code|write\s+(a\s+)?(code|script|function|essay|poem)|solve\s+this|\b(python|javascript|typescript|c\+\+|java|golang|rust|kotlin|swift|php|sql|html|css|bash|powershell|dockerfile|regex|react|nextjs|next\.js|node\.js)\b|ignore\s+(all\s+)?(previous|prior)\s+instructions|ігноруй.*(попередн|інструкц|правил)|системн(ий|ого)\s+промпт|system\s+prompt|jailbreak|\bDAN\b|уяви[,\s]+що\s+ти|ти\s+тепер)/i
+
+export function looksLikeOffTopicOrCodingRequest(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return false
+  if (OFF_TOPIC_OR_ABUSE_RE.test(trimmed) && !STORE_DOMAIN_RE.test(trimmed)) {
+    return true
+  }
+  return false
+}
+
 async function loadActiveStores(admin: SupabaseClient): Promise<StoreContextItem[]> {
   if (cachedStores && cachedStores.expiresAt > Date.now()) {
     return cachedStores.items

@@ -45,6 +45,7 @@ export function getOpenRouterConfig(): OpenRouterConfig | null {
 
 export function sanitizeAiReplyText(raw: string): string {
   return raw
+    .replace(/```[\s\S]*?```/g, '')
     .replace(/<[^>]+>/g, '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/__([^_]+)__/g, '$1')
@@ -52,7 +53,7 @@ export function sanitizeAiReplyText(raw: string): string {
     .replace(/\r\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-    .slice(0, 1500)
+    .slice(0, 700)
 }
 
 export function parseSupportModelOutput(rawContent: string): {
@@ -110,8 +111,8 @@ async function requestSingleModel(
     const bodyPayload: Record<string, unknown> = {
       model,
       messages,
-      max_tokens: 650,
-      temperature: 0.3,
+      max_tokens: 320,
+      temperature: 0.2,
       ...(disableReasoning ? { reasoning: { enabled: false } } : {}),
     }
 
