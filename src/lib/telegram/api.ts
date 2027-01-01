@@ -59,7 +59,7 @@ export interface TelegramApiClient {
     chatId: number,
     text: string,
     replyMarkupOrOptions?: TelegramReplyMarkup | TelegramSendOptions
-  ) => Promise<void>
+  ) => Promise<{ message_id?: number } | void>
   answerCallbackQuery?: (
     callbackQueryId: string,
     text?: string,
@@ -70,6 +70,11 @@ export interface TelegramApiClient {
     messageId: number,
     text: string,
     options?: TelegramSendOptions
+  ) => Promise<void>
+  editMessageReplyMarkup?: (
+    chatId: number,
+    messageId: number,
+    replyMarkup?: TelegramReplyMarkup
   ) => Promise<void>
   sendChatAction?: (chatId: number, action: 'typing') => Promise<void>
 }
@@ -177,7 +182,7 @@ export function createTelegramApiClient(botToken?: string): TelegramApiClient {
   return {
     async sendMessage(chatId, text, replyMarkupOrOptions) {
       const opts = normalizeSendOptions(replyMarkupOrOptions)
-      await callTelegramApi(token, 'sendMessage', {
+      const result = await callTelegramApi<{ message_id?: number }>(token, 'sendMessage', {
         chat_id: chatId,
         text,
         ...(opts.parseMode ? { parse_mode: opts.parseMode } : {}),
@@ -186,6 +191,7 @@ export function createTelegramApiClient(botToken?: string): TelegramApiClient {
           ? { link_preview_options: { is_disabled: true } }
           : {}),
       })
+      return typeof result?.message_id === 'number' ? { message_id: result.message_id } : undefined
     },
     async answerCallbackQuery(callbackQueryId, text, showAlert) {
       await callTelegramApi(token, 'answerCallbackQuery', {
@@ -204,6 +210,13 @@ export function createTelegramApiClient(botToken?: string): TelegramApiClient {
         ...(options?.disableWebPagePreview
           ? { link_preview_options: { is_disabled: true } }
           : {}),
+      })
+    },
+    async editMessageReplyMarkup(chatId, messageId, replyMarkup) {
+      await callTelegramApi(token, 'editMessageReplyMarkup', {
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: replyMarkup ?? { inline_keyboard: [] },
       })
     },
     async sendChatAction(chatId, action) {

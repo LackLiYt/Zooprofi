@@ -4,6 +4,8 @@ import { statusLabels } from '../order-labels'
 import {
   dispatchPendingNotifications,
   enqueueAdminOrderEventNotification,
+  syncAdminOrderCards,
+  syncAdminSupportCards,
 } from '../notifications/dispatcher'
 import {
   buildAdminOrderKeyboard,
@@ -127,6 +129,9 @@ export interface TelegramHandlerDeps {
     orderId: string
     actorId: string
     newStatus: string
+    actorLabel?: string
+    excludeChatId?: number
+    excludeMessageId?: number
   }) => Promise<
     | { ok: true; oldStatus: string; order: BotOrderSummary }
     | { ok: false; error: string; order?: BotOrderSummary }
@@ -164,6 +169,9 @@ export interface TelegramHandlerDeps {
     ticketId: string
     actorId: string
     action: 'take' | 'close'
+    actorLabel?: string
+    excludeChatId?: number
+    excludeMessageId?: number
   }) => Promise<
     | { ok: true; status: string; subject: string | null }
     | { ok: false; error: string; status?: string; subject?: string | null; assigned?: boolean }
@@ -375,9 +383,26 @@ export function createSupabaseTelegramDeps(
       }
 
       const updated = (await fetchFullOrder(admin, orderId)) ?? { ...order, status: 'cancelled' }
+      try {
+        await syncAdminOrderCards(admin, {
+          orderId,
+          order: updated,
+          actorLabel: 'Скасовано клієнтом · Telegram',
+          api,
+        })
+      } catch (err) {
+        console.error('cancelOrderAsUser sync cards error:', err)
+      }
       return { ok: true, order: updated }
     },
-    async updateOrderStatusAsStaff({ orderId, actorId, newStatus }) {
+    async updateOrderStatusAsStaff({
+      orderId,
+      actorId,
+      newStatus,
+      actorLabel,
+      excludeChatId,
+      excludeMessageId,
+    }) {
       if (!ALLOWED_ADMIN_STATUSES.has(newStatus)) {
         return { ok: false, error: 'Недозволений статус.' }
       }
@@ -420,6 +445,18 @@ export function createSupabaseTelegramDeps(
 
       const order = await fetchFullOrder(admin, orderId)
       if (!order) return { ok: false, error: 'Замовлення не знайдено.' }
+      try {
+        await syncAdminOrderCards(admin, {
+          orderId,
+          order,
+          actorLabel: actorLabel ?? 'Менеджер · Telegram',
+          excludeChatId,
+          excludeMessageId,
+          api,
+        })
+      } catch (err) {
+        console.error('updateOrderStatusAsStaff sync cards error:', err)
+      }
       const oldStatus = String((data as { old_status?: string } | null)?.old_status ?? '')
       return { ok: true, oldStatus, order }
     },
@@ -579,7 +616,14 @@ export function createSupabaseTelegramDeps(
     async closeSupport(chatId) {
       return closeSupportTicketByUser(admin, chatId)
     },
-    async updateSupportTicketAsStaff({ ticketId, actorId, action }) {
+    async updateSupportTicketAsStaff({
+      ticketId,
+      actorId,
+      action,
+      actorLabel,
+      excludeChatId,
+      excludeMessageId,
+    }) {
       if (!UUID_RE.test(ticketId)) {
         return { ok: false, error: 'Некоректний ID звернення.' }
       }
@@ -592,6 +636,21 @@ export function createSupabaseTelegramDeps(
           subject: res.ticket?.subject,
           assigned: Boolean(res.ticket?.assigned_to),
         }
+      }
+      try {
+        await syncAdminSupportCards(admin, {
+          ticketId,
+          closed: action === 'close',
+          assigned: action === 'take',
+          stateLabel: action === 'take' ? 'Взято в роботу' : 'Закрито',
+          actorLabel,
+          subject: res.ticket.subject,
+          excludeChatId,
+          excludeMessageId,
+          api,
+        })
+      } catch (err) {
+        console.error('updateSupportTicketAsStaff sync cards error:', err)
       }
       return { ok: true, status: res.ticket.status, subject: res.ticket.subject }
     },
@@ -847,6 +906,19 @@ async function handleCallbackQuery(
     }
   }
 
+  const safeClearMarkup = async (targetChatId: number, targetMessageId: number) => {
+    try {
+      await deps.api.editMessageReplyMarkup?.(targetChatId, targetMessageId, {
+        inline_keyboard: [],
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!msg.toLowerCase().includes('message is not modified')) {
+        console.error('telegram editMessageReplyMarkup error:', msg)
+      }
+    }
+  }
+
   if (!chatId || !messageId) {
     await answer()
     return { handled: false, reason: 'callback_no_message' }
@@ -993,6 +1065,9 @@ async function handleCallbackQuery(
       orderId,
       actorId: profile.id,
       newStatus: nextStatus,
+      actorLabel: `${profile.full_name ?? 'Менеджер'} · Telegram`,
+      excludeChatId: chatId,
+      excludeMessageId: messageId,
     })
     if (!res || !res.ok) {
       if (res?.order) {
@@ -1045,6 +1120,7 @@ async function handleCallbackQuery(
       userId: profile?.id ?? null,
       reason: 'Клієнт натиснув «Покликати оператора»',
     })
+    await safeClearMarkup(chatId, messageId)
     await deps.api.sendMessage(
       chatId,
       `Передав ваше звернення живому менеджеру Zooprofi 👨‍💼\nВідповідь прийде просто сюди (робочі години: 09:00–20:00, тел. ${escapeHtml(STORE_SUPPORT_PHONE)}).`,
@@ -1058,6 +1134,7 @@ async function handleCallbackQuery(
     if (deps.closeSupport) {
       await deps.closeSupport(chatId)
     }
+    await safeClearMarkup(chatId, messageId)
     await deps.api.sendMessage(
       chatId,
       'Радий був допомогти! 🐾 Якщо зʼявляться ще питання — просто напишіть або натисніть «💬 Підтримка».',
@@ -1081,6 +1158,9 @@ async function handleCallbackQuery(
       ticketId,
       actorId: profile.id,
       action,
+      actorLabel: profile.full_name ?? 'Менеджер',
+      excludeChatId: chatId,
+      excludeMessageId: messageId,
     })
     if (!res || !res.ok) {
       if (res?.status) {

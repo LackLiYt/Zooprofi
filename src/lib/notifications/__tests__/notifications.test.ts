@@ -6,6 +6,7 @@ import {
   signWayForPayFields,
   verifyWayForPayWebhookSignature,
 } from '../../payment/wayforpay'
+import { syncAdminOrderCards, syncAdminSupportCards } from '../dispatcher'
 import {
   buildAdminOrderKeyboard,
   buildAdminSupportKeyboard,
@@ -15,6 +16,8 @@ import {
   escapeHtml,
   formatAdminNewOrderMessage,
   formatAdminOrderUpdatedMessage,
+  formatAdminSupportEscalationMessage,
+  formatAdminSupportUserMessage,
   formatLowStockMessage,
   formatOrderCreatedCustomerMessage,
   formatOrderStatusCustomerMessage,
@@ -240,4 +243,163 @@ test('signs and verifies WayForPay webhook HMAC-MD5 signatures and ACK payload',
   const ack = buildWayForPayAck('ord-123', secret, 1700000000)
   assert.equal(ack.status, 'accept')
   assert.equal(ack.signature, signWayForPayFields(['ord-123', 'accept', 1700000000], secret))
+})
+
+test('syncAdminOrderCards updates all other admins with forward-only buttons', async () => {
+  const edited: Array<{
+    chatId: number
+    messageId: number
+    text: string
+    callbacks: string[]
+  }> = []
+
+  const mockAdmin = {
+    from() {
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        in: () => chain,
+        not: async () => ({
+          data: [
+            { recipient_chat_id: 111, telegram_message_id: 10 },
+            { recipient_chat_id: 222, telegram_message_id: 20 },
+            { recipient_chat_id: 333, telegram_message_id: 30 },
+          ],
+          error: null,
+        }),
+      }
+      return chain
+    },
+  } as unknown as Parameters<typeof syncAdminOrderCards>[0]
+
+  const count = await syncAdminOrderCards(mockAdmin, {
+    orderId: '6adcdc0e-0000-0000-0000-000000000000',
+    order: {
+      id: '6adcdc0e-0000-0000-0000-000000000000',
+      status: 'confirmed',
+      total: 2190,
+      currency: 'UAH',
+    },
+    actorLabel: 'Володя · Telegram',
+    excludeChatId: 111,
+    excludeMessageId: 10,
+    api: {
+      async sendMessage() {},
+      async editMessageText(chatId, messageId, text, options) {
+        edited.push({
+          chatId,
+          messageId,
+          text,
+          callbacks: (options?.replyMarkup?.inline_keyboard ?? [])
+            .flat()
+            .map((b) => b.callback_data)
+            .filter((d): d is string => Boolean(d)),
+        })
+      },
+    },
+  })
+
+  assert.equal(count, 2)
+  assert.deepEqual(
+    edited.map((e) => [e.chatId, e.messageId]),
+    [
+      [222, 20],
+      [333, 30],
+    ]
+  )
+  for (const item of edited) {
+    assert.match(item.text, /Підтверджено/)
+    assert.match(item.text, /Володя · Telegram/)
+    assert.ok(!item.callbacks.includes('adm:st:6adcdc0e-0000-0000-0000-000000000000:confirmed'))
+    assert.ok(item.callbacks.includes('adm:st:6adcdc0e-0000-0000-0000-000000000000:processing'))
+  }
+})
+
+test('support alert messages prefer site profile full name over Telegram username', () => {
+  const esc = formatAdminSupportEscalationMessage({
+    ticketId: 'f6b8b41f-0000-0000-0000-000000000000',
+    customerName: 'Бовтач Володимир <Тест>',
+    telegramUsername: 'gl0f1x',
+    message: 'Питання',
+  })
+  assert.match(esc, /Клієнт: Бовтач Володимир &lt;Тест&gt;/)
+  assert.doesNotMatch(esc, /@gl0f1x/)
+
+  const fallback = formatAdminSupportUserMessage({
+    ticketId: 'f6b8b41f-0000-0000-0000-000000000000',
+    telegramUsername: 'gl0f1x',
+    message: 'Привіт',
+  })
+  assert.match(fallback, /Клієнт: @gl0f1x/)
+})
+
+test('syncAdminSupportCards hides Take on assigned tickets and hides both buttons on close', async () => {
+  const edited: Array<{ chatId: number; messageId: number; callbacks: string[] }> = []
+  const mockAdmin = {
+    from() {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        in: () => chain,
+        not: () => chain,
+        eq: (col: string) =>
+          col === 'payload->>ticketId'
+            ? Promise.resolve({
+                data: [
+                  { recipient_chat_id: 111, telegram_message_id: 10 },
+                  { recipient_chat_id: 222, telegram_message_id: 20 },
+                ],
+                error: null,
+              })
+            : chain,
+      }
+      return chain
+    },
+  } as unknown as Parameters<typeof syncAdminSupportCards>[0]
+
+  const api = {
+    async sendMessage() {},
+    async editMessageText(
+      chatId: number,
+      messageId: number,
+      _text: string,
+      options?: { replyMarkup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } }
+    ) {
+      edited.push({
+        chatId,
+        messageId,
+        callbacks: (options?.replyMarkup?.inline_keyboard ?? [])
+          .flat()
+          .map((b) => b.callback_data)
+          .filter((d): d is string => Boolean(d)),
+      })
+    },
+  }
+
+  const takenCount = await syncAdminSupportCards(mockAdmin, {
+    ticketId: 't-1',
+    closed: false,
+    assigned: true,
+    stateLabel: 'Взято в роботу',
+    excludeChatId: 111,
+    excludeMessageId: 10,
+    api,
+  })
+  assert.equal(takenCount, 1)
+  assert.deepEqual(edited[0], {
+    chatId: 222,
+    messageId: 20,
+    callbacks: ['sup:adm_close:t-1'],
+  })
+
+  edited.length = 0
+  const closedCount = await syncAdminSupportCards(mockAdmin, {
+    ticketId: 't-1',
+    closed: true,
+    assigned: true,
+    stateLabel: 'Закрито',
+    api,
+  })
+  assert.equal(closedCount, 2)
+  assert.deepEqual(edited[0].callbacks, [])
+  assert.deepEqual(edited[1].callbacks, [])
 })

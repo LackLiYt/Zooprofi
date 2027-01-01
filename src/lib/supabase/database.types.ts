@@ -537,6 +537,7 @@ export type Database = {
           recipient_user_id: string | null
           sent_at: string | null
           status: string
+          telegram_message_id: number | null
         }
         ComputedFields: never
         Insert: {
@@ -554,6 +555,7 @@ export type Database = {
           recipient_user_id?: string | null
           sent_at?: string | null
           status?: string
+          telegram_message_id?: number | null
         }
         Update: {
           attempts?: number
@@ -570,6 +572,7 @@ export type Database = {
           recipient_user_id?: string | null
           sent_at?: string | null
           status?: string
+          telegram_message_id?: number | null
         }
         Relationships: [
           {

@@ -15,6 +15,11 @@ import {
 } from '../context'
 import { buildSupportSystemPrompt } from '../knowledge'
 import {
+  closeStaleSupportTickets,
+  SUPPORT_AUTO_CLOSE_MS,
+  updateSupportTicketByStaff,
+} from '../service'
+import {
   handleTelegramUpdate,
   type LinkedProfileRow,
   type TelegramHandlerDeps,
@@ -181,6 +186,7 @@ test('handler protects awaiting_contact verification and restricts sup:take to s
   const messages: Array<{ chatId: number; text: string }> = []
   const answers: Array<{ id: string; text?: string; showAlert?: boolean }> = []
   const edited: Array<{ chatId: number; messageId: number; text: string }> = []
+  const clearedMarkups: Array<{ chatId: number; messageId: number; rows: number }> = []
   let supportCalls = 0
   let staffTakeCalls = 0
 
@@ -232,6 +238,13 @@ test('handler protects awaiting_contact verification and restricts sup:take to s
       async editMessageText(chatId, messageId, text) {
         edited.push({ chatId, messageId, text })
       },
+      async editMessageReplyMarkup(chatId, messageId, markup) {
+        clearedMarkups.push({
+          chatId,
+          messageId,
+          rows: markup?.inline_keyboard?.length ?? 0,
+        })
+      },
     },
     async claimUpdateId(id) {
       if (seen.has(id)) return false
@@ -262,6 +275,10 @@ test('handler protects awaiting_contact verification and restricts sup:take to s
         replyText: '<b>Відповідь</b> з <safe> AI',
         needsEscalationButton: true,
       }
+    },
+    async escalateSupport() {},
+    async closeSupport() {
+      return true
     },
     async updateSupportTicketAsStaff({ action }) {
       staffTakeCalls += 1
@@ -345,4 +362,144 @@ test('handler protects awaiting_contact verification and restricts sup:take to s
   assert.equal(r5.reason, 'support_admin_failed')
   assert.equal(answers[answers.length - 1].showAlert, true)
   assert.match(edited[edited.length - 1].text, /Вже в роботі/)
+
+  // 6) Selecting either support action clears both inline buttons on that message
+  const r6 = await handleTelegramUpdate(
+    {
+      update_id: 6,
+      callback_query: {
+        id: 'cq-esc',
+        from: { id: 2002 },
+        message: { message_id: 60, chat: { id: 2002 } },
+        data: 'sup:escalate',
+      },
+    },
+    deps
+  )
+  assert.equal(r6.reason, 'support_escalated')
+  const r7 = await handleTelegramUpdate(
+    {
+      update_id: 7,
+      callback_query: {
+        id: 'cq-close',
+        from: { id: 2002 },
+        message: { message_id: 61, chat: { id: 2002 } },
+        data: 'sup:close',
+      },
+    },
+    deps
+  )
+  assert.equal(r7.reason, 'support_closed')
+  assert.deepEqual(clearedMarkups, [
+    { chatId: 2002, messageId: 60, rows: 0 },
+    { chatId: 2002, messageId: 61, rows: 0 },
+  ])
+})
+
+test('closeStaleSupportTickets closes only tickets inactive for >= 2 hours', async () => {
+  const nowMs = Date.parse('2027-01-01T14:00:00.000Z')
+  const tickets = [
+    {
+      id: 'fresh-1',
+      telegram_user_id: 1,
+      status: 'waiting_human',
+      last_message_at: new Date(nowMs - SUPPORT_AUTO_CLOSE_MS + 60_000).toISOString(),
+    },
+    {
+      id: 'stale-1',
+      telegram_user_id: 2,
+      status: 'waiting_human',
+      last_message_at: new Date(nowMs - SUPPORT_AUTO_CLOSE_MS - 60_000).toISOString(),
+    },
+  ]
+  const insertedMessages: Array<{ ticket_id: string; body: string }> = []
+
+  const mockAdmin = {
+    from(table: string) {
+      if (table === 'support_tickets') {
+        let cutoff = ''
+        let statuses: string[] = []
+        const chain = {
+          update: () => chain,
+          in: (_col: string, vals: string[]) => {
+            statuses = vals
+            return chain
+          },
+          lt: (_col: string, val: string) => {
+            cutoff = val
+            return chain
+          },
+          eq: () => chain,
+          select: async () => {
+            const matched = tickets.filter(
+              (t) => statuses.includes(t.status) && t.last_message_at < cutoff
+            )
+            return { data: matched, error: null }
+          },
+        }
+        return chain
+      }
+      return {
+        insert: async (rows: Array<{ ticket_id: string; body: string }>) => {
+          insertedMessages.push(...rows)
+          return { error: null }
+        },
+      }
+    },
+  } as unknown as Parameters<typeof closeStaleSupportTickets>[0]
+
+  const closed = await closeStaleSupportTickets(mockAdmin, { nowMs })
+  assert.equal(closed, 1)
+  assert.equal(insertedMessages.length, 1)
+  assert.equal(insertedMessages[0].ticket_id, 'stale-1')
+  assert.match(insertedMessages[0].body, /2 годин/)
+})
+
+test('updateSupportTicketByStaff blocks taking your own ticket by user_id or telegram_user_id', async () => {
+  const makeMock = (ticket: { user_id: string | null; telegram_user_id: number }, actorTg: number | null) => {
+    let updated = false
+    const admin = {
+      from(table: string) {
+        if (table === 'profiles') {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            maybeSingle: async () => ({ data: { telegram_user_id: actorTg }, error: null }),
+          }
+          return chain
+        }
+        const chain = {
+          select: () => chain,
+          update: () => {
+            updated = true
+            return chain
+          },
+          eq: () => chain,
+          in: () => chain,
+          is: () => chain,
+          maybeSingle: async () => ({ data: ticket, error: null }),
+        }
+        return chain
+      },
+    } as unknown as Parameters<typeof updateSupportTicketByStaff>[0]
+    return { admin, wasUpdated: () => updated }
+  }
+
+  const byUser = makeMock({ user_id: 'admin-1', telegram_user_id: 999 }, 111)
+  const r1 = await updateSupportTicketByStaff(byUser.admin, {
+    ticketId: 't-1',
+    actorId: 'admin-1',
+    action: 'take',
+  })
+  assert.equal(r1.ok, false)
+  assert.equal(byUser.wasUpdated(), false)
+
+  const byTg = makeMock({ user_id: null, telegram_user_id: 777 }, 777)
+  const r2 = await updateSupportTicketByStaff(byTg.admin, {
+    ticketId: 't-2',
+    actorId: 'admin-1',
+    action: 'take',
+  })
+  assert.equal(r2.ok, false)
+  assert.equal(byTg.wasUpdated(), false)
 })

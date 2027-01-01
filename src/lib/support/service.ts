@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { dispatchPendingNotifications, resolveAdminChatIds } from '../notifications/dispatcher'
+import {
+  dispatchPendingNotifications,
+  resolveAdminChatIds,
+  syncAdminSupportCards,
+} from '../notifications/dispatcher'
 import type { TelegramApiClient } from '../telegram/api'
 import { buildSupportLiveContext, looksLikeHumanEscalationRequest } from './context'
 import { buildSupportSystemPrompt, STORE_SUPPORT_PHONE } from './knowledge'
@@ -39,6 +43,53 @@ export interface HandleSupportMessageResult {
 const MAX_MESSAGE_LENGTH = 600
 const HISTORY_LIMIT = 8
 const USER_MSG_NOTIFY_DEBOUNCE_MS = 2 * 60_000
+export const SUPPORT_AUTO_CLOSE_MS = 2 * 60 * 60_000
+
+export async function closeStaleSupportTickets(
+  admin: SupabaseClient,
+  options?: { chatId?: number; nowMs?: number }
+): Promise<number> {
+  const nowMs = options?.nowMs ?? Date.now()
+  const nowIso = new Date(nowMs).toISOString()
+  const cutoffIso = new Date(nowMs - SUPPORT_AUTO_CLOSE_MS).toISOString()
+
+  let query = admin
+    .from('support_tickets')
+    .update({ status: 'closed', closed_at: nowIso })
+    .in('status', ['ai_active', 'waiting_human', 'human_active'])
+    .lt('last_message_at', cutoffIso)
+
+  if (options?.chatId !== undefined) {
+    query = query.eq('telegram_chat_id', options.chatId)
+  }
+
+  const { data, error } = await query.select('id, telegram_user_id')
+  if (error || !data || data.length === 0) return 0
+
+  await admin.from('support_messages').insert(
+    data.map((row) => ({
+      ticket_id: row.id,
+      telegram_user_id: row.telegram_user_id,
+      sender_type: 'system',
+      body: 'Звернення автоматично закрито після 2 годин неактивності.',
+    }))
+  )
+
+  for (const row of data) {
+    try {
+      await syncAdminSupportCards(admin, {
+        ticketId: row.id,
+        closed: true,
+        assigned: false,
+        stateLabel: 'Автоматично закрито',
+      })
+    } catch (err) {
+      console.error('closeStaleSupportTickets sync cards error:', err)
+    }
+  }
+
+  return data.length
+}
 
 const RATE_LIMIT_LINKED = { tenMin: 10, day: 30 }
 const RATE_LIMIT_GUEST = { tenMin: 5, day: 15 }
@@ -56,7 +107,16 @@ export async function getActiveSupportTicketByChat(
     .limit(1)
     .maybeSingle()
 
-  return (data as SupportTicketRow | null) ?? null
+  const ticket = (data as SupportTicketRow | null) ?? null
+  if (!ticket) return null
+
+  const lastActivityMs = Date.parse(ticket.last_message_at)
+  if (Number.isFinite(lastActivityMs) && Date.now() - lastActivityMs >= SUPPORT_AUTO_CLOSE_MS) {
+    await closeStaleSupportTickets(admin, { chatId })
+    return null
+  }
+
+  return ticket
 }
 
 export async function openOrGetActiveSupportTicket(
@@ -151,6 +211,19 @@ async function enqueueSupportStaffAlert(
     const chatIds = await resolveAdminChatIds(admin)
     if (chatIds.length === 0) return
 
+    let customerName: string | null = null
+    if (params.ticket.user_id) {
+      const { data: profile } = await admin
+        .from('profiles')
+        .select('full_name, first_name, last_name, middle_name')
+        .eq('id', params.ticket.user_id)
+        .maybeSingle()
+      const parts = [profile?.last_name, profile?.first_name, profile?.middle_name]
+        .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+        .map((p) => p.trim())
+      customerName = profile?.full_name?.trim() || (parts.length > 0 ? parts.join(' ') : null)
+    }
+
     const rows = chatIds.map((chatId) => ({
       channel: 'telegram',
       event_type: params.eventType,
@@ -159,6 +232,7 @@ async function enqueueSupportStaffAlert(
       order_id: null,
       payload: {
         ticketId: params.ticket.id,
+        customerName,
         telegramUsername: params.ticket.telegram_username,
         subject: params.ticket.subject,
         message: params.message.slice(0, 600),
@@ -259,6 +333,18 @@ export async function closeSupportTicketByUser(
     body: 'Діалог закрито клієнтом у Telegram.',
   })
 
+  try {
+    await syncAdminSupportCards(admin, {
+      ticketId: active.id,
+      closed: true,
+      assigned: Boolean(active.assigned_to),
+      stateLabel: 'Закрито клієнтом',
+      subject: active.subject,
+    })
+  } catch (err) {
+    console.error('closeSupportTicketByUser sync cards error:', err)
+  }
+
   return true
 }
 
@@ -274,6 +360,32 @@ export async function updateSupportTicketByStaff(
   | { ok: false; error: string; ticket?: SupportTicketRow }
 > {
   const nowIso = new Date().toISOString()
+
+  if (params.action === 'take') {
+    const [{ data: ticketOwner }, { data: actor }] = await Promise.all([
+      admin
+        .from('support_tickets')
+        .select('user_id, telegram_user_id')
+        .eq('id', params.ticketId)
+        .maybeSingle(),
+      admin
+        .from('profiles')
+        .select('telegram_user_id')
+        .eq('id', params.actorId)
+        .maybeSingle(),
+    ])
+    if (!ticketOwner) return { ok: false, error: 'Звернення не знайдено.' }
+
+    const sameUser = Boolean(ticketOwner.user_id && ticketOwner.user_id === params.actorId)
+    const sameTelegram = Boolean(
+      actor?.telegram_user_id &&
+        Number(ticketOwner.telegram_user_id) === Number(actor.telegram_user_id)
+    )
+    if (sameUser || sameTelegram) {
+      return { ok: false, error: 'Не можна взяти в роботу власне звернення.' }
+    }
+  }
+
   // Atomic conditional update prevents two admins from claiming or closing the same ticket concurrently.
   const baseUpdate =
     params.action === 'take'

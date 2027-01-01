@@ -311,10 +311,18 @@ export function formatPersonalPromoMessage(promo: PersonalPromoNotificationData)
 
 export interface SupportAlertNotificationData {
   ticketId: string
+  customerName?: string | null
   telegramUsername?: string | null
   subject?: string | null
   message: string
   reason?: string | null
+}
+
+function formatSupportClientLine(data: SupportAlertNotificationData): string {
+  const name = data.customerName?.trim()
+  if (name) return `Клієнт: ${escapeHtml(name)}`
+  if (data.telegramUsername) return `Клієнт: @${escapeHtml(data.telegramUsername)}`
+  return 'Клієнт: Telegram'
 }
 
 export function buildAdminSupportKeyboard(
@@ -350,7 +358,7 @@ export function formatAdminSupportEscalationMessage(
   const shortId = data.ticketId.slice(0, 8)
   const lines = [
     `🆘 <b>Звернення в підтримку #${escapeHtml(shortId)}</b>`,
-    data.telegramUsername ? `Клієнт: @${escapeHtml(data.telegramUsername)}` : 'Клієнт: Telegram',
+    formatSupportClientLine(data),
   ]
   if (data.reason) {
     lines.push(`Причина: ${escapeHtml(data.reason)}`)
@@ -365,7 +373,7 @@ export function formatAdminSupportUserMessage(
   const shortId = data.ticketId.slice(0, 8)
   const lines = [
     `💬 <b>Нове повідомлення у зверненні #${escapeHtml(shortId)}</b>`,
-    data.telegramUsername ? `Клієнт: @${escapeHtml(data.telegramUsername)}` : 'Клієнт: Telegram',
+    formatSupportClientLine(data),
     '',
     escapeHtml(data.message),
   ]

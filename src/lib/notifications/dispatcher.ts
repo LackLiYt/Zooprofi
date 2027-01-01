@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createTelegramApiClient, type TelegramApiClient } from '../telegram/api'
+import { statusLabels } from '../order-labels'
 import {
   buildAdminOrderKeyboard,
   buildAdminSupportKeyboard,
   buildOrderCustomerKeyboard,
   buildPersonalPromoKeyboard,
+  escapeHtml,
   formatAdminNewOrderMessage,
   formatAdminOrderCancelledMessage,
   formatAdminOrderUpdatedMessage,
@@ -266,27 +268,41 @@ function renderNotification(
     }
     case 'support_escalation': {
       if (typeof p.ticketId !== 'string' || !p.ticketId) return null
+      const status = typeof p.status === 'string' ? p.status : ''
       return {
         text: formatAdminSupportEscalationMessage({
           ticketId: p.ticketId,
+          customerName: typeof p.customerName === 'string' ? p.customerName : null,
           telegramUsername: typeof p.telegramUsername === 'string' ? p.telegramUsername : null,
           subject: typeof p.subject === 'string' ? p.subject : null,
           message: typeof p.message === 'string' ? p.message : '',
           reason: typeof p.reason === 'string' ? p.reason : null,
         }),
-        replyMarkup: buildAdminSupportKeyboard(p.ticketId, siteUrl, false),
+        replyMarkup: buildAdminSupportKeyboard(
+          p.ticketId,
+          siteUrl,
+          status === 'closed',
+          status === 'human_active'
+        ),
       }
     }
     case 'support_user_message': {
       if (typeof p.ticketId !== 'string' || !p.ticketId) return null
+      const status = typeof p.status === 'string' ? p.status : ''
       return {
         text: formatAdminSupportUserMessage({
           ticketId: p.ticketId,
+          customerName: typeof p.customerName === 'string' ? p.customerName : null,
           telegramUsername: typeof p.telegramUsername === 'string' ? p.telegramUsername : null,
           subject: typeof p.subject === 'string' ? p.subject : null,
           message: typeof p.message === 'string' ? p.message : '',
         }),
-        replyMarkup: buildAdminSupportKeyboard(p.ticketId, siteUrl, false),
+        replyMarkup: buildAdminSupportKeyboard(
+          p.ticketId,
+          siteUrl,
+          status === 'closed',
+          status === 'human_active'
+        ),
       }
     }
     default:
@@ -402,11 +418,13 @@ export async function dispatchPendingNotifications(
     }
 
     try {
-      await api.sendMessage(row.recipient_chat_id, rendered.text, {
+      const sentRes = await api.sendMessage(row.recipient_chat_id, rendered.text, {
         parseMode: 'HTML',
         replyMarkup: rendered.replyMarkup,
         disableWebPagePreview: true,
       })
+      const messageId =
+        sentRes && typeof sentRes.message_id === 'number' ? sentRes.message_id : null
 
       await admin
         .from('notification_log')
@@ -414,6 +432,7 @@ export async function dispatchPendingNotifications(
           status: 'sent',
           sent_at: new Date().toISOString(),
           last_error: null,
+          ...(messageId !== null ? { telegram_message_id: messageId } : {}),
         })
         .eq('id', row.id)
       summary.sent += 1
@@ -436,4 +455,197 @@ export async function dispatchPendingNotifications(
   }
 
   return summary
+}
+
+/**
+ * Edits previously sent admin Telegram order cards so every manager sees the latest status and buttons.
+ */
+export async function syncAdminOrderCards(
+  admin: SupabaseClient,
+  params: {
+    orderId: string
+    order?: OrderNotificationData
+    actorLabel?: string
+    excludeChatId?: number
+    excludeMessageId?: number
+    api?: TelegramApiClient
+  }
+): Promise<number> {
+  let api: TelegramApiClient
+  try {
+    api = params.api ?? createTelegramApiClient()
+  } catch (err) {
+    console.warn('syncAdminOrderCards skipped:', err instanceof Error ? err.message : err)
+    return 0
+  }
+  if (!api.editMessageText) return 0
+
+  const { data: rows, error } = await admin
+    .from('notification_log')
+    .select('recipient_chat_id, telegram_message_id')
+    .eq('order_id', params.orderId)
+    .eq('channel', 'telegram')
+    .in('event_type', ['admin_new_order', 'admin_order_updated'])
+    .eq('status', 'sent')
+    .not('telegram_message_id', 'is', null)
+
+  if (error || !rows || rows.length === 0) return 0
+
+  const targets = rows.filter((row) => {
+    const chatId = Number(row.recipient_chat_id)
+    const messageId = Number(row.telegram_message_id)
+    if (!Number.isInteger(chatId) || !Number.isInteger(messageId)) return false
+    if (
+      params.excludeChatId !== undefined &&
+      params.excludeMessageId !== undefined &&
+      chatId === params.excludeChatId &&
+      messageId === params.excludeMessageId
+    ) {
+      return false
+    }
+    return true
+  })
+
+  if (targets.length === 0) return 0
+
+  let order = params.order
+  if (!order) {
+    const { data: dbOrder } = await admin
+      .from('orders')
+      .select(
+        'id, status, total, currency, payment_status, payment_method, payment_provider, customer_name, customer_phone, customer_email, shipping_address, notes, items:order_items(product_name, qty, unit_price)'
+      )
+      .eq('id', params.orderId)
+      .maybeSingle()
+    if (!dbOrder) return 0
+    order = {
+      ...(dbOrder as unknown as OrderNotificationData),
+      total: Number(dbOrder.total),
+    }
+  }
+
+  const siteUrl = getSiteUrl()
+  const statusLabel = statusLabels[order.status ?? 'pending'] ?? order.status ?? 'pending'
+  const actorSuffix = params.actorLabel ? ` (${escapeHtml(params.actorLabel)})` : ''
+  const updatedText = [
+    formatAdminNewOrderMessage(order),
+    '',
+    `✏️ Статус змінено на <b>${escapeHtml(statusLabel)}</b>${actorSuffix}`,
+  ].join('\n')
+  const replyMarkup = buildAdminOrderKeyboard(order.id, siteUrl, order.status)
+
+  const results = await Promise.allSettled(
+    targets.map(async (row) => {
+      try {
+        await api.editMessageText!(
+          Number(row.recipient_chat_id),
+          Number(row.telegram_message_id),
+          updatedText,
+          { parseMode: 'HTML', replyMarkup }
+        )
+        return true
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!msg.toLowerCase().includes('message is not modified')) {
+          console.error('syncAdminOrderCards edit error:', msg)
+        }
+        return false
+      }
+    })
+  )
+
+  return results.filter((r) => r.status === 'fulfilled' && r.value).length
+}
+
+/**
+ * Edits previously sent admin Telegram support cards so stale Take/Close buttons disappear for every manager.
+ */
+export async function syncAdminSupportCards(
+  admin: SupabaseClient,
+  params: {
+    ticketId: string
+    closed: boolean
+    assigned: boolean
+    stateLabel: string
+    actorLabel?: string
+    subject?: string | null
+    excludeChatId?: number
+    excludeMessageId?: number
+    api?: TelegramApiClient
+  }
+): Promise<number> {
+  let api: TelegramApiClient
+  try {
+    api = params.api ?? createTelegramApiClient()
+  } catch (err) {
+    console.warn('syncAdminSupportCards skipped:', err instanceof Error ? err.message : err)
+    return 0
+  }
+  if (!api.editMessageText) return 0
+
+  const { data: rows, error } = await admin
+    .from('notification_log')
+    .select('recipient_chat_id, telegram_message_id')
+    .eq('channel', 'telegram')
+    .in('event_type', ['support_escalation', 'support_user_message'])
+    .eq('status', 'sent')
+    .not('telegram_message_id', 'is', null)
+    .eq('payload->>ticketId', params.ticketId)
+
+  if (error || !rows || rows.length === 0) return 0
+
+  const targets = rows.filter((row) => {
+    const chatId = Number(row.recipient_chat_id)
+    const messageId = Number(row.telegram_message_id)
+    if (!Number.isInteger(chatId) || !Number.isInteger(messageId)) return false
+    if (
+      params.excludeChatId !== undefined &&
+      params.excludeMessageId !== undefined &&
+      chatId === params.excludeChatId &&
+      messageId === params.excludeMessageId
+    ) {
+      return false
+    }
+    return true
+  })
+
+  if (targets.length === 0) return 0
+
+  const siteUrl = getSiteUrl()
+  const shortId = escapeHtml(params.ticketId.slice(0, 8))
+  const actorSuffix = params.actorLabel ? ` (${escapeHtml(params.actorLabel)})` : ''
+  const updatedText = [
+    `🎫 <b>Звернення #${shortId}</b> — <b>${escapeHtml(params.stateLabel)}</b>${actorSuffix}`,
+    params.subject ? `Тема: ${escapeHtml(params.subject)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const replyMarkup = buildAdminSupportKeyboard(
+    params.ticketId,
+    siteUrl,
+    params.closed,
+    params.assigned
+  )
+
+  const results = await Promise.allSettled(
+    targets.map(async (row) => {
+      try {
+        await api.editMessageText!(
+          Number(row.recipient_chat_id),
+          Number(row.telegram_message_id),
+          updatedText,
+          { parseMode: 'HTML', replyMarkup }
+        )
+        return true
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!msg.toLowerCase().includes('message is not modified')) {
+          console.error('syncAdminSupportCards edit error:', msg)
+        }
+        return false
+      }
+    })
+  )
+
+  return results.filter((r) => r.status === 'fulfilled' && r.value).length
 }

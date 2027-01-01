@@ -306,11 +306,14 @@ export async function updateOrderStatus(orderId: string, status: string) {
     throw new Error(error.message)
   }
 
-  // Best-effort instant delivery to linked customer Telegram
+  // Best-effort instant delivery to linked customer Telegram and sync of all admin cards
   try {
-    const { dispatchPendingNotifications } = await import('@/lib/notifications/dispatcher')
+    const { dispatchPendingNotifications, syncAdminOrderCards } = await import(
+      '@/lib/notifications/dispatcher'
+    )
     const admin = createAdminClient()
     await dispatchPendingNotifications(admin, { orderId })
+    await syncAdminOrderCards(admin, { orderId, actorLabel: 'Адмінка' })
   } catch (err) {
     console.error('updateOrderStatus notification error:', err)
   }
@@ -1067,6 +1070,12 @@ const SUPPORT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 export async function getSupportTickets(): Promise<AdminSupportTicketRow[]> {
   const { supabase } = await requireStaff()
+  try {
+    const { closeStaleSupportTickets } = await import('@/lib/support/service')
+    await closeStaleSupportTickets(createAdminClient())
+  } catch (err) {
+    console.error('closeStaleSupportTickets error:', err)
+  }
   const { data } = await supabase
     .from('support_tickets')
     .select(
@@ -1103,6 +1112,20 @@ export async function assignSupportTicket(ticketId: string) {
     action: 'take',
   })
   if (!res.ok) throw new Error(res.error)
+
+  try {
+    const { syncAdminSupportCards } = await import('@/lib/notifications/dispatcher')
+    await syncAdminSupportCards(admin, {
+      ticketId,
+      closed: false,
+      assigned: true,
+      stateLabel: 'Взято в роботу',
+      actorLabel: 'Адмінка',
+      subject: res.ticket.subject,
+    })
+  } catch (err) {
+    console.error('assignSupportTicket sync cards error:', err)
+  }
 
   await auditLog(user.id, 'assign_support_ticket', 'support_tickets', ticketId)
   revalidatePath('/admin/support')
@@ -1195,6 +1218,19 @@ export async function replySupportTicket(ticketId: string, replyText: string) {
       })
       .eq('id', ticketId)
       .eq('assigned_to', user.id)
+  } else {
+    try {
+      const { syncAdminSupportCards } = await import('@/lib/notifications/dispatcher')
+      await syncAdminSupportCards(admin, {
+        ticketId,
+        closed: false,
+        assigned: true,
+        stateLabel: 'Взято в роботу',
+        actorLabel: 'Адмінка',
+      })
+    } catch (err) {
+      console.error('replySupportTicket sync cards error:', err)
+    }
   }
 
   await auditLog(user.id, 'reply_support_ticket', 'support_tickets', ticketId)
@@ -1239,6 +1275,20 @@ export async function closeSupportTicket(ticketId: string) {
     )
   } catch {
     // Do not fail ticket closure if customer blocked bot
+  }
+
+  // Always clear stale buttons on admin Telegram cards even if customer blocked bot
+  try {
+    const { syncAdminSupportCards } = await import('@/lib/notifications/dispatcher')
+    await syncAdminSupportCards(admin, {
+      ticketId,
+      closed: true,
+      assigned: true,
+      stateLabel: 'Закрито',
+      actorLabel: 'Адмінка',
+    })
+  } catch (err) {
+    console.error('closeSupportTicket sync cards error:', err)
   }
 
   await auditLog(user.id, 'close_support_ticket', 'support_tickets', ticketId)
