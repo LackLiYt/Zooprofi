@@ -935,7 +935,23 @@ async function handleCallbackQuery(
       await deps.api.editMessageText?.(targetChatId, targetMessageId, text, options)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      if (!msg.toLowerCase().includes('message is not modified')) {
+      const lower = msg.toLowerCase()
+      if (lower.includes('no text in the message') && deps.api.editMessageReplyMarkup) {
+        try {
+          await deps.api.editMessageReplyMarkup(
+            targetChatId,
+            targetMessageId,
+            options?.replyMarkup ?? { inline_keyboard: [] }
+          )
+        } catch (markupErr) {
+          const m = markupErr instanceof Error ? markupErr.message : String(markupErr)
+          if (!m.toLowerCase().includes('message is not modified')) {
+            console.error('telegram editMessageReplyMarkup error:', m)
+          }
+        }
+        return
+      }
+      if (!lower.includes('message is not modified')) {
         console.error('telegram editMessageText error:', msg)
       }
     }
