@@ -1,5 +1,6 @@
 import { getAdminLocations, createLocation } from '@/lib/admin/actions'
 import { DeleteLocationButton } from '@/components/admin/delete-location-button'
+import { EditLocationButton } from '@/components/admin/edit-location-button'
 import { googleMapsPlaceUrl, isValidCoords } from '@/lib/maps'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -181,7 +182,10 @@ export default async function AdminLocationsPage() {
                 </a>
               </TableCell>
               <TableCell>
-                <DeleteLocationButton id={l.id} name={`${l.name} (${l.address_short})`} />
+                <div className="flex items-center gap-2">
+                  <EditLocationButton location={l} />
+                  <DeleteLocationButton id={l.id} name={`${l.name} (${l.address_short})`} />
+                </div>
               </TableCell>
             </TableRow>
           ))}

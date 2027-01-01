@@ -6,7 +6,7 @@ import { requireStaff } from '@/lib/auth/require-staff'
 import { isValidCoords } from '@/lib/maps'
 import { createTelegramApiClient } from '@/lib/telegram/api'
 import { escapeHtml } from '@/lib/notifications/templates'
-import { refresh, revalidatePath } from 'next/cache'
+import { refresh, revalidatePath, revalidateTag } from 'next/cache'
 
 const ALLOWED_PRODUCT_FIELDS = [
   'sku',
@@ -677,10 +677,69 @@ export async function createLocation(input: Record<string, unknown>) {
   if (error || !data) throw new Error(error?.message ?? 'Не вдалося додати магазин')
 
   await auditLog(user.id, 'create', 'locations', String(data.id), payload)
+  revalidateTag('locations', { expire: 0 })
   revalidatePath('/')
   revalidatePath('/checkout')
   revalidatePath('/admin/locations')
   return data.id
+}
+
+export async function updateLocation(id: string, input: Record<string, unknown>) {
+  const { supabase, user } = await requireStaff()
+  const cleanId = id.trim()
+  if (!cleanId) throw new Error('Некоректний ID магазину')
+
+  const safeData = pickAllowed(input, ALLOWED_LOCATION_FIELDS)
+  const name = typeof safeData.name === 'string' ? safeData.name.trim() : ''
+  const city = typeof safeData.city === 'string' ? safeData.city.trim() : ''
+  const address = typeof safeData.address === 'string' ? safeData.address.trim() : ''
+  const addressShort =
+    typeof safeData.address_short === 'string' ? safeData.address_short.trim() : ''
+  const lat = Number(safeData.lat)
+  const lng = Number(safeData.lng)
+
+  if (!name || !city || !address || !addressShort) {
+    throw new Error('Заповніть назву, місто та адресу магазину')
+  }
+  if (!isValidCoords(lat, lng)) {
+    throw new Error('Невірні координати: широта −90…90, довгота −180…180, не 0,0')
+  }
+
+  const features = Array.isArray(safeData.features)
+    ? safeData.features.map((f) => String(f).trim()).filter(Boolean)
+    : []
+  const sortOrderRaw = Number(safeData.sort_order)
+  const sortOrder = Number.isFinite(sortOrderRaw) ? Math.trunc(sortOrderRaw) : 0
+
+  const payload = {
+    name,
+    city,
+    address,
+    address_short: addressShort,
+    phone: typeof safeData.phone === 'string' ? safeData.phone.trim() : '',
+    lat,
+    lng,
+    hours_open: typeof safeData.hours_open === 'string' && safeData.hours_open.trim() ? safeData.hours_open.trim() : '09:00',
+    hours_close: typeof safeData.hours_close === 'string' && safeData.hours_close.trim() ? safeData.hours_close.trim() : '18:00',
+    features,
+    sort_order: sortOrder,
+    is_active: Boolean(safeData.is_active),
+  }
+
+  const { data, error } = await supabase
+    .from('locations')
+    .update(payload)
+    .eq('id', cleanId)
+    .select('id')
+    .single()
+
+  if (error || !data) throw new Error(error?.message ?? 'Не вдалося оновити магазин')
+
+  await auditLog(user.id, 'update', 'locations', cleanId, payload)
+  revalidateTag('locations', { expire: 0 })
+  revalidatePath('/')
+  revalidatePath('/checkout')
+  revalidatePath('/admin/locations')
 }
 
 export interface PriceHistoryRow {
@@ -955,6 +1014,7 @@ export async function deleteLocation(id: string) {
   if (error) throw new Error(error.message)
 
   await auditLog(user.id, 'delete', 'locations', id)
+  revalidateTag('locations', { expire: 0 })
   revalidatePath('/')
   revalidatePath('/checkout')
   revalidatePath('/admin/locations')
